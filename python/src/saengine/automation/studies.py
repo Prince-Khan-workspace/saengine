@@ -521,18 +521,23 @@ def apply_variant(
         raise StudyError(
             "This study was run by an earlier SAEngine: run it again, then apply the variant."
         ) from None
-    # What the project may hold: the files the study began with, or another variant of it.
-    others = [_revisions(v) for v in source.parent.iterdir() if (v / BASES_FILE).is_file()]
+    # Every variant, with what it was copied from: the project may have been edited in between.
+    others = [
+        (json.loads((v / BASES_FILE).read_text("utf-8")), _revisions(v))
+        for v in source.parent.iterdir()
+        if (v / BASES_FILE).is_file()
+    ]
     now, wanted = _revisions(root), _revisions(source)
     changed: dict[str, bytes] = {}
     bases: dict[str, str] = {}
     for rel in PART_FILES:
-        variants_of = {first.get(rel), *(o[rel] for o in others)}
-        varied = len(variants_of) > 1
+        varied = any(content[rel] != base.get(rel) for base, content in others)
         if not varied or wanted[rel] in (now[rel], ABSENT):
             continue
+        # The project may hold what this variant was copied from, or a variant of that.
+        siblings = {content[rel] for base, content in others if base.get(rel) == first.get(rel)}
         changed[rel] = (source / rel).read_bytes()
-        bases[rel] = now[rel] if now[rel] in variants_of else str(first.get(rel))
+        bases[rel] = now[rel] if now[rel] in siblings else str(first.get(rel))
     try:
         save_parts(root, changed, bases, f"Study {study_id}: variant {variant_id}")
     except StoreError as error:

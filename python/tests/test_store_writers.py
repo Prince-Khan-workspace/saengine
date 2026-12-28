@@ -209,6 +209,17 @@ def test_a_run_step_does_not_overwrite_what_was_saved_meanwhile(project: Path) -
     assert (project / SETTINGS).read_bytes() == theirs
 
 
+def test_a_run_step_reads_again_what_a_batch_did_not_change(project: Path) -> None:
+    from saengine.actions.view import ProjectView
+
+    view = ProjectView(project)
+    view.put(SETTINGS, view.part(SETTINGS))
+    change(project, SETTINGS, client="From the run")
+    view.reload(keep_changes=True)
+    assert view.read(SETTINGS)["project"]["client"] == "From the run"
+    assert view.base(SETTINGS) == revision_of((project / SETTINGS).read_bytes())
+
+
 def _guard(project: Path) -> part_files.Guard:
     return part_files.Guard(project, {"settings": SETTINGS})
 
@@ -276,6 +287,13 @@ def test_applying_a_variant_changes_only_what_it_varied(project: Path) -> None:
     for name in ("V01", "V02"):  # one after the other, to compare them
         assert studies.apply_variant(project, "s", name)["copied"] == [concrete]
         assert name in (project / concrete).read_text("utf-8")
+    assert (project / plan).read_bytes() == edited
+    # A variant copied after that edit does not make it one of the study's own contents.
+    target = studies.study_folder(project, "s") / "variants" / "V03"
+    studies._copy_project(project, target)
+    studies._save(target / studies.BASES_FILE, studies._revisions(target))
+    (target / concrete).write_text('{"variant": "V03"}', encoding="utf-8")
+    assert studies.apply_variant(project, "s", "V01")["copied"] == [concrete]
     assert (project / plan).read_bytes() == edited
     (project / concrete).write_text('{"mine": 1}', encoding="utf-8")
     with pytest.raises(studies.StudyError, match="changed by another program"):
