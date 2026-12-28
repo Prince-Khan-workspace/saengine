@@ -1,6 +1,8 @@
 # SAEngine CI: the Python backend and the SAEngine parts of the workbench, on Linux runners
 # (cheaper than Windows: GitHub bills Windows minutes at twice the Linux rate). The Windows
 # installer is built only for releases (release.yml). What runs where and why: docs/ci.md.
+# By hand with "programs" ticked it does something else, on Windows: it builds the setups of the
+# separate programs (SAEngine Soil, SAEngine Hub) and runs their gate test (scripts/gate/programs).
 name: CI
 
 # Runs on pull requests (not drafts, not docs-only) and by hand. Pushes to feat/** do not run
@@ -21,10 +23,19 @@ on:
         description: 'Full checks (slow pytest end-to-end runs and the verification pack)'
         type: boolean
         default: false
+      programs:
+        description: 'Build Soil and the Hub and run the gate test (instead of the checks, unless "full" is ticked too)'
+        type: boolean
+        default: false
+      hub_ref:
+        description: 'With "programs": the branch, tag or commit of saengine-hub to build'
+        type: string
+        default: pilot
 
-# A newer push to the same branch or pull request cancels the run it supersedes.
+# A newer push to the same branch or pull request cancels the run it supersedes. A "programs" run
+# has a group of its own: it neither cancels the checks of its branch nor is cancelled by them.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}${{ inputs.programs && '-programs' || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -40,7 +51,7 @@ env:
 jobs:
   python:
     name: Python (ruff, pytest, verification pack) ${{ matrix.shard }}/6
-    if: github.event.pull_request.draft != true
+    if: github.event.pull_request.draft != true && (!inputs.programs || inputs.full)
     # The full suite takes about 7 h on one machine: the test files are split over 6 runners
     # (by file size, round robin). Ruff and the verification pack run in shard 1 only.
     strategy:
@@ -134,7 +145,7 @@ jobs:
 
   workbench:
     name: Workbench (typecheck, eslint, SAEngine unit tests)
-    if: github.event.pull_request.draft != true
+    if: github.event.pull_request.draft != true && (!inputs.programs || inputs.full)
     # The repository variable CI_RUNS_ON switches CI to the self-hosted desktop runner
     # (docs/ci-desktop-runner.md), e.g. ["self-hosted", "saengine-desktop"]; unset: GitHub's runner.
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
@@ -258,3 +269,368 @@ jobs:
       # themselves in the Electron run above, so they run here under Node.
       - name: SAEngine node tests (platform/saengine)
         run: npx mocha test/unit/node/index.js --delay --ui=tdd --exit --runGlob "vs/platform/saengine/test/node/**/*.test.js"
+
+  # --- The separate programs ("programs" ticked). Two jobs build the setups side by side, a third
+  # one runs the gate test on a machine that has never seen the sources.
+
+  programs-soil:
+    name: SAEngine Soil setup
+    if: inputs.programs
+    runs-on: windows-2022  # as release.yml, which says why
+    timeout-minutes: 240
+    env:
+      NPM_ARCH: x64
+      VSCODE_ARCH: x64
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: workbench/.nvmrc
+
+      - name: Set up Python (for the scripts and node-gyp)
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      # node-gyp builds the native modules with the newest Visual Studio it finds and the first
+      # Python on PATH unless told otherwise; pin both, and fail in seconds (not after 20 minutes
+      # of npm ci) when the image has no VS 2022 x64 toolset with delayimp.lib.
+      - name: C++ build tools for node-gyp
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          & $vswhere -products '*' -format text -nologo | Select-String 'displayName|installationVersion|installationPath'
+          $vs = & $vswhere -products '*' -version '[17.0,18.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'No Visual Studio 2022 with the x64 C++ tools (VC.Tools.x86.x64) on this runner.' }
+          $libs = @(Get-ChildItem -Path (Join-Path $vs 'VC\Tools\MSVC') -Filter delayimp.lib -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Directory.Name -eq 'x64' -and $_.Directory.Parent.Name -eq 'lib' })
+          $libs | ForEach-Object { Write-Host "delayimp.lib: $($_.FullName)" }
+          if ($libs.Count -eq 0) { throw "Visual Studio 2022 at $vs has no MSVC lib\x64\delayimp.lib." }
+          # #275: node-gyp's MSBuild still did not find delayimp.lib (LNK1181) on windows-2022:
+          # build in the x64 developer environment, whose LIB holds the MSVC and SDK lib folders.
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          $vars = cmd /c "`"$vcvars`" >nul && set"
+          if ($LASTEXITCODE -ne 0) { throw "vcvars64.bat failed ($LASTEXITCODE)." }
+          foreach ($line in $vars) {
+            if ($line -match '^(?<name>LIB|LIBPATH|INCLUDE|PATH|VCINSTALLDIR|VCToolsInstallDir|VCToolsVersion|WindowsSdkDir|WindowsSDKVersion|UCRTVersion|UniversalCRTSdkDir|VSINSTALLDIR|VisualStudioVersion)=(?<value>.*)$') {
+              Add-Content -Path $env:GITHUB_ENV -Value "$($Matches.name)=$($Matches.value)"
+            }
+          }
+          Write-Host "LIB: $(($vars | Where-Object { $_ -like 'LIB=*' }) -replace '^LIB=', '')"
+          Add-Content -Path $env:GITHUB_ENV -Value 'npm_config_msvs_version=2022'
+          Add-Content -Path $env:GITHUB_ENV -Value "npm_config_python=$(Join-Path $env:pythonLocation 'python.exe')"
+
+      - name: Assemble Soil's tree, and the keys of its caches
+        id: tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # It must lie outside the checkout.
+          $tree = Join-Path (Split-Path $env:GITHUB_WORKSPACE) 'soil'
+          python -I scripts/split/assemble.py --program soil --out $tree
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Set-Location "$tree\workbench"
+          $null = New-Item -ItemType Directory -Force .build
+          # hashFiles() reads only the checkout, so the keys are made here.
+          node build/azure-pipelines/common/computeNodeModulesCacheKey.ts win32 $env:VSCODE_ARCH $(node -p process.arch) > .build/packagelockhash
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node build/azure-pipelines/common/computeBuiltInDepsCacheKey.ts > .build/builtindepshash
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          function Get-Key([string[]]$Files) {
+            $text = ($Files | ForEach-Object { (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash }) -join "`n"
+            (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($text)))).Hash
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "path=$tree"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "node_modules=$(Get-Key '.build/packagelockhash')"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "extensions=$(Get-Key '.build/builtindepshash')"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "electron=$(Get-Key '.npmrc', 'build/checksums/electron.txt')"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "python=$(Get-Key '../scripts/installer/bundle-python.ps1', '../scripts/installer/constraints.txt', '../python/pyproject.toml')"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "electron_cache=$(Join-Path $env:LOCALAPPDATA 'electron\Cache')"
+
+      - name: Cache the downloads (CPython, the pip wheels, Electron)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.tree.outputs.path }}\workbench\.build\saengine-installer\cache
+            ~\AppData\Local\pip\Cache
+            ${{ steps.tree.outputs.electron_cache }}
+          key: programs-soil-downloads-${{ steps.tree.outputs.python }}-${{ steps.tree.outputs.electron }}
+          restore-keys: programs-soil-downloads-
+
+      - name: Cache the built-in extensions
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.tree.outputs.path }}\workbench\.build\builtInExtensions
+          key: programs-soil-extensions-${{ steps.tree.outputs.extensions }}
+
+      # Code - OSS's own Windows node_modules cache, as in release.yml. Soil has no viewer packages,
+      # so there is nothing to link afterwards.
+      - name: Restore node_modules
+        id: node-modules
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.tree.outputs.path }}\workbench\.build\node_modules_cache
+          key: programs-soil-node-modules-win32-${{ steps.tree.outputs.node_modules }}
+
+      - name: Extract node_modules
+        if: steps.node-modules.outputs.cache-hit == 'true'
+        shell: pwsh
+        working-directory: ${{ steps.tree.outputs.path }}\workbench
+        run: ./.github/workflows/node_modules_cache/cache.ps1 extract
+
+      - name: npm ci (workbench)
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        shell: pwsh
+        working-directory: ${{ steps.tree.outputs.path }}\workbench
+        timeout-minutes: 75
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location build
+          npm ci; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          # As Code - OSS's Windows CI: the preinstall step first, so that native modules build
+          # against the patched Electron headers.
+          node build/npm/preinstall.ts; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          for ($i = 1; $i -le 3; $i++) {
+            npm ci
+            if ($LASTEXITCODE -eq 0) { break }
+            if ($i -eq 3) { exit 1 }
+            Start-Sleep -Seconds 10
+          }
+        env:
+          npm_config_arch: ${{ env.NPM_ARCH }}
+          npm_config_foreground_scripts: 'true'
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+          # #275, see release.yml: the C++ targets link with the LIB set above.
+          UseEnv: 'true'
+
+      - name: Save node_modules
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        shell: pwsh
+        working-directory: ${{ steps.tree.outputs.path }}\workbench
+        run: ./.github/workflows/node_modules_cache/cache.ps1 archive
+
+      - name: Upload the node_modules cache
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.tree.outputs.path }}\workbench\.build\node_modules_cache
+          key: ${{ steps.node-modules.outputs.cache-primary-key }}
+
+      - name: Build the setup
+        shell: powershell
+        timeout-minutes: 150
+        run: '& "${{ steps.tree.outputs.path }}\scripts\build-installer.ps1" -MinFreeGB 12'
+
+      # The gate test updates to it: the same build with a higher version stamp.
+      - name: Build the setup of the next version
+        shell: powershell
+        timeout-minutes: 45
+        run: '& "${{ steps.tree.outputs.path }}\scripts\build-installer.ps1" -Version 0.1.1 -SkipAppBuild -SkipPython -MinFreeGB 5'
+
+      - name: Keep the setups
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: programs-soil
+          path: |
+            ${{ steps.tree.outputs.path }}\dist\SAEngine-Soil-x64-user-setup-*.exe
+            ${{ steps.tree.outputs.path }}\dist\SAEngine-Soil-x64-user-setup-*.exe.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Smoke test (silent install, bundled Python, app start, uninstall)
+        shell: powershell
+        timeout-minutes: 30
+        run: |
+          $setup = Get-ChildItem "${{ steps.tree.outputs.path }}\dist" -Filter 'SAEngine-Soil-x64-user-setup-*.exe' | Where-Object Name -NotLike '*-0.1.1.exe'
+          & "${{ steps.tree.outputs.path }}\scripts\installer\smoke-test.ps1" -Setup $setup.FullName
+
+  programs-hub:
+    name: SAEngine Hub engine and setup
+    if: inputs.programs
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: false
+
+      - name: Checkout the Hub
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Prince-Khan-workspace/saengine-hub
+          ref: ${{ inputs.hub_ref }}
+          path: hub
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: workbench/.nvmrc
+          cache: npm
+          cache-dependency-path: hub/package-lock.json
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            python/pyproject.toml
+            programs/hub/pyproject.toml
+            third_party/opensees-studio/pyproject.toml
+            scripts/installer/constraints.txt
+
+      - name: Build the Hub's engine
+        timeout-minutes: 40
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -I scripts/split/assemble.py --program hub --out "$env:RUNNER_TEMP\hub-tree"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\installer\build-engine.ps1 `
+            -Tree "$env:RUNNER_TEMP\hub-tree" -OutDir "$env:RUNNER_TEMP\hub-engine" -WorkDir "$env:RUNNER_TEMP\hub-work"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item -Recurse 'workbench\resources\saengine\samples\Sample Frame' "$env:RUNNER_TEMP\hub-engine\sample\Sample Frame"
+
+      - name: Install and test the Hub
+        working-directory: hub
+        run: |
+          npm ci; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm test; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # The second one is what the gate test updates to: the same build with a higher version stamp.
+      - name: Build the setups of the Hub
+        working-directory: hub
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node ./scripts/pack.mjs --engine "$env:RUNNER_TEMP\hub-engine\engine" --sample "$env:RUNNER_TEMP\hub-engine\sample\Sample Frame"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node ./scripts/setup.mjs; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $file = (Resolve-Path 'dist\SAEngine Hub\resources\app\package.json').Path
+          $package = Get-Content $file -Raw | ConvertFrom-Json
+          $package.version = '0.1.1'
+          [IO.File]::WriteAllText($file, ($package | ConvertTo-Json -Depth 10))
+          node ./scripts/setup.mjs; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Keep the setups
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: programs-hub
+          path: |
+            hub/dist/SAEngine-Hub-x64-user-setup-*.exe
+            hub/dist/SAEngine-Hub-x64-user-setup-*.exe.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      # What the gate test compares Soil's answers with.
+      - name: The full engine's answers on the sample project
+        run: |
+          python -m pip install --disable-pip-version-check -c scripts/installer/constraints.txt `
+            -e third_party/opensees-studio -e python
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/gate/programs/answers.mjs "$env:pythonLocation\python.exe" `
+            'workbench/resources/saengine/samples/Sample Frame' "$env:RUNNER_TEMP\reference.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Keep the answers
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: programs-reference
+          path: ${{ runner.temp }}/reference.json
+          if-no-files-found: error
+          retention-days: 14
+
+      # The CI of saengine-hub builds its setup with this one (its input engine_run).
+      - name: Keep the engine, the sample project and the sources to publish with them
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: hub-engine
+          path: |
+            ${{ runner.temp }}/hub-engine/engine
+            ${{ runner.temp }}/hub-engine/sample
+            ${{ runner.temp }}/hub-engine/*-third-party-sources
+          if-no-files-found: error
+          retention-days: 14
+
+  programs-gate:
+    name: Gate test of the programs
+    needs: [programs-soil, programs-hub]
+    # Also when a build failed: the steps of the program that is there still run, and those of the
+    # missing one fail.
+    if: ${{ !cancelled() && inputs.programs }}
+    runs-on: windows-2022
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # Only the test itself; the programs come from their setups.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            /scripts/gate/programs/
+            /programs/soil/program.json
+            /workbench/product.json
+            /workbench/.nvmrc
+            /workbench/resources/saengine/samples/Sample Frame/
+          sparse-checkout-cone-mode: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: workbench/.nvmrc
+
+      - name: Fetch the setups
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: programs-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/setups
+
+      # Without it the gate test fails, but its other steps still run.
+      - name: Fetch the published SAEngine
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/gate/programs/published.mjs "$env:RUNNER_TEMP/setups"
+          exit $LASTEXITCODE
+
+      - name: Gate test
+        timeout-minutes: 90
+        run: |
+          node scripts/gate/programs/gate.mjs --setups "$env:RUNNER_TEMP/setups" --out "$env:RUNNER_TEMP/gate"
+          exit $LASTEXITCODE
+
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: |
+          $file = "$env:RUNNER_TEMP/gate/summary.md"
+          if (Test-Path $file) { Get-Content $file -Raw | Add-Content $env:GITHUB_STEP_SUMMARY }
+          else { Add-Content $env:GITHUB_STEP_SUMMARY 'The gate test wrote no results.' }
+
+      - name: Keep the results, screenshots and logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: gate-results
+          path: |
+            ${{ runner.temp }}/gate/results.json
+            ${{ runner.temp }}/gate/summary.md
+            ${{ runner.temp }}/gate/screenshots
+            ${{ runner.temp }}/gate/logs
+          if-no-files-found: ignore
+          retention-days: 14
