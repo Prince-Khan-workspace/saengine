@@ -1,5 +1,5 @@
 """Design-mode benchmarks: the reinforcement SAEngine requires and proposes
-(:mod:`saengine.design.bars`, :mod:`saengine.design.required`, :mod:`saengine.design.proposal`)
+(:mod:`saengine.design.bars`, :mod:`saengine.design.required`, :mod:`saengine.fem.proposal`)
 against hand calculations to ACI 318-19 (BNBC 2020 Part 6 Chapter 6 is based on an earlier ACI
 318 and is the same or less strict).
 
@@ -25,8 +25,8 @@ def _area(dia: float) -> float:
 
 
 def beam_required(_: Path) -> Outcome:
-    from saengine.design.proposal import BeamDesigner, BeamLoads
     from saengine.design.required import Options
+    from saengine.fem.proposal import BeamDesigner, BeamLoads
     from saengine.library.objects import Beam
 
     b, d, mu = 300.0, 440.0, 150e6

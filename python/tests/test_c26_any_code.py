@@ -49,7 +49,7 @@ def _settings(pack_id: str = "bnbc2020", combinations: list | None = None):
 
 def test_default_pack_rs_combinations_are_unchanged():
     """BNBC 2020 Sec 2.7.3.1 combinations 5 and 7: 1.2D + 1.0L ± 1.0E (+Ev), 0.9D ± 1.0E (-Ev)."""
-    from saengine.fem import seismic_design as sd
+    from saengine.structural import seismic_design as sd
 
     settings = _settings(
         combinations=[{"name": "1.2D + 1.0L + 1.0EX", "D": 1.2, "L": 1.0, "EX": 1.0}]
@@ -72,7 +72,7 @@ def test_default_pack_rs_combinations_are_unchanged():
 
 def test_is_pack_rs_combinations_use_its_factors():
     """IS 1893 (Part 1) 6.3.4: 1.2(D + L + E), 1.5(D + E), 0.9D + 1.5E."""
-    from saengine.fem import seismic_design as sd
+    from saengine.structural import seismic_design as sd
 
     options = sd.SeismicOptions(verticalComponent=False, liveFactor=None)
     with code_context.using(registry.load("is-codes")):
@@ -88,7 +88,7 @@ def test_is_pack_rs_combinations_use_its_factors():
 
 def test_eurocode_rs_combination_takes_both_signs_of_ev():
     """EN 1990 6.4.3.4 (6.12b): G + AEd + ψ2 Q, one dead load factor: Ev with both signs."""
-    from saengine.fem import seismic_design as sd
+    from saengine.structural import seismic_design as sd
 
     with code_context.using(registry.load("eurocodes")):
         rows = sd._earthquake_rows()
@@ -97,7 +97,7 @@ def test_eurocode_rs_combination_takes_both_signs_of_ev():
 
 
 def test_pack_without_earthquake_rows_keeps_the_generic_default():
-    from saengine.fem import seismic_design as sd
+    from saengine.structural import seismic_design as sd
 
     with code_context.using(registry.load("bs8110")):
         rows = sd._earthquake_rows()
@@ -170,8 +170,8 @@ def test_si_bar_column_of_a_drawing_table():
 
 
 def test_us_bar_masses_are_the_astm_nominal_masses():
-    from saengine.boq.quantities import bar_mass as boq_mass
-    from saengine.drawings.bbs import bar_mass as bbs_mass
+    from saengine.design.bbs import bar_mass as bbs_mass
+    from saengine.library.quantity_rules import bar_mass as boq_mass
 
     with code_context.using(registry.load("aci318-asce7-22")):
         assert boq_mass(10) == pytest.approx(0.560)  # No. 10 (No. 3), 9.5 mm
@@ -309,7 +309,7 @@ def _user_lookup_pack() -> str:
 
 
 def test_user_pack_lookup_services_need_trust():
-    from saengine.gis import hazard_lookup as hz
+    from saengine.geo import hazard_lookup as hz
 
     pack_id = _user_lookup_pack()
     pack = registry.load(pack_id)
@@ -331,7 +331,7 @@ def test_user_pack_lookup_services_need_trust():
 
 
 def test_built_in_lookup_needs_no_trust():
-    from saengine.gis import hazard_lookup as hz
+    from saengine.geo import hazard_lookup as hz
 
     pack = registry.load("aci318-asce7-22")
     assert pack.lookup_trusted and hz.providers(pack)

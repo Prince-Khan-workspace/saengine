@@ -10,9 +10,9 @@ from test_architecture import ELEVATIONS, OBJECTS, PLAN
 from test_line_loads import OBJECTS as STRUCT_OBJECTS
 from test_line_loads import _applied, plan
 
+from saengine.bim.ifc import export_ifc
 from saengine.boq.quantities import bill_of_quantities
 from saengine.codes import context as code_context
-from saengine.fem import architecture_loads as al
 from saengine.fem.derive import derive_fem
 from saengine.library import default_material_library
 from saengine.library.architecture import Architecture, default_architecture
@@ -27,7 +27,6 @@ from saengine.library.components import (
     starter_component_types,
 )
 from saengine.library.export import library_json
-from saengine.library.ifc import export_ifc
 from saengine.library.massing import (
     ConceptualMass,
     InPlaceElement,
@@ -49,6 +48,7 @@ from saengine.library.types_library import (
     rename_type,
     type_usages,
 )
+from saengine.structural import architecture_loads as al
 
 
 def _room_arch(room_w: float = 4000, room_d: float = 3500) -> Architecture:

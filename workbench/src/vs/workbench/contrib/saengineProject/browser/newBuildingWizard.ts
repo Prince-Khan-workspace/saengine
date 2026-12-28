@@ -365,7 +365,7 @@ export class NewBuildingWizard extends EditorPane {
 	/**
 	 * The plot of the open project (01 Soil Report's site) in the frame the new building's grid
 	 * takes: turned along the road side, its origin inside the buildable envelope
-	 * (saengine.gis.plot). Undefined without a project, a plot or the backend.
+	 * (saengine.geo.plot). Undefined without a project, a plot or the backend.
 	 */
 	private async loadPlot(): Promise<IWizardPlot | undefined> {
 		const project = this.projectService.project;

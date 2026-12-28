@@ -8,7 +8,7 @@
   edited programme's dates; ``office/exportSchedule`` ``{text, path, format: "csv" | "mspdi"}``;
   ``office/productivityTemplate`` ``{}`` -> the sample productivity rates;
 - ``office/optimise`` ``{outDir, projectPath, ratesText?, options?}`` -> the cheapest passing
-  options per member group (:mod:`saengine.design.cost_optimisation`; design worker);
+  options per member group (:mod:`saengine.fem.cost_optimisation`; design worker);
   ``office/applyOptimisation`` ``{objectsText, result, accept?}`` -> the new 04 Objects text;
 - ``office/takeoff`` ``{text}`` -> the takeoff's items measured and its bill lines
   (:mod:`saengine.boq.takeoff`); ``office/calibrate`` ``{a, b, length}`` -> the calibration;
@@ -21,7 +21,7 @@
   sheets written (:mod:`saengine.mep.fabrication`; worker);
 - ``office/phaseBill`` ``{projectRoot}`` -> the bill split by phase, ``office/compareOptions``
   ``{projectRoot, options, ratesText?, carbonText?}`` -> design options side by side
-  (:mod:`saengine.project.phasing`; worker).
+  (:mod:`saengine.boq.phasing`; worker).
 """
 
 from __future__ import annotations
@@ -70,7 +70,7 @@ def productivity_template(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def optimise(args: dict[str, Any]) -> dict[str, Any]:
-    from saengine.design.cost_optimisation import optimise as run
+    from saengine.fem.cost_optimisation import optimise as run
 
     try:
         return run(args["outDir"], args["projectPath"], args.get("ratesText"), args.get("options"))
@@ -79,7 +79,7 @@ def optimise(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def apply_optimisation(args: dict[str, Any]) -> dict[str, Any]:
-    from saengine.design.cost_optimisation import apply_optimisation as apply
+    from saengine.fem.cost_optimisation import apply_optimisation as apply
 
     return apply(args["objectsText"], args["result"], args.get("accept"))
 
@@ -149,7 +149,7 @@ def fabrication(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def phase_bill(args: dict[str, Any]) -> dict[str, Any]:
-    from saengine.project import phasing
+    from saengine.boq import phasing
 
     root = args["projectRoot"]
     boq = _text(root, "10 BOQ/boq.json")
@@ -163,7 +163,7 @@ def phase_bill(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def compare_options(args: dict[str, Any]) -> dict[str, Any]:
-    from saengine.project.phasing import compare_options as run
+    from saengine.boq.phasing import compare_options as run
 
     return run(
         args["projectRoot"], list(args.get("options") or []), args.get("ratesText"),

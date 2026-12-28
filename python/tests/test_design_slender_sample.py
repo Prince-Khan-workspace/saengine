@@ -76,7 +76,7 @@ def test_sample_walls_count_in_the_response_spectrum_design(analysed: Path, monk
     # The modal-force run covers both directions (none is left out silently), and an RS
     # combination's Vus is the spectrum's own storey shear: with 100 % EY at least the scaled
     # base shear in Y, 0.85 V (the sum of the members' signed envelopes was far below it).
-    from saengine.fem import seismic_design as sd
+    from saengine.structural import seismic_design as sd
 
     out = analysed / "08 FEM" / "model.results"
     summary = sd.load_summary(out)

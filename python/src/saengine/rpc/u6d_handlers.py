@@ -39,7 +39,7 @@ def _project_path(project_root: str, rel: str) -> Path:
 
 def soil_analysis(project_root: str) -> dict[str, Any]:
     """Full soil report analysis (boreholes, SPT, lab, bearing, liquefaction, chemistry, investigation)."""
-    from saengine.soil.report import soil_report
+    from saengine.ground.report import soil_report
 
     root = Path(project_root)
     soil_text = _read_text(root / "01 Soil Report/soil-report.json")
@@ -75,7 +75,7 @@ def soil_bearing_check(
     l: float = 2000.0,
 ) -> dict[str, Any]:
     """Net allowable bearing pressure of a spread footing from the project's soil report."""
-    from saengine.soil.report import allowable_bearing
+    from saengine.ground.report import allowable_bearing
 
     root = Path(project_root)
     soil_text = _read_text(root / "01 Soil Report/soil-report.json") or "{}"
@@ -106,7 +106,7 @@ def soil_settlement_check(
     foundation: str = "isolated",
 ) -> dict[str, Any]:
     """Immediate + consolidation settlement check for a footing at a borehole."""
-    from saengine.soil.report import footing_settlement, parse_boreholes
+    from saengine.ground.report import footing_settlement, parse_boreholes
 
     root = Path(project_root)
     soil_text = _read_text(root / "01 Soil Report/soil-report.json") or "{}"
@@ -153,10 +153,10 @@ def soil_characteristic_bearing(
     q: float = 150.0,
 ) -> dict[str, Any]:
     """Width/depth-corrected characteristic bearing value and layerwise settlement (code pack dependent)."""
-    from saengine.report.clauses import in_force
-    from saengine.soil import characteristic_bearing as cb
-    from saengine.soil.profile import Profile
-    from saengine.soil.report import parse_boreholes
+    from saengine.codes.report_clauses import in_force
+    from saengine.ground import characteristic_bearing as cb
+    from saengine.ground.profile import Profile
+    from saengine.ground.report import parse_boreholes
 
     root = Path(project_root)
     soil_text = _read_text(root / "01 Soil Report/soil-report.json") or "{}"
@@ -222,9 +222,9 @@ def soil_earth_pressure(
     delta_deg: float = 0.0,
 ) -> dict[str, Any]:
     """Lateral earth pressure coefficients (Rankine, Jaky, Coulomb, Mononobe-Okabe) and depth profile."""
-    from saengine.soil import earth_pressure as soil_ep
-    from saengine.soil.profile import Profile
-    from saengine.soil.report import parse_boreholes
+    from saengine.ground import earth_pressure as soil_ep
+    from saengine.ground.profile import Profile
+    from saengine.ground.report import parse_boreholes
     from saengine.substructure import earth_pressure as sub_ep
 
     root = Path(project_root)
@@ -335,8 +335,9 @@ def soil_earth_pressure(
 
 def soil_plot_planning(project_root: str) -> dict[str, Any]:
     """Combined site location, plot/setback encroachment check, and FAR/MGC planning compliance."""
-    from saengine.gis import planning, plot, site
-    from saengine.soil.report import parse
+    from saengine.geo import planning, plot
+    from saengine.gis import site
+    from saengine.ground.report import parse
 
     root = Path(project_root)
     soil_text = _read_text(root / "01 Soil Report/soil-report.json")
@@ -474,7 +475,7 @@ def codes_diff(pack_a: str, pack_b: str, *, project_root: str | None = None) -> 
 
 def settings_hazard_summary(project_root: str) -> dict[str, Any]:
     """Derived seismic & wind parameters, soil sources, and available online hazard providers."""
-    from saengine.gis import hazard_lookup
+    from saengine.geo import hazard_lookup
     from saengine.library.settings import ProjectSettings, default_project_settings, derived
     from saengine.rpc import handlers
 
@@ -519,8 +520,8 @@ def settings_hazard_summary(project_root: str) -> dict[str, Any]:
 
 def settings_towns(project_root: str | None = None) -> dict[str, Any]:
     """List towns from the active code pack's hazard tables (seismic zone Z and wind speed V)."""
-    from saengine.gis import towns
-    from saengine.report.clauses import in_force
+    from saengine.codes.report_clauses import in_force
+    from saengine.geo import towns
 
     try:
         ctx = in_force(project_root) if project_root else None
@@ -541,8 +542,8 @@ def library_material_summary(
 ) -> dict[str, Any]:
     """Project material properties, concrete modulus/rupture, nominal mix, plausibility and code bar sizes."""
     from saengine.codes import bars
+    from saengine.codes.report_clauses import in_force
     from saengine.library import materials as mat_lib
-    from saengine.report.clauses import in_force
 
     root = Path(project_root)
     mat_text = _read_text(root / "03 Materials/materials.json")
@@ -1150,8 +1151,8 @@ def substructure_pile_group_interaction(
     positions_m: list[list[float]] | None = None,
 ) -> dict[str, Any]:
     """Pile group settlement, tilt and load share by elastic interaction factors."""
-    from saengine.report.clauses import in_force
-    from saengine.soil import settlement as soil_settlement
+    from saengine.codes.report_clauses import in_force
+    from saengine.ground import settlement as soil_settlement
     from saengine.substructure import pile_settlement, piles
 
     root = Path(project_root)
@@ -1233,9 +1234,9 @@ def substructure_piled_raft(
     positions_m: list[list[float]] | None = None,
 ) -> dict[str, Any]:
     """Piled raft analysis by the Poulos-Davis-Randolph (PDR) method."""
-    from saengine.report.clauses import in_force
-    from saengine.soil import bearing as soil_bearing
-    from saengine.soil import settlement as soil_settlement
+    from saengine.codes.report_clauses import in_force
+    from saengine.ground import bearing as soil_bearing
+    from saengine.ground import settlement as soil_settlement
     from saengine.substructure import piles, raft
 
     root = Path(project_root)
@@ -1719,7 +1720,7 @@ def substructure_ground_slab(
 
 def substructure_limit_state(project_root: str) -> dict[str, Any]:
     """Inspect active code pack geotechnical limit-state partial factors and correlation factors."""
-    from saengine.report.clauses import in_force
+    from saengine.codes.report_clauses import in_force
     from saengine.substructure import (
         limit_state_footings,
         limit_state_piles,
@@ -1785,7 +1786,8 @@ def substructure_limit_state(project_root: str) -> dict[str, Any]:
 
 def boq_summary(project_root: str) -> dict[str, Any]:
     """Summarize saved BOQ quantities, cost lines, embodied carbon lines, and estimating conventions."""
-    from saengine.boq import costing, quantities
+    from saengine.boq import quantities
+    from saengine.library import costing
 
     root = Path(project_root)
     boq_text = _read_text(root / "10 BOQ/boq.json")
@@ -1900,8 +1902,9 @@ def boq_schedule_summary(project_root: str) -> dict[str, Any]:
 def boq_arch_takeoff(project_root: str) -> dict[str, Any]:
     """Measure architectural masonry, plaster, finishes, doors and windows quantities."""
     from saengine.boq import architecture as boq_arch
-    from saengine.boq import costing, quantities
+    from saengine.boq import quantities
     from saengine.library import architecture as arch_lib
+    from saengine.library import costing
 
     root = Path(project_root)
     bim_text = _read_text(root / "06 BIM/bim.json")
@@ -1970,8 +1973,8 @@ def boq_arch_takeoff(project_root: str) -> dict[str, Any]:
 
 def boq_precast_schedule(project_root: str) -> dict[str, Any]:
     """Precast piece schedule (count, dimensions, concrete, weight, bars, inserts, mould area)."""
-    from saengine.boq.precast import piece_schedule
     from saengine.design.precast import pieces_of
+    from saengine.design.precast_schedule import piece_schedule
     from saengine.library.bim import BuildingModel
     from saengine.library.materials import MaterialLibrary
     from saengine.library.objects import ObjectLibrary

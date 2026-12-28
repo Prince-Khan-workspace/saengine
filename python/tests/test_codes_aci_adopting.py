@@ -18,8 +18,8 @@ import pytest
 
 from saengine.codes import context as code_context
 from saengine.codes import registry
-from saengine.fem import spectral_hazard as sh
 from saengine.library.settings import default_project_settings
+from saengine.structural import spectral_hazard as sh
 
 PACKS = ("saudi-sbc", "pakistan-bcp", "philippines-nscp", "indonesia-sni")
 
@@ -205,8 +205,8 @@ def test_local_bars_and_clause_names():
 
 
 def _derive(tmp_path, spec, site=None):
-    from saengine.pipeline.project import open_project
     from saengine.pipeline.run_all import DERIVATION_INPUTS
+    from saengine.project.folder import open_project
     from saengine.project.new_building import create_building
     from saengine.rpc import handlers
 

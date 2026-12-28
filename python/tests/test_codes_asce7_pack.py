@@ -1,8 +1,8 @@
 """C1: the US code pack ``aci318-asce7-22`` (ASCE 7-22 loads) and the generic methods it picks.
 
 Pins the pack's values with their clauses (VERIFY.md in the pack lists them for checking against
-the printed standard), the mapped spectral hazard (:mod:`saengine.fem.spectral_hazard`), the
-roof snow (:mod:`saengine.fem.snow_load`), and a small generated building that derives its
+the printed standard), the mapped spectral hazard (:mod:`saengine.structural.spectral_hazard`), the
+roof snow (:mod:`saengine.structural.snow_load`), and a small generated building that derives its
 earthquake and wind loads with the pack.
 """
 
@@ -16,9 +16,9 @@ import pytest
 
 from saengine.codes import context as code_context
 from saengine.codes import registry
-from saengine.fem import loads as fl
-from saengine.fem import snow_load
-from saengine.fem import spectral_hazard as sh
+from saengine.structural import loads as fl
+from saengine.structural import snow_load
+from saengine.structural import spectral_hazard as sh
 
 PACK_ID = "aci318-asce7-22"
 SETTINGS = "02 Project Settings/project-settings.json"
@@ -245,7 +245,7 @@ def test_period_upper_factor_by_sd1(pack):
     ],
 )
 def test_seismic_design_category(pack, sds, sd1, s1, category, sdc):
-    from saengine.fem.seismic_design import seismic_design_category, zone_of
+    from saengine.structural.seismic_design import seismic_design_category, zone_of
 
     with code_context.using(pack):
         h = _hazard(sds, sd1, s1)

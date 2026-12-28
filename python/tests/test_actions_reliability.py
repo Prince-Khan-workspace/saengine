@@ -123,7 +123,7 @@ def test_run_all_stops_at_its_next_step_boundary_and_the_saved_edits_stay(copy):
 
 
 def test_the_rpc_requests_cancellation_stops_the_batch(base):
-    from saengine.rpc import jobs
+    from saengine import jobs
 
     job, token = jobs.start("actions/run")
     try:

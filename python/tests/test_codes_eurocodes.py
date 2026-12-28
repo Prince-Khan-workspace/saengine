@@ -108,7 +108,7 @@ def test_imposed_loads_and_reduction(ec):
 def test_snow_on_the_roof(ec):
     from types import SimpleNamespace
 
-    from saengine.fem import snow_load
+    from saengine.structural import snow_load
 
     roof = SimpleNamespace(form="gable", angle=45.0)
     settings = SimpleNamespace(
@@ -129,7 +129,7 @@ def test_snow_on_the_roof(ec):
 def test_bnbc_pack_does_not_cover_snow():
     from types import SimpleNamespace
 
-    from saengine.fem import snow_load
+    from saengine.structural import snow_load
 
     settings = SimpleNamespace(site=SimpleNamespace(snow=SimpleNamespace(groundLoad=1.0)))
     with code_context.using(registry.load("bnbc2020")), pytest.raises(LookupError):
@@ -151,7 +151,7 @@ def test_ground_types_and_spectrum_types(ec):
 
 
 def test_design_spectrum_with_q(ec):
-    from saengine.fem import loads as fl
+    from saengine.structural import loads as fl
 
     # Importance class III (γI 1.2), agR 0.2 g, ground C, q = 3.9 (RC frame DCM).
     ag, s, q = 0.2 * 1.2, 1.15, 3.9
@@ -170,7 +170,7 @@ def test_design_spectrum_with_q(ec):
 
 
 def test_behaviour_factors_and_period(ec):
-    from saengine.fem import loads as fl
+    from saengine.structural import loads as fl
 
     systems = ec.table("seismic").systems
     # Table 5.1 with αu/α1 = 1.3 (multi-storey multi-bay frames), 1.2 (wall-equivalent dual),
@@ -188,7 +188,7 @@ def test_behaviour_factors_and_period(ec):
 
 
 def test_lateral_force_lambda_and_linear_distribution(ec):
-    from saengine.fem import loads as fl
+    from saengine.structural import loads as fl
 
     # λ = 0.85 when T1 ≤ 2 TC and more than two storeys (Eq 4.5).
     assert fl.base_shear_correction(0.5, 5, "SC") == 0.85
@@ -200,7 +200,7 @@ def test_lateral_force_lambda_and_linear_distribution(ec):
 
 
 def test_drift_and_theta_rules(ec):
-    from saengine.fem.seismic_design import displacement_factor
+    from saengine.structural.seismic_design import displacement_factor
 
     seismic = ec.table("seismic")
     # 4.4.3.2(1)a with ν = 0.5 (I, II) and 0.4 (III, IV); ds = qd de (4.3.4).
@@ -214,8 +214,8 @@ def test_drift_and_theta_rules(ec):
 
 
 def test_default_pack_keeps_its_rules():
-    from saengine.fem import loads as fl
-    from saengine.fem.seismic_design import displacement_factor
+    from saengine.structural import loads as fl
+    from saengine.structural.seismic_design import displacement_factor
 
     with code_context.using(registry.load("bnbc2020")):
         assert displacement_factor(5.5, 1.25) == pytest.approx(5.5 / 1.25)
@@ -230,7 +230,7 @@ def test_default_pack_keeps_its_rules():
 
 
 def test_peak_velocity_pressure(ec):
-    from saengine.fem import peak_velocity_pressure as pvp
+    from saengine.structural import peak_velocity_pressure as pvp
 
     # Terrain II, z = 10 m, vb,0 = 26 m/s: kr = 0.19, cr = 0.19 ln(10/0.05), Iv = 1/ln(200).
     cr = 0.19 * math.log(10 / 0.05)
@@ -256,8 +256,8 @@ def test_peak_velocity_pressure(ec):
 
 
 def test_wind_levels_by_the_peak_pressure(ec):
-    from saengine.fem import loads as fl
-    from saengine.fem import peak_velocity_pressure as pvp
+    from saengine.structural import loads as fl
+    from saengine.structural import peak_velocity_pressure as pvp
 
     heights, width, depth = [3.0, 6.0], 10.0, 8.0
     levels = fl.wind_levels(heights, [(0.0, width)] * 2, [depth] * 2, 26.0, "II", 1.0)
@@ -371,8 +371,8 @@ def test_generated_building_derives_seismic_and_wind(tmp_path):
     model = json.loads((root / "08 FEM/model.osmodel").read_text(encoding="utf-8"))
     loaded = {p["name"] for p in model["load_patterns"] if p.get("nodal_loads")}
     assert {"EX", "EY", "WX", "WY"} <= loaded
-    from saengine.pipeline.project import open_project
     from saengine.pipeline.run_all import DERIVATION_INPUTS
+    from saengine.project.folder import open_project
     from saengine.rpc import handlers
 
     project = open_project(root)
@@ -395,7 +395,7 @@ def test_generated_building_derives_seismic_and_wind(tmp_path):
     assert seismic["correction"] == 0.85
     q = settings_q(settings)
     with code_context.using(registry.load("eurocodes")):
-        from saengine.fem import loads as fl
+        from saengine.structural import loads as fl
 
         assert seismic["Sa_g"] == pytest.approx(fl.design_acceleration(period, "SC", 0.16, 1.0, q))
     assert summary["wind_X_kN"] > 0 and summary["wind_Y_kN"] > 0

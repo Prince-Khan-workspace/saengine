@@ -44,15 +44,15 @@ def _differences(module_name: str, stem: str) -> list[str]:
 
 
 def test_plumbing_table_equals_the_old_module():
-    assert _differences("saengine.plumbing.tables", "plumbing") == []
+    assert _differences("saengine.services.plumbing_tables", "plumbing") == []
 
 
 def test_hvac_table_equals_the_old_module():
-    assert _differences("saengine.hvac.tables", "hvac") == []
+    assert _differences("saengine.services.hvac_tables", "hvac") == []
 
 
 def test_hvac_functions_read_the_table():
-    from saengine.hvac import tables as T
+    from saengine.services import hvac_tables as T
 
     assert [T.default_wwr(d) for d in (0.0, 7.99, 8.0, 14.0, 14.01)] == [0.2, 0.2, 0.3, 0.3, 0.35]
     assert [T.shgc_limit(r) for r in (0.0, 0.1, 0.15, 0.9, 1.0)] == [0.85, 0.85, 0.6, 0.27, 0.27]
@@ -61,11 +61,11 @@ def test_hvac_functions_read_the_table():
 
 
 def test_electrical_table_equals_the_old_module():
-    assert _differences("saengine.electrical.tables", "electrical") == []
+    assert _differences("saengine.services.electrical_tables", "electrical") == []
 
 
 def test_electrical_functions_read_the_table():
-    from saengine.electrical import tables as T
+    from saengine.services import electrical_tables as T
 
     assert [T.height_index(h) for h in (9.0, 9.5, 53.0, 54.0)] == [2, 4, 30, None]
     assert [T.thunder_index(d) for d in (3, 21, 40)] == [2, 20, 21]
@@ -74,14 +74,14 @@ def test_electrical_functions_read_the_table():
 
 
 def test_fire_table_equals_the_old_module():
-    assert _differences("saengine.fire.tables", "fire") == []
+    assert _differences("saengine.services.fire_tables", "fire") == []
 
 
 def test_fire_flows_have_one_home():
     """Table 4.4.1 is the fire table's: Part 8's storage reads the same values through the
     plumbing module's old names."""
-    from saengine.fire import tables as F
-    from saengine.plumbing import tables as P
+    from saengine.services import fire_tables as F
+    from saengine.services import plumbing_tables as P
 
     assert P.FIRE_FLOWS == F.FIRE_FLOWS and P.FIRE_HAZARD == F.FIRE_HAZARD
     assert P.FIRE_RISER_AREA == F.RISER_AREA and P.HAZARD_ORDER == F.HAZARD_ORDER
@@ -188,7 +188,7 @@ def _pack_extending_bnbc(root: Path, table: str, data: dict) -> Path:
 
 
 def test_plumbing_names_follow_the_pack_in_force(tmp_path):
-    from saengine.plumbing import tables as T
+    from saengine.services import plumbing_tables as T
 
     pack = registry.load_path(_pack_extending_bnbc(tmp_path, "plumbing", {"familySize": 6}))
     assert T.FAMILY_SIZE == 5
@@ -199,7 +199,7 @@ def test_plumbing_names_follow_the_pack_in_force(tmp_path):
 
 
 def test_a_pack_without_the_table_reads_bnbc_2020(tmp_path):
-    from saengine.plumbing import tables as T
+    from saengine.services import plumbing_tables as T
 
     folder = _pack_extending_bnbc(tmp_path, "areaLoads", {})
     manifest = json.loads((folder / "pack.json").read_text(encoding="utf-8"))
@@ -213,7 +213,7 @@ def test_a_pack_without_the_table_reads_bnbc_2020(tmp_path):
 
 
 def test_unknown_names_are_attribute_errors():
-    from saengine.plumbing import tables as T
+    from saengine.services import plumbing_tables as T
 
     with pytest.raises(AttributeError):
         _ = T.NOT_A_TABLE_NAME
@@ -235,8 +235,8 @@ def test_rebar_sets_equal_the_old_module_constants():
 def test_fire_hazard_labels_have_one_home():
     """The MEP schema's hazard choices are the fire table's labels (``library/mep.py`` kept its
     own copy before code packs 3)."""
-    from saengine.fire import tables as F
     from saengine.library import mep
+    from saengine.services import fire_tables as F
 
     assert mep.FIRE_HAZARDS == F.HAZARD_LABELS
     assert list(mep.FIRE_HAZARDS) == ["lightI", "lightII", "ordinaryI", "ordinaryII"] + [

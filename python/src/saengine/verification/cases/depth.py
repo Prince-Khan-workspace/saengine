@@ -219,7 +219,7 @@ def shear_building(folder: Path) -> Outcome:
     rs = results[rx["id"]]
     modes = sorted(rs.modes, key=lambda m: -m.period)
     roof = float(rs.combined_disp[floors[-1]][0])
-    from saengine.fem.seismic_design import modal_base_shear
+    from saengine.structural.seismic_design import modal_base_shear
 
     base_shear = modal_base_shear(
         [
@@ -463,8 +463,8 @@ def wall_piers(folder: Path) -> Outcome:
     meshed in shells; 150 kN along X at its top (spread over the top nodes, WX) and 200 kN down
     at its top beside the self-weight (D): the piers' P, V and M against statics."""
     from saengine.design.wall_forces import wall_forces
-    from saengine.fem.combinations import DesignCombination
     from saengine.library.bim import BuildingModel
+    from saengine.structural.combinations import DesignCombination
 
     length, thick, storey, h_load, p_load = 4.0, 0.2, 3.0, 150e3, 200e3
     top_z = 2 * storey
@@ -1020,7 +1020,7 @@ def boq_and_schedule(_: Path) -> Outcome:
     quantities by the estimating rules, and the detailing and bar schedule of beam B1 (A1-B1)."""
 
     from saengine.boq.quantities import BoqSource, bill_of_quantities
-    from saengine.drawings import bbs, detailing
+    from saengine.design import bbs, detailing
     from saengine.library.bim import source_stamp
 
     plan = parity._plan(stories=1, slabs=True)
@@ -1496,7 +1496,7 @@ CASES = [
         "AG8",
         "Fixed beam with a support settlement",
         "analysis",
-        "The support settlement case ST (saengine.fem.settlement) on a fixed-ended beam: the end "
+        "The support settlement case ST (saengine.structural.settlement) on a fixed-ended beam: the end "
         "moment 6EIΔ/L² and the shear 12EIΔ/L³.",
         "Floor plan bay A-B, beam 300 × 500 mm, 6 m between 400 × 400 columns 3.2 m high, fixed "
         "bases; the base of C2 settles 10 mm. The case holds the beam's joints against rotation "

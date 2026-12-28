@@ -410,8 +410,8 @@ def test_diggs_round_trip():
 
 
 def test_import_and_export_by_extension(tmp_path):
+    from saengine.ground.report import dumps
     from saengine.soil import export_soil, import_soil
-    from saengine.soil.report import dumps
 
     report = _report()
     for suffix in (".ags", ".xml"):

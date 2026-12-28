@@ -1,8 +1,8 @@
-"""Temperature benchmarks: the temperature case T (:mod:`saengine.fem.thermal`) against theory.
+"""Temperature benchmarks: the temperature case T (:mod:`saengine.structural.thermal`) against theory.
 
 Each case draws its structure as a Part 5 structural model, derives the analysis model with
 :func:`saengine.fem.derive.derive_fem`, adds the temperature case with
-:func:`saengine.fem.thermal.add_thermal_case` (as the derivation does when Project Settings ask
+:func:`saengine.structural.thermal.add_thermal_case` (as the derivation does when Project Settings ask
 for it), runs it with OpenSees Studio's runner and adds the fixed-end forces back to the
 analysis forces, as the result views and the design do.
 
@@ -18,8 +18,8 @@ from typing import Any
 
 import numpy as np
 
-from saengine.fem.display import _elements, element_section_forces
-from saengine.fem.thermal import (
+from saengine.structural.results import _elements, element_section_forces
+from saengine.structural.thermal import (
     CASE,
     ThermalOptions,
     ThermalSection,

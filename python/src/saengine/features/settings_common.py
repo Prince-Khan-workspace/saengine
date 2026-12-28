@@ -12,6 +12,7 @@ from typing import Any
 
 from saengine.codes import context as code_context
 from saengine.codes import registry
+from saengine.codes.report_clauses import in_force
 from saengine.features import FeatureContext, FeatureInputError
 from saengine.library.settings import (
     ProjectSettings,
@@ -20,7 +21,6 @@ from saengine.library.settings import (
     read_soil_text,
     resolve_site_class,
 )
-from saengine.report.clauses import in_force
 
 
 def require_root(ctx: FeatureContext, purpose: str = "this feature") -> Path:

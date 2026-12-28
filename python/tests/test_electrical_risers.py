@@ -18,7 +18,7 @@ from saengine.electrical.risers import (
     tray_openings,
 )
 from saengine.library.mep import MepModel
-from saengine.plumbing.building import Building
+from saengine.services.building import Building
 from saengine.verification.cases.electrical import (
     eight_storey,
     eight_storey_bim,

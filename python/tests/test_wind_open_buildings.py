@@ -9,9 +9,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from saengine.fem import loads as fl
-from saengine.fem import open_wind as ow
-from saengine.fem.open_wind import CladPoint
+from saengine.structural import loads as fl
+from saengine.structural import open_wind as ow
+from saengine.structural.open_wind import CladPoint
 
 # ── free roofs, MWFRS (Figures 6.2.18(a)-(d), pp. 589-592) ──
 

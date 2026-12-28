@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from saengine.codes.report_clauses import in_force
 from saengine.features import (
     FeatureContext,
     FeatureInputError,
@@ -16,9 +17,8 @@ from saengine.features import (
     text,
 )
 from saengine.features.settings_common import load_settings, parse_csv_rows
-from saengine.report.clauses import in_force
-from saengine.soil import site_class as soil_sc
-from saengine.soil.profile import Profile
+from saengine.ground import site_class as soil_sc
+from saengine.ground.profile import Profile
 
 
 @feature(

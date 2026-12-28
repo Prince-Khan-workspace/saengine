@@ -10,8 +10,8 @@ from types import SimpleNamespace
 import pytest
 
 from saengine.codes import context as code_context
-from saengine.fem import loads as fl
-from saengine.fem import open_wind as ow
+from saengine.structural import loads as fl
+from saengine.structural import open_wind as ow
 
 
 def _wind():

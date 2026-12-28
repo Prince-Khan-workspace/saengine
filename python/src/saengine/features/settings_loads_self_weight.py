@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from saengine.codes.report_clauses import in_force
 from saengine.features import (
     FeatureContext,
     checkbox,
@@ -22,7 +23,6 @@ from saengine.features.settings_common import (
 )
 from saengine.library.defaults import default_material_library
 from saengine.library.settings import seismic_weight_rule
-from saengine.report.clauses import in_force
 
 
 @feature(

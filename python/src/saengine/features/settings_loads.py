@@ -6,6 +6,7 @@ import math
 from typing import Any
 
 from saengine.codes import context as code_context
+from saengine.codes.report_clauses import in_force
 from saengine.features import (
     FeatureContext,
     FeatureInputError,
@@ -24,8 +25,6 @@ from saengine.features.settings_common import (
     parse_csv_rows,
     safe_table,
 )
-from saengine.fem import loads as wind_loads
-from saengine.fem import notional_loads, pattern_live, snow_load
 from saengine.library.settings import (
     LoadCombination,
     SnowDrift,
@@ -34,7 +33,8 @@ from saengine.library.settings import (
     partition_weight_basis,
     project_strength_combinations,
 )
-from saengine.report.clauses import in_force
+from saengine.structural import loads as wind_loads
+from saengine.structural import notional_loads, pattern_live, snow_load
 
 
 @feature(
@@ -235,7 +235,7 @@ def live_load_patterns(ctx: FeatureContext, values: dict[str, Any]) -> dict[str,
             )
         ],
         notes=[
-            "Generated via saengine.fem.pattern_live.Grid checkerboard and adjacent-span rules."
+            "Generated via saengine.structural.pattern_live.Grid checkerboard and adjacent-span rules."
         ],
     )
 

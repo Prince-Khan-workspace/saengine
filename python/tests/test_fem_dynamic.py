@@ -12,11 +12,11 @@ import numpy as np
 import pytest
 from test_fem_derive import OBJECTS, PLAN, SETTINGS
 
-from saengine.fem import loads as fl
 from saengine.fem.derive import G, derive_fem
 from saengine.library import default_material_library
 from saengine.library.bim import generate
 from saengine.library.settings import TimeHistory, derived
+from saengine.structural import loads as fl
 
 DT = 0.01
 FREQUENCY = 2.0  # Hz

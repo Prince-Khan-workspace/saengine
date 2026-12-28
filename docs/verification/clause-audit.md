@@ -46,7 +46,7 @@ practice).
 
 | # | Where | Old → new | Impact | Status |
 |---|---|---|---|---|
-| 1 | `fem/loads.py:48` `design_acceleration` | No lower bound → Sa ≥ 0.67 β Z I S, β = 0.11 (Part 6 Eq 6.2.34, part1 p612) | **Unconservative** at long periods: static base shear and the RS spectrum. At R = 8, site SD, T = 4 s, Sa is 3.5× too low; the floor governs from about T ≈ 2.7 s (tall or flexible buildings). | core round |
+| 1 | `structural/loads.py:48` `design_acceleration` | No lower bound → Sa ≥ 0.67 β Z I S, β = 0.11 (Part 6 Eq 6.2.34, part1 p612) | **Unconservative** at long periods: static base shear and the RS spectrum. At R = 8, site SD, T = 4 s, Sa is 3.5× too low; the floor governs from about T ≈ 2.7 s (tall or flexible buildings). | core round |
 | 2 | `codes/packs/bnbc2020/data/seismic.json:309` `liveShare` (used by `fem/derive.py:829`, `library/generator.py:1226`, ETABS exporter/importer) | 0.25 on every floor → 0.25 for L ≤ 3 kN/m², **0.50 for L > 3 kN/m²** (Sec 2.5.7.3 (a)-(b), part1 p628) | **Unconservative** seismic weight: about 13 % low on 4.8 kN/m² floors, about 23 % low on 12 kN/m² storage floors; base shear and storey forces drop by the same share. | core round |
 | 3 | `plumbing/tanks.py:980-990` (and 1690) | Septic tank roof live 1.0 kPa → **at least 7.0 kPa** (Part 8 Sec 6.9.12.14, part2 p1107) | **Unconservative** septic roof slab: factored roof moments and shears about 2.3× what was designed (150 mm roof, 1 kPa finish). `tables.SEPTIC_COVER_LIVE = 7.0` existed and the septic report quoted it, but the structural design did not use it. | **fixed in this PR** |
 | 4 | `substructure/piles.py` `FactorsOfSafety.for_method` | Uplift FS kept at Table 6.3.10a's 2.5 without a load test → **at least 3.0** by analysis, 2.0 with a load test (Sec 3.11.3, part1 p796) | **Unconservative** allowable uplift: 20 % too high for piles whose uplift capacity comes from analysis (the SPT method already used 3.5). The UI help texts that say "2.5" (substructureEditor.ts:82, :2158, substructureDocument.ts:142) still state the default factor, which is correct as an input. | **fixed in this PR** |
@@ -55,7 +55,7 @@ practice).
 | 7 | `design/steel_proposal.py:199` | Fallback KL/r flag 200 → **150** (Sec 10.5.2) | Flag only, on the fallback path; strength unchanged. | core round |
 | 8 | `library/section_designer.py:20-21, :470-474` | φ transition ends at εty + 0.003 (ACI 318-19) where BNBC ends it at 0.005 (Sec 6.2.3.2.2 / 6.3.3.4) | Conservative (φ up to 0.03 low for Grade 500); the cited "Table 6.6.2.1" does not exist: fix the text. | core round |
 | 9 | `substructure/loads.py:13`, `shallow.py:66` | "D + L + Lr" named as a BNBC 2.7.2 combination | BNBC has D + L, D + Lr and D + 0.75L + Lr; D + L + Lr envelopes them (conservative by up to Lr). | text **fixed in this PR** |
-| 10 | `soil/liquefaction.py:27, :519`, `soil/site_class.py:60` | "FL < 1" → "FL ≤ 1" (part1 p734) | Text only; the code already uses `fs <= 1.0`. | core round (soil/** not in this side track) |
+| 10 | `ground/liquefaction.py:27, :519`, `ground/site_class.py:60` | "FL < 1" → "FL ≤ 1" (part1 p734) | Text only; the code already uses `fs <= 1.0`. | core round (soil/** not in this side track) |
 | 11 | `library/soil.py:778` | Help text "empty PGA: Z × S" → "(2/3) Z S" (Sec 2.5.13.2) | Text only; the code already uses (2/3) Z S. | core round |
 | 12 | `wind.json:19`, `library/bnbc.py:109-110` | Exposure C described as "coastal" → coastal / cyclone-prone open terrain is exposure **B**; C only outside cyclone-prone regions (Sec 2.4.6.2-2.4.6.3, part1 p551) | Text; choosing C for a coastal site is conservative. | core round |
 | 13 | `design/steel/members.py:148` (possible, not counted) | Table 6.10.2 case 7 "d" taken as the tee's own depth; AISC means the parent W's depth | U = 0.90 instead of 0.85 for some tees: tee rupture up to 5.9 % unconservative. BNBC does not define d; check against the owner's AISC copy. | core round to decide |
@@ -84,7 +84,7 @@ plumbing/**, docs/**, verification/**):
 - `plumbing/tanks.py`: new `roof_live()`; a septic tank's roof live load is
   max(`roofLive`, 7 kPa) in the Lr pattern, its load note and the bearing weight (BNBC Part 8
   Sec 6.9.12.14). Test: `test_septic_tank_roof_takes_at_least_7_kpa`.
-- `plumbing/tables.py:530`: "Table 8.S.1 (iv) kindergarten" → "(iv) community centre,
+- `services/plumbing_tables.py:530`: "Table 8.S.1 (iv) kindergarten" → "(iv) community centre,
   kindergarten" (value 0.08 unchanged).
 - `substructure/piles.py`: the uplift factor of safety is raised to at least 3.0 without a
   load test (2.0 with one), BNBC Sec 3.11.3, with a note; docstrings updated.
@@ -94,7 +94,7 @@ plumbing/**, docs/**, verification/**):
   envelope of BNBC 2.7.2.1 (2)-(4).
 - `substructure/pilecap.py:40`: "ACI 318-19 as BNBC 2020 adopts it" corrected (BNBC Ch 6 is an
   earlier ACI 318 without λs; ACI 318-19 is the more conservative).
-- `drawings/detailing.py:70, :603, :1225`: the 0.30 ln beam top-bar extent is marked as
+- `design/detailing.py:70, :603, :1225`: the 0.30 ln beam top-bar extent is marked as
   office practice, not a BNBC rule (was "from memory, to be checked"); clause 8.2.7.4 is on
   p1080, 8.2.9.2 on p1081.
 - `docs/manual/02-project-settings.md`: exposure clause 6.2.9.3 → Part 6 Sec 2.4.6.3; ACI
@@ -131,7 +131,7 @@ otherwise. Line numbers are those of 6c5968b1.
 
 ### fem/**
 
-- `fem/loads.py:48-52` add the Eq 6.2.34 floor: `Sa = max((2/3)·(Z·I/R)·Cs, 0.67·β·Z·I·S)`, β = 0.11 (part1 p612); docstring `"""Design spectral acceleration Sa = (2/3)·(Z·I/R)·Cs >= 0.67·β·Z·I·S, β = 0.11 (BNBC 2020 Part 6 Eq. 6.2.34, p. 612), as a fraction of g."""`. Needs S of the site class; the RS spectrum built from it follows.
+- `structural/loads.py:48-52` add the Eq 6.2.34 floor: `Sa = max((2/3)·(Z·I/R)·Cs, 0.67·β·Z·I·S)`, β = 0.11 (part1 p612); docstring `"""Design spectral acceleration Sa = (2/3)·(Z·I/R)·Cs >= 0.67·β·Z·I·S, β = 0.11 (BNBC 2020 Part 6 Eq. 6.2.34, p. 612), as a fraction of g."""`. Needs S of the site class; the RS spectrum built from it follows.
 - `fem/derive.py:829-832`: seismic live share per floor by Sec 2.5.7.3 (see seismic.json above).
 
 ### design/**
@@ -139,7 +139,7 @@ otherwise. Line numbers are those of 6c5968b1.
 - `design/bars.py:54` `#: Column steel ratio limits (ACI 10.6.1.1).` → `#: Column steel ratio limits (BNBC 2020 Part 6 Sec 6.3.9.1, p. 910; ACI 10.6.1.1 allows 0.08).`
 - `design/bars.py:55` `RHO_MIN, RHO_MAX = 0.01, 0.08` → `RHO_MIN, RHO_MAX = 0.01, 0.06`
 - `design/bars.py:415` `(ACI 10.6.1.1, 10.7.3.1: at least 4` → `(BNBC 6.3.9.1, 6.3.9.2: at least 4`
-- `design/proposal.py:355` `(ACI 10.6.1.1) carries the demand` → `(BNBC 6.3.9.1) carries the demand`
+- `fem/proposal.py:355` `(ACI 10.6.1.1) carries the demand` → `(BNBC 6.3.9.1) carries the demand`
 - `design/required.py:665` `carries the demand (ACI 10.6.1.1)` → `carries the demand (BNBC 6.3.9.1)`; `:671` `governs (ACI 10.6.1.1)` → `governs (BNBC 6.3.9.1)`
 - `design/punching.py:155` `γv = 1 - 1 / (1 + (2/3) √(b1 / b2)) (Eq. 6.6.77)."""` → `γv = 1 - γf (Eq. 6.6.77), γf = 1 / (1 + (2/3) √(b1 / b2)) (Eq. 6.6.81, Sec 6.5.5.3.2, p. 950)."""`
 - `design/slab.py:565` `#: ACI Table 8.3.1.1 (without drop panels)` → `#: BNBC 2020 Part 6 Table 6.6.3 (p. 902; ACI 318-19 Table 8.3.1.1 has a 550 MPa row instead of 520) (without drop panels)`; `:571` `"""The ln divisor of ACI Table 8.3.1.1, interpolated in fy (footnote)."""` → `"""The ln divisor of BNBC Table 6.6.3 (ACI Table 8.3.1.1), interpolated in fy (footnote †)."""`
@@ -171,10 +171,10 @@ otherwise. Line numbers are those of 6c5968b1.
 
 ### soil/** (not in this side track's edit list)
 
-- `soil/liquefaction.py:27` `when FL < 1.` → `when FL ≤ 1.`; `:519` `liquefaction when FL < 1;` → `liquefaction when FL ≤ 1;`
-- `soil/liquefaction.py:31-34` replace the "a visual check of the printed page would settle it" note with `(Checked on the printed page, part1 p734: Eq 6.3.8 is CSR = (amax/g) rd σv/σ'v, with no 0.65.)`
-- `soil/site_class.py:60` `(FS < 1): Table 6.2.13 classes the site S2` → `(FS ≤ 1): ...`
-- `soil/lab.py:47-50, :87, :399-400`: the sulphate thresholds ("from memory") are identical to BNBC Part 6 Table 6.5.2 (part1 p846); cite `BNBC 2020 Part 6 Table 6.5.2 (= ACI 318-19 Table 19.3.1.1 S1-S3)` and drop the from-memory notes (test comment `tests/test_soil_lab.py:281` likewise).
+- `ground/liquefaction.py:27` `when FL < 1.` → `when FL ≤ 1.`; `:519` `liquefaction when FL < 1;` → `liquefaction when FL ≤ 1;`
+- `ground/liquefaction.py:31-34` replace the "a visual check of the printed page would settle it" note with `(Checked on the printed page, part1 p734: Eq 6.3.8 is CSR = (amax/g) rd σv/σ'v, with no 0.65.)`
+- `ground/site_class.py:60` `(FS < 1): Table 6.2.13 classes the site S2` → `(FS ≤ 1): ...`
+- `ground/lab.py:47-50, :87, :399-400`: the sulphate thresholds ("from memory") are identical to BNBC Part 6 Table 6.5.2 (part1 p846); cite `BNBC 2020 Part 6 Table 6.5.2 (= ACI 318-19 Table 19.3.1.1 S1-S3)` and drop the from-memory notes (test comment `tests/test_soil_lab.py:281` likewise).
 
 ### report/**
 
@@ -212,7 +212,7 @@ appendices below. Summary:
   Construction Manual** (Whitmore section, gusset K, bolt-group and weld-line methods).
 - **ASCE 7-05 / 7-16** (2.4.1 combinations, Table 19.2-1, 20.4), **ASCE 41-06** 4.4.2.1.2,
   **FEMA 356**, **WSDOT** practice (SSI).
-- **BS 8666** shape codes and end projections in `drawings/bbs.py`: check the P values before
+- **BS 8666** shape codes and end projections in `design/bbs.py`: check the P values before
   schedules go to fabrication.
 - **EN 1992-1-1** Eq 7.1 (tank crack control), **ISO 6946**, **ISO 8528**, **ISO 4065**,
   **BS EN 10255**, **IEC 60076**, **IEC 62305-3**, **NFPA 780** (lightning; BNBC Sec
@@ -237,7 +237,7 @@ All BNBC pages are pdf pages of bnbc-2020-part1.pdf (text read and tables render
 
 | Citation (as written) | Where (file:line) | Claim (value/rule) | BNBC checked | Verdict | Correction |
 |---|---|---|---|---|---|
-| ACI 318 10.6.1.1 (page not checked) / "ACI 10.6.1.1" | codes/packs/bnbc2020/data/concrete.json:66-69,139; design/bars.py:54-55,415; design/proposal.py:355; design/required.py:665,671 | column rho 0.01 to **0.08** | p910 (Sec 6.3.9.1) | wrong value | 0.08 -> 0.06 (BNBC 6.3.9.1: 0.01Ag to 0.06Ag, preferably at most 0.04Ag). Cite "BNBC 2020 Part 6 Sec 6.3.9.1 (p. 910)" |
+| ACI 318 10.6.1.1 (page not checked) / "ACI 10.6.1.1" | codes/packs/bnbc2020/data/concrete.json:66-69,139; design/bars.py:54-55,415; fem/proposal.py:355; design/required.py:665,671 | column rho 0.01 to **0.08** | p910 (Sec 6.3.9.1) | wrong value | 0.08 -> 0.06 (BNBC 6.3.9.1: 0.01Ag to 0.06Ag, preferably at most 0.04Ag). Cite "BNBC 2020 Part 6 Sec 6.3.9.1 (p. 910)" |
 | Eq. 6.6.77 for gamma_v = 1 - 1/(1 + (2/3)sqrt(b1/b2)) | design/punching.py:155 | gamma_v formula | p943, p950 | wrong number | Eq. 6.6.77 is only gamma_v = 1 - gamma_f; gamma_f = 1/(1+(2/3)sqrt(b1/b2)) is Eq. 6.6.81 (Sec 6.5.5.3.2, p. 950): cite both |
 | "ACI Table 8.3.1.1" with rows 280/420/**520** (33/36/36, 30/33/33, 28/31/31) | design/slab.py:565-567,571 | two-way thickness divisors | p902 (Table 6.6.3) | wrong number | Values are BNBC Table 6.6.3 (fy 280/420/520), not ACI 318-19 (whose third row is 550: 27/30/30). Cite "BNBC 2020 Part 6 Table 6.6.3 (p. 902)" |
 | ACI 318 7.3.3.1, 8.3.3.1 (page not checked) | concrete.json:141; slab.py:73,131,167,363,1473; bars.py:170; proposal.py:186; check.py:1325 (ACI 9.3.3.1) | eps_t >= 0.004 (slabs, beams) | p906 | external | BNBC equivalent: Part 6 Sec 6.3.3.5 (p. 906), same 0.004 |
@@ -421,7 +421,7 @@ Files: design/seismic_rules.py, seismic_detailing.py, ductile_joints.py, ductile
 | Sec 2.4 (pp. 549-603) | wind.json:4,6; pack.json:40 | wind section range | p544-603 | wrong number | pp. 549-603 -> pp. 544-603 (Sec 2.4 starts p544) |
 | Sec 2.5 (pp. 609-648) | seismic.json:4,6; pack.json:39 | seismic section range | p604-648 | wrong number | pp. 609-648 -> pp. 604-648 (Sec 2.5 starts p604) |
 | Table 6.2.11 (p. 602) "and its α, zg" | wind.json:43; bnbc.py:146 | α/zg: A 7.0/365.76, B 9.5/274.32, C 11.5/213.36 | p602 | wrong number | values are right but they are Table 6.2.10 (Terrain Exposure Constants); Table 6.2.11 is the Kz table |
-| Table 6.2.11 (Kz) | fem/loads.py:72 | Kz = 2.01 (max(z,4.57)/zg)^(2/α) | p602-603 (note 2) | correct | - |
+| Table 6.2.11 (Kz) | structural/loads.py:72 | Kz = 2.01 (max(z,4.57)/zg)^(2/α) | p602-603 (note 2) | correct | - |
 | Table 6.2.12 (p. 603) | wind.json:44; bnbc.py:151 | Kd = 0.85 buildings | p603 | correct | - |
 | Sec 2.4.8.1 (p. 553) | wind.json:45 | G = 0.85 rigid | p553 | correct | - |
 | Figure 6.2.6 (page not checked) [marker] | wind.json:46-47; bnbc.py:156 | Cp windward 0.8; leeward -0.5 (L/B<=1), -0.3 (2), -0.2 (>=4) | p571 | correct | add page: "Figure 6.2.6 (p. 571)" |
@@ -485,7 +485,7 @@ Files: design/seismic_rules.py, seismic_detailing.py, ductile_joints.py, ductile
 
 1. **Seismic weight live load share fixed at 25 %** (seismic.json:309 `"liveShare": 0.25`, used by fem/derive.py:829-832, generator.py:1226, exporters/etabs.py:1578, importers/etabs.py:1107). BNBC Sec 2.5.7.3 (p628): (a) at least 25 % for L <= 3 kN/m², **(b) at least 50 % for L > 3 kN/m²**, (c) 100 % of permanent equipment and retained liquid (that part is in mep loads, not checked here). Floors with L > 3 kN/m² in the pack: storage 6/12, lobbies/corridors 4.8/3.8, assembly 4.8, retail 4.8/3.6, stairs 4.8, roof gardens 4.8, public residential rooms 4.8. **Unconservative**: equivalent static base shear, RS masses, P-delta and drift are too low on those floors. Example: heavy storage, 12 kN/m², dead + SD about 7 kN/m²: W = 7 + 3 = 10 vs 7 + 6 = 13 kN/m², that floor's mass -23 %; for a commercial podium (4.8 kN/m²) W is about 7 + 1.2 vs 7 + 2.4, -13 %. Fix: make the share depend on the floor's live load (0.25 when L <= 3.0, 0.50 above), per area use.
 2. **Live loads 5 % low** (areaLoads.json:30 classroom 1.9, :34 hospital patient rooms 1.9, :66 parking 1.9). Table 6.2.3 (p534, p536, rendered): classrooms **2.00**, patient rooms **2.00**, garages (passenger vehicles) **2.0** kN/m². 1.9 is ASCE 7's 40 psf (1.92). **Unconservative by 5 %** on the live load of schools, hospitals and car parks (beams, slabs, columns and footings in gravity combinations; about 2-3 % on 1.2D+1.6L). The generator's "live load below the Table 6.2.3 minimum" check (generator.py:974) uses the same low values.
-3. **Missing lower bound on Sa (not a cited clause, but a rule of the cited spectrum).** BNBC Eq. 6.2.34 (p612, rendered): Sa >= 0.67 β Z I S with β = 0.11 (= 0.0737 Z I S). `fem/loads.py:48-52 design_acceleration` and the RS spectrum built from it (fem/derive.py:1037, 1301; generator.py:483) have no floor. **Unconservative for long periods**: with R = 8, SD, T = 4 s the formula gives Sa = 0.028 Z I vs the floor 0.0995 Z I (3.5× low); for R = 8 the floor governs from about T = 2.7 s on SD (earlier with lower S·TC). Hits tall or flexible buildings, the RS spectrum tail and so the 85 % scaling base. Fix: `max(..., 0.67*0.11*z*importance*S)`, β in the pack.
+3. **Missing lower bound on Sa (not a cited clause, but a rule of the cited spectrum).** BNBC Eq. 6.2.34 (p612, rendered): Sa >= 0.67 β Z I S with β = 0.11 (= 0.0737 Z I S). `structural/loads.py:48-52 design_acceleration` and the RS spectrum built from it (fem/derive.py:1037, 1301; generator.py:483) have no floor. **Unconservative for long periods**: with R = 8, SD, T = 4 s the formula gives Sa = 0.028 Z I vs the floor 0.0995 Z I (3.5× low); for R = 8 the floor governs from about T = 2.7 s on SD (earlier with lower S·TC). Hits tall or flexible buildings, the RS spectrum tail and so the 85 % scaling base. Fix: `max(..., 0.67*0.11*z*importance*S)`, β in the pack.
 4. **Wind exposure C description** (wind.json:19 "Flat open country, coastal"; bnbc.py:109-110 "C - ... including coastal belts"). BNBC Sec 2.4.6.2-2.4.6.3 (p551): flat open country and water surfaces in cyclone-prone regions are **B**; C is flat unobstructed areas and water surfaces **outside** cyclone-prone regions. Engineers following the label pick C for coastal sites: conservative (Kz about +15-20 %), but the wrong exposure is reported, and an inland flat site described as "open country" might be taken as C or B inconsistently. Text fix only.
 
 Not wrong but noted: Table 6.2.9 wind I for category I is 0.77 in cyclone-prone regions with V > 44 m/s; the pack uses 0.87 everywhere (conservative). Group efficiency 1.0 (Sec 3.10.1.19) excludes friction piles in cohesive soils.
@@ -614,17 +614,17 @@ Not cited in this group: BNBC Ch 13 (composite, part2 p370) and Appendices N/Q/S
 
 ## Appendix D: Soil, substructure, drawings
 
-Scope: python/src/saengine/{soil,substructure,drawings (bbs.py, detailing.py, sheets),gis,boq}/**, library/soil.py, library/substructure.py, codes/packs/bnbc2020/data/foundations.json. (workbench/*saengineSoil*, *saengineSubstructure* TS files were in hits.txt but are outside this group.) Citations not caught by hits.txt (the long docstring of drawings/detailing.py, its `_page(...)` calls) were checked too. Every table value below was checked on a rendered page.
+Scope: python/src/saengine/{soil,substructure,drawings (bbs.py, detailing.py, sheets),gis,boq}/**, library/soil.py, library/substructure.py, codes/packs/bnbc2020/data/foundations.json. (workbench/*saengineSoil*, *saengineSubstructure* TS files were in hits.txt but are outside this group.) Citations not caught by hits.txt (the long docstring of design/detailing.py, its `_page(...)` calls) were checked too. Every table value below was checked on a rendered page.
 
 checked=114 correct=55 wrong(number+value+clause)=5 not-in-BNBC=2 could-not-find=0 external=52 markers(from memory etc.)=11
 
-(BNBC rows 62: 55 correct, 2 wrong number, 3 wrong value, 2 not in BNBC. Markers: soil/lab.py x4 (sulphate thresholds: now confirmed by BNBC Table 6.5.2), drawings/detailing.py x3 (0.30 ln beam top bars: practice, not in BNBC), drawings/bbs.py x3 (BS 8666 radii/end projections/formulas: external), soil/liquefaction.py:31-34 x1 ("a visual check would settle it": checked on the printed page, no 0.65 factor).)
+(BNBC rows 62: 55 correct, 2 wrong number, 3 wrong value, 2 not in BNBC. Markers: ground/lab.py x4 (sulphate thresholds: now confirmed by BNBC Table 6.5.2), design/detailing.py x3 (0.30 ln beam top bars: practice, not in BNBC), design/bbs.py x3 (BS 8666 radii/end projections/formulas: external), ground/liquefaction.py:31-34 x1 ("a visual check would settle it": checked on the printed page, no 0.65 factor).)
 
 ### 1. Citation table
 
 | Citation (as written) | Where (file:line) | Claim (value/rule) | BNBC checked | Verdict | Correction |
 |---|---|---|---|---|---|
-| BNBC 2020 Table 6.3.8 (shallow foundations, adapted from NBCI 2005) | soil/settlement.py:36-37, 70-77, 84-106, 197; soil/report.py:350; library/soil.py:876; substructure/pilecap.py:37, 940 | Max settlement (RCC / framed bldg with panel walls): isolated sand 50/60, isolated plastic clay 75/75, raft sand 75/75, raft clay 100/125 mm; "a guide" | part1 p733 | correct | - |
+| BNBC 2020 Table 6.3.8 (shallow foundations, adapted from NBCI 2005) | ground/settlement.py:36-37, 70-77, 84-106, 197; ground/report.py:350; library/soil.py:876; substructure/pilecap.py:37, 940 | Max settlement (RCC / framed bldg with panel walls): isolated sand 50/60, isolated plastic clay 75/75, raft sand 75/75, raft clay 100/125 mm; "a guide" | part1 p733 | correct | - |
 | BNBC 2020 Part 6 Table 6.3.8, raft of RCC structures | substructure/raft.py:38-41, 116-120, 626, 665, 677, 948-950 | sand: 75 mm, 0.0021 L, 1/500; plastic clay: 100 mm, 0.002 L, 1/500; L = c/c of columns | part1 p733 | correct | - |
 | Table 6.3.10a (p. 750) | substructure/piles.py:45-47, 79-85, 159; foundations.json:7-25, 44; library/substructure.py:210, 228 | Monument 2.3/3.0/3.5/4.0, Permanent 2.0/2.5/2.8/3.0, Temporary 1.4/2.0/2.3/2.8 (good/normal/poor/v.poor); downward and upward | part1 p750 | correct | - |
 | Table 6.3.10b (10a assumes load test data) | substructure/piles.py:47, 154 | load-test data assumed by the control levels | part1 p750-751 ("Load Test Data": Yes/Yes/Yes/No) | correct | - |
@@ -642,52 +642,52 @@ checked=114 correct=55 wrong(number+value+clause)=5 not-in-BNBC=2 could-not-find
 | Sec 3.10.1.30 | substructure/pilecap.py:31-32, 795-797 | spacing > max(750 mm, 2.5 D); friction piles ≥3.0 D | part1 p755 | correct | - |
 | Sec 3.10.4.11 | substructure/pilecap.py:832 | single pile not recommended unless Ø ≥ 600 mm | part1 p766 | correct | - |
 | Sec 3.10.5 (group as solid foundation at 2/3 L; shallow limits) | substructure/pilecap.py:34-38, 786, 915, 922, 939 | equivalent footing at 2/3 L, 2:1 spread, 10 % stress cut-off; limits of shallow foundations | part1 p766, 769 | correct | - (note: BNBC 3.10.5 itself says "(Table 6.3.7)", a misprint for Table 6.3.8; the code's 6.3.8 is the right table) |
-| BNBC 2020 Sec 3.9.5; Eqs 6.3.6, 6.3.7a, 6.3.7b, 6.3.8 | soil/liquefaction.py:1, 25-34, 182-186, 219, 469, 519-521; library/soil.py:833, 855-856 | FL = CRR/CSR; τmax = amax rd γt z/g; rd = 1 - 0.015z; CSR = (amax/g) rd σv/σ'v with NO 0.65; CRR "by several procedures" | part1 p734 (rendered), p735 | correct | - |
-| "liquefaction ... when FL < 1" | soil/liquefaction.py:27, 519; soil/site_class.py:60 ("FS < 1") | boundary FL < 1 | part1 p734 (rendered: "FL is ≤ 1") | wrong value | "< 1" -> "≤ 1" (text only; code at liquefaction.py:425 already uses fs <= 1.0) |
-| BNBC 3.9.5 screening: clays don't liquefy, N > 30 rule, Finn et al. 1994 | soil/liquefaction.py:49-66, 103-104, 293-338, 385-431 | sand/silt liquefy, clays not except sensitive; SPT > 30 won't liquefy; fines <0.005 mm ≤10 %, LL ≤36 %, w ≤0.9 LL, LI ≤0.75 | part1 p735 | correct | - |
-| Sec 2.5.13.2 ("expected horizontal PGA (in g) for design" = (2/3) Z S) | soil/liquefaction.py:84-86, 266 | default amax = (2/3) Z S | part1 p645-646 (definition under Eq 6.2.56) | correct | - |
-| Sec 2.5.4.2, Table 6.2.14 (Z = MCE PGA on rock) | soil/liquefaction.py:79-83, 268; library/soil.py:779-780; gis/towns.py:5, 35 | Z = MCE PGA on SA; 0.12/0.20/0.28/0.36 for zones 1-4 | part1 p611, 615 | correct | - |
-| Table 6.2.16 (soil factor S) | soil/liquefaction.py:83, 268; library/soil.py:780 | S by site class (SA 1.0, SB 1.2, SC 1.15, SD 1.35, SE 1.4) | part1 p616 | correct | - |
-| "empty: Z × S from the project settings" | library/soil.py:778 | default amax = Z S | part1 p646 | wrong value | UI text says Z × S; code (soil/liquefaction.py:263) uses (2/3) Z S per Sec 2.5.13.2. Fix the description |
-| Sec 2.5.3.1 | soil/site_class.py:25-26, 261, 268; soil/liquefaction.py:84 | S1/S2 need site-specific studies; liquefaction evaluated for design EQ motions | part1 p607-608 | correct | - |
-| Sec 2.5.3.2 (field N, uncorrected) | soil/liquefaction.py:57 | site-class N is field N without correction | part1 p608-609 | correct | - |
-| BNBC 2020 Part 6 Table 6.2.13 | soil/site_class.py:1-24, 58-60, 171, 212, 259, 267, 304; soil/report.py:164, 248; gis/site.py:380 | SA >800; SB 360-800 / N>50 / su>250; SC 180-360 / 15-50 / 70-250; SD <180 / <15 / <70; S1 ≥10 m soft clay PI>40, su 10-20; S2 liquefiable | part1 p609-610 | correct | - (averages: BNBC equivalent of the ASCE 7-16 20.4 harmonic means is Eqs 6.2.31-6.2.33, Sec 2.5.3.2, same form) |
-| Table 6.2.15 (Z of towns) | gis/towns.py:4, 29, 38-114; gis/site.py:153, 179; gis/__init__.py:5 | Z of 64 towns | part1 p615 (all 64 compared) | correct | - |
-| Table 6.2.8 (basic wind speed V) | gis/towns.py:6, 31, 38-114; gis/site.py:153, 184; gis/__init__.py:5 | V of 75 locations, Mongla not listed | part1 p600 (all 75 compared) | correct | - |
-| Figure 6.2.24 / Figure 6.2.1 | gis/towns.py:14-15; gis/site.py:154 | zoning map / wind map govern | part1 p614 / p550 | correct | - |
+| BNBC 2020 Sec 3.9.5; Eqs 6.3.6, 6.3.7a, 6.3.7b, 6.3.8 | ground/liquefaction.py:1, 25-34, 182-186, 219, 469, 519-521; library/soil.py:833, 855-856 | FL = CRR/CSR; τmax = amax rd γt z/g; rd = 1 - 0.015z; CSR = (amax/g) rd σv/σ'v with NO 0.65; CRR "by several procedures" | part1 p734 (rendered), p735 | correct | - |
+| "liquefaction ... when FL < 1" | ground/liquefaction.py:27, 519; ground/site_class.py:60 ("FS < 1") | boundary FL < 1 | part1 p734 (rendered: "FL is ≤ 1") | wrong value | "< 1" -> "≤ 1" (text only; code at liquefaction.py:425 already uses fs <= 1.0) |
+| BNBC 3.9.5 screening: clays don't liquefy, N > 30 rule, Finn et al. 1994 | ground/liquefaction.py:49-66, 103-104, 293-338, 385-431 | sand/silt liquefy, clays not except sensitive; SPT > 30 won't liquefy; fines <0.005 mm ≤10 %, LL ≤36 %, w ≤0.9 LL, LI ≤0.75 | part1 p735 | correct | - |
+| Sec 2.5.13.2 ("expected horizontal PGA (in g) for design" = (2/3) Z S) | ground/liquefaction.py:84-86, 266 | default amax = (2/3) Z S | part1 p645-646 (definition under Eq 6.2.56) | correct | - |
+| Sec 2.5.4.2, Table 6.2.14 (Z = MCE PGA on rock) | ground/liquefaction.py:79-83, 268; library/soil.py:779-780; geo/towns.py:5, 35 | Z = MCE PGA on SA; 0.12/0.20/0.28/0.36 for zones 1-4 | part1 p611, 615 | correct | - |
+| Table 6.2.16 (soil factor S) | ground/liquefaction.py:83, 268; library/soil.py:780 | S by site class (SA 1.0, SB 1.2, SC 1.15, SD 1.35, SE 1.4) | part1 p616 | correct | - |
+| "empty: Z × S from the project settings" | library/soil.py:778 | default amax = Z S | part1 p646 | wrong value | UI text says Z × S; code (ground/liquefaction.py:263) uses (2/3) Z S per Sec 2.5.13.2. Fix the description |
+| Sec 2.5.3.1 | ground/site_class.py:25-26, 261, 268; ground/liquefaction.py:84 | S1/S2 need site-specific studies; liquefaction evaluated for design EQ motions | part1 p607-608 | correct | - |
+| Sec 2.5.3.2 (field N, uncorrected) | ground/liquefaction.py:57 | site-class N is field N without correction | part1 p608-609 | correct | - |
+| BNBC 2020 Part 6 Table 6.2.13 | ground/site_class.py:1-24, 58-60, 171, 212, 259, 267, 304; ground/report.py:164, 248; gis/site.py:380 | SA >800; SB 360-800 / N>50 / su>250; SC 180-360 / 15-50 / 70-250; SD <180 / <15 / <70; S1 ≥10 m soft clay PI>40, su 10-20; S2 liquefiable | part1 p609-610 | correct | - (averages: BNBC equivalent of the ASCE 7-16 20.4 harmonic means is Eqs 6.2.31-6.2.33, Sec 2.5.3.2, same form) |
+| Table 6.2.15 (Z of towns) | geo/towns.py:4, 29, 38-114; gis/site.py:153, 179; gis/__init__.py:5 | Z of 64 towns | part1 p615 (all 64 compared) | correct | - |
+| Table 6.2.8 (basic wind speed V) | geo/towns.py:6, 31, 38-114; gis/site.py:153, 184; gis/__init__.py:5 | V of 75 locations, Mongla not listed | part1 p600 (all 75 compared) | correct | - |
+| Figure 6.2.24 / Figure 6.2.1 | geo/towns.py:14-15; gis/site.py:154 | zoning map / wind map govern | part1 p614 / p550 | correct | - |
 | Sec 1.8.5.2 (b) (zones 2, 3, 4) | substructure/shallow.py:33-35, 124-128, 1493, 1511, 1546, 1550 | ties resist ±10 % of larger footing/column load unless friction/passive restraint; not required in zone 1 | part1 p507 | correct | - |
 | Sec 8.3.11.3 (b) | substructure/shallow.py:130-132, 1512, 1591, 1597 | grade-beam least dimension ≥ clear spacing/20, need not exceed 450 mm | part1 p1120 | correct | - |
 | Sec 8.3.11.2 (uplift: top bars in pile cap) | substructure/pilecap.py:406 | top flexural reinforcement under EQ uplift | part1 p1120 (8.3.11.2(d)) | correct | - |
-| Sec 8.3.11.2(a), (b), p 1120 | drawings/detailing.py:62-63, 1991 | column bars developed in footing; 90° hooks at bottom turned to column centre | part1 p1120 | correct | - |
+| Sec 8.3.11.2(a), (b), p 1120 | design/detailing.py:62-63, 1991 | column bars developed in footing; 90° hooks at bottom turned to column centre | part1 p1120 | correct | - |
 | BNBC 2020 Part 6 2.7.2 (D, D + L + Lr, D + W, D + 0.75L + 0.75Lr + 0.75W, 0.6D + W, D + 0.7E, D + 0.75L + 0.75Lr + 0.525E, 0.6D + 0.7E) | substructure/loads.py:12-17, 61-63; substructure/shallow.py:65-68 | service combinations | part1 p684 (rendered) | wrong value | "D + L + Lr" is not a BNBC combination: 2.7.2.1 has D + L (+T) (2), D + (Lr or R) (3), D + 0.75(L+T) + (Lr or R) (4). D + L + Lr envelopes all three (conservative). Others match combos 5-8 |
 | Sec 2.7.2.1 combinations 2 and 4 (T) | substructure/loads.py:39 | T in combos 2 and 4 | part1 p684 | correct | - |
 | BNBC 2.7.3 (1.6W) | substructure/loads.py:170 | strength combos factor W by 1.6 | part1 p685 | correct | - |
-| 8.1.2.1, pp 1065-1066 (standard hooks) | drawings/detailing.py:10-14, 240-252; drawings/bbs.py:18-19 | 180° + max(4db, 65); 90° + 12db; ties 90° + 6db (≤16), +12db (19-25), 135° + 6db (≤25); closed ties 135° + max(6db, 75); seismic hook 135° (circular 90°) + max(6db, 75) | part1 p1065-1066 (rendered) | correct | - |
-| 8.1.1.1, p 1062 (cross tie) | drawings/detailing.py:13-14 | 135° + max(6db, 75) one end, 90° + 6db other | part1 p1062 | correct | - |
-| 8.1.2.2, Table 6.8.1, p 1066 | drawings/detailing.py:14-16, 203-209; drawings/bbs.py:14-17, 112-120, 586 | 6db 10-25, 8db >25-40, 10db >40-57; ties ≤16 mm 4db | part1 p1066 (rendered) | correct | - |
-| 8.2.2, p 1076 (√f'c ≤ 8.3) | drawings/detailing.py:26, 149, 264 | √f'c ≤ 8.3 MPa | part1 p1076 | correct | - |
-| 8.2.3.1-8.2.3.5, pp 1076-1078; Eq 6.8.1, 6.8.2 | drawings/detailing.py:17-27, 152, 279, 302-330, 828-865 | ld ≥ 300; 2.1/1.7/1.1 table, blank cell for ≤19 mm "other cases" (1.4 of ACI taken, flagged); (cb+Ktr)/db ≤ 2.5; Ktr = 40Atr/(sn); ψt 1.3; ψe 1.5/1.2/1.0, ψtψe ≤ 1.7; ψs 0.8/1.0; excess As factor | part1 p1076-1078 (rendered p1077: cell is blank) | correct | - |
-| 8.2.4, p 1078 | drawings/detailing.py:28-29, 153, 359 | ldc = max(0.24 fy db/(λ√f'c), 0.043 fy db) ≥ 200; 0.75 in spirals / 12 mm ties @100 | part1 p1078 (rendered) | correct | - |
-| 8.2.6, p 1079 | drawings/detailing.py:30-34, 386 | ldh = 0.24 ψe fy db/(λ√f'c) ≥ max(8db, 150); 0.7 / 0.8 factors; hooks not in compression | part1 p1079 (rendered) | correct | - |
-| 8.3.7.4(a), Eq. 6.8.12, p 1111 | drawings/detailing.py:34-36, 398 | max(8db, 150, fy db/(5.4√f'c)) | part1 p1111 (eq printed as 6.8.12; BNBC text says "Eq. 6.8.9", a BNBC misprint) | correct | - |
-| 8.2.7.3, 8.2.7.4, 8.2.8.1, 8.2.8.2, 8.2.9.1, 8.2.9.3 (pp 1080-1081) | drawings/detailing.py:37-43, 84-87, 154, 498, 504, 1515, 2208, 2218 | max(d, 12db) beyond cut-off; ld beyond for continuing bars; 1/3 / 1/4 into support, beams ≥150 mm; 1/3 negative steel beyond PI by max(d, ln/16, 12db) | part1 p1080-1081 | correct | - |
-| `_page('8.2.9.2, 8.2.7.4', 1081)` | drawings/detailing.py:603 | page of 8.2.7.4 | part1 p1080 (8.2.7.4), p1081 (8.2.9.2) | wrong number | 1081 -> "1081, 1080" |
-| 8.2.12-8.2.15, pp 1083-1085 | drawings/detailing.py:44-53, 441, 456, 477-481, 1370, 2641; drawings/sheets/project.py:839 | no laps ≥36 mm; class A 1.0 ld / B 1.3 ld ≥300; class A conditions; different sizes; compression 0.071 fy db (fy ≤ 420) or (0.13fy - 24)db ≥300, +1/3 if f'c < 21; column laps (b)-(e), 0.83, 0.75 | part1 p1083-1085 | correct | - |
-| 8.1.9.3(d), (e), p 1073 | drawings/detailing.py:53-54, 489 | spiral laps 48db / 72db ≥300; 1.5 extra turns | part1 p1073 | correct | - |
-| 8.1.9.4(d), p 1074 | drawings/detailing.py:77, 2036 | lowest tie within half spacing | part1 p1074 | correct | - |
-| 8.1.12.2(b), pp 1075-1076 | drawings/detailing.py:55-56, 1263 | perimeter beams: top spliced at mid-span, bottom at supports, class B | part1 p1075 | correct | - |
-| 8.3.4.2(a), (b), p 1091 | drawings/detailing.py:57-59, 618, 1262 | ≥2 continuous bars top/bottom; no laps in joints / within 2h; hoops over laps ≤ min(d/4, 100) | part1 p1091 | correct | - |
-| 8.3.4.3(b), 8.3.10.4(b) | drawings/detailing.py:76, 159 | first stirrup ≤50 mm from face | part1 p1093, p1114 | correct | - |
-| 8.3.5.3(b), p 1096; Figure 6.8.7, p 1097 | drawings/detailing.py:59, 623, 1783 | SMF column laps only in centre half, tension splices | part1 p1096-1097 | correct | - |
-| 8.3.6.2(c), pp 1100-1101 | drawings/detailing.py:60-61, 2599 | 1.25 ld where wall bars may yield | part1 p1100-1101 | correct | - |
-| 8.3.6.6(d)(v), (e)(ii), p 1104 | drawings/detailing.py:78-79 | horizontal wall bars hooked at the ends | part1 p1104 | correct | - |
-| Figure 6.6.20, p 948; 6.5.3.8.1, 6.5.3.8.2 | drawings/detailing.py:66-68, 154-156, 608-611, 2468 | slab top bars 0.30 ln from face (column strip, no drop panel); longer span governs; bottom ≥150 mm into support | part1 p947-948 (rendered) | correct | - |
-| Sec 7.4.3.2, p 1015; 7.9.6.3, p 1045 | drawings/detailing.py:2789-2791 | lintel bearing (min 100 mm); bars 600 mm beyond opening | part1 p1015, p1045 | correct | - |
+| 8.1.2.1, pp 1065-1066 (standard hooks) | design/detailing.py:10-14, 240-252; design/bbs.py:18-19 | 180° + max(4db, 65); 90° + 12db; ties 90° + 6db (≤16), +12db (19-25), 135° + 6db (≤25); closed ties 135° + max(6db, 75); seismic hook 135° (circular 90°) + max(6db, 75) | part1 p1065-1066 (rendered) | correct | - |
+| 8.1.1.1, p 1062 (cross tie) | design/detailing.py:13-14 | 135° + max(6db, 75) one end, 90° + 6db other | part1 p1062 | correct | - |
+| 8.1.2.2, Table 6.8.1, p 1066 | design/detailing.py:14-16, 203-209; design/bbs.py:14-17, 112-120, 586 | 6db 10-25, 8db >25-40, 10db >40-57; ties ≤16 mm 4db | part1 p1066 (rendered) | correct | - |
+| 8.2.2, p 1076 (√f'c ≤ 8.3) | design/detailing.py:26, 149, 264 | √f'c ≤ 8.3 MPa | part1 p1076 | correct | - |
+| 8.2.3.1-8.2.3.5, pp 1076-1078; Eq 6.8.1, 6.8.2 | design/detailing.py:17-27, 152, 279, 302-330, 828-865 | ld ≥ 300; 2.1/1.7/1.1 table, blank cell for ≤19 mm "other cases" (1.4 of ACI taken, flagged); (cb+Ktr)/db ≤ 2.5; Ktr = 40Atr/(sn); ψt 1.3; ψe 1.5/1.2/1.0, ψtψe ≤ 1.7; ψs 0.8/1.0; excess As factor | part1 p1076-1078 (rendered p1077: cell is blank) | correct | - |
+| 8.2.4, p 1078 | design/detailing.py:28-29, 153, 359 | ldc = max(0.24 fy db/(λ√f'c), 0.043 fy db) ≥ 200; 0.75 in spirals / 12 mm ties @100 | part1 p1078 (rendered) | correct | - |
+| 8.2.6, p 1079 | design/detailing.py:30-34, 386 | ldh = 0.24 ψe fy db/(λ√f'c) ≥ max(8db, 150); 0.7 / 0.8 factors; hooks not in compression | part1 p1079 (rendered) | correct | - |
+| 8.3.7.4(a), Eq. 6.8.12, p 1111 | design/detailing.py:34-36, 398 | max(8db, 150, fy db/(5.4√f'c)) | part1 p1111 (eq printed as 6.8.12; BNBC text says "Eq. 6.8.9", a BNBC misprint) | correct | - |
+| 8.2.7.3, 8.2.7.4, 8.2.8.1, 8.2.8.2, 8.2.9.1, 8.2.9.3 (pp 1080-1081) | design/detailing.py:37-43, 84-87, 154, 498, 504, 1515, 2208, 2218 | max(d, 12db) beyond cut-off; ld beyond for continuing bars; 1/3 / 1/4 into support, beams ≥150 mm; 1/3 negative steel beyond PI by max(d, ln/16, 12db) | part1 p1080-1081 | correct | - |
+| `_page('8.2.9.2, 8.2.7.4', 1081)` | design/detailing.py:603 | page of 8.2.7.4 | part1 p1080 (8.2.7.4), p1081 (8.2.9.2) | wrong number | 1081 -> "1081, 1080" |
+| 8.2.12-8.2.15, pp 1083-1085 | design/detailing.py:44-53, 441, 456, 477-481, 1370, 2641; drawings/sheets/project.py:839 | no laps ≥36 mm; class A 1.0 ld / B 1.3 ld ≥300; class A conditions; different sizes; compression 0.071 fy db (fy ≤ 420) or (0.13fy - 24)db ≥300, +1/3 if f'c < 21; column laps (b)-(e), 0.83, 0.75 | part1 p1083-1085 | correct | - |
+| 8.1.9.3(d), (e), p 1073 | design/detailing.py:53-54, 489 | spiral laps 48db / 72db ≥300; 1.5 extra turns | part1 p1073 | correct | - |
+| 8.1.9.4(d), p 1074 | design/detailing.py:77, 2036 | lowest tie within half spacing | part1 p1074 | correct | - |
+| 8.1.12.2(b), pp 1075-1076 | design/detailing.py:55-56, 1263 | perimeter beams: top spliced at mid-span, bottom at supports, class B | part1 p1075 | correct | - |
+| 8.3.4.2(a), (b), p 1091 | design/detailing.py:57-59, 618, 1262 | ≥2 continuous bars top/bottom; no laps in joints / within 2h; hoops over laps ≤ min(d/4, 100) | part1 p1091 | correct | - |
+| 8.3.4.3(b), 8.3.10.4(b) | design/detailing.py:76, 159 | first stirrup ≤50 mm from face | part1 p1093, p1114 | correct | - |
+| 8.3.5.3(b), p 1096; Figure 6.8.7, p 1097 | design/detailing.py:59, 623, 1783 | SMF column laps only in centre half, tension splices | part1 p1096-1097 | correct | - |
+| 8.3.6.2(c), pp 1100-1101 | design/detailing.py:60-61, 2599 | 1.25 ld where wall bars may yield | part1 p1100-1101 | correct | - |
+| 8.3.6.6(d)(v), (e)(ii), p 1104 | design/detailing.py:78-79 | horizontal wall bars hooked at the ends | part1 p1104 | correct | - |
+| Figure 6.6.20, p 948; 6.5.3.8.1, 6.5.3.8.2 | design/detailing.py:66-68, 154-156, 608-611, 2468 | slab top bars 0.30 ln from face (column strip, no drop panel); longer span governs; bottom ≥150 mm into support | part1 p947-948 (rendered) | correct | - |
+| Sec 7.4.3.2, p 1015; 7.9.6.3, p 1045 | design/detailing.py:2789-2791 | lintel bearing (min 100 mm); bars 600 mm beyond opening | part1 p1015, p1045 | correct | - |
 | BNBC 2020 Part 6 Sec 8.2 (lap table) | drawings/sheets/project.py:806, 839 | ld/lap/ldh per bar size by the detailing rules | part1 p1076-1085 | correct | - |
-| "Practice where BNBC gives no figure (from memory, to be checked)": beam extra top bars to max(0.30 ln, ld) | drawings/detailing.py:70-73, 158, 595-603, 1222-1225 | 0.30 ln | part1 p1080-1081, p948 | not in BNBC | Practice (ACI SP-66 style). BNBC only requires 8.2.7.3 (max(d, 12db) past the theoretical cut-off), 8.2.7.4 and 8.2.9.3; 0.30 ln is not guaranteed to satisfy 8.2.7.3 for unequal spans/high live load. Reword to "practice, not in BNBC; checked against ld only" |
+| "Practice where BNBC gives no figure (from memory, to be checked)": beam extra top bars to max(0.30 ln, ld) | design/detailing.py:70-73, 158, 595-603, 1222-1225 | 0.30 ln | part1 p1080-1081, p948 | not in BNBC | Practice (ACI SP-66 style). BNBC only requires 8.2.7.3 (max(d, 12db) past the theoretical cut-off), 8.2.7.4 and 8.2.9.3; 0.30 ln is not guaranteed to satisfy 8.2.7.3 for unequal spans/high live load. Reword to "practice, not in BNBC; checked against ld only" |
 | "ACI 318-19 as BNBC 2020 adopts it" | substructure/pilecap.py:40 | BNBC 2020 adopts ACI 318-19 | part1 p922-924 (Sec 6.4.2: Vc = 0.17λ√f'c bw d, no size factor λs) | not in BNBC | BNBC Ch 6 follows an earlier ACI 318 (no λs, no ρw^(1/3) form); ACI 318-19 is what the code uses (more conservative at low ρ / large d) |
-| ACI 318-19 Table 19.3.1.1 sulphate thresholds "from memory, to be checked" | soil/lab.py:47-50, 87-95, 399-400 | S0 <0.10 % / 150 ppm; S1 0.10-0.20 / 150-1500; S2 0.20-2.00 / 1500-10 000; S3 >2.00 / >10 000 | part1 p846 Table 6.5.2 | external | BNBC equivalent: Part 6 Table 6.5.2 (part1 p846), same thresholds (Negligible / Moderate / Severe / Very severe), max w/c 0.50 / 0.45 / 0.45, cement other than CEM I and B type. The marker can be removed by citing it |
-| chloride exposure C2 (ACI 318-19 Table 19.3.1.1, from memory) | soil/lab.py:408 | moist buried RC = C2 | - | external | external standard, check against the owner's copy (BNBC Table 6.5.3 p846 gives chloride limits in concrete, not soil classes; Sec 3.10.1.29 p754: site corrosive if Cl ≥ 500 ppm, SO4 ≥ 2000 ppm or pH < 6) |
+| ACI 318-19 Table 19.3.1.1 sulphate thresholds "from memory, to be checked" | ground/lab.py:47-50, 87-95, 399-400 | S0 <0.10 % / 150 ppm; S1 0.10-0.20 / 150-1500; S2 0.20-2.00 / 1500-10 000; S3 >2.00 / >10 000 | part1 p846 Table 6.5.2 | external | BNBC equivalent: Part 6 Table 6.5.2 (part1 p846), same thresholds (Negligible / Moderate / Severe / Very severe), max w/c 0.50 / 0.45 / 0.45, cement other than CEM I and B type. The marker can be removed by citing it |
+| chloride exposure C2 (ACI 318-19 Table 19.3.1.1, from memory) | ground/lab.py:408 | moist buried RC = C2 | - | external | external standard, check against the owner's copy (BNBC Table 6.5.3 p846 gives chloride limits in concrete, not soil classes; Sec 3.10.1.29 p754: site corrosive if Cl ≥ 500 ppm, SO4 ≥ 2000 ppm or pH < 6) |
 | ACI 318-19 Table 20.5.1.3.1 (75 mm cast against earth) | substructure/sizing.py:54-56 | cover 75 mm | part1 p1071 | external | BNBC equivalent: Part 6 Sec 8.1.7.4, same value (75 mm) |
 | ACI 7.6.1.1 / Table 7.6.1.1 (0.0018 Ag) | substructure/sizing.py:12, 229; substructure/shallow.py:109-110, 361, 985; substructure/pilecap.py:63, 446 | As,min 0.0018 Ag (fy 420) | part1 p1075 | external | BNBC equivalent: Sec 8.1.11.2(a), same 0.0018 (fy 420; 0.0020 for fy 275/350), BUT 8.1.11.2(b): ×1.5 for brick-aggregate concrete (0.0027) |
 | ACI 7.7.2.3 (min(3h, 450)) | substructure/sizing.py:13, 229; substructure/shallow.py:995 | max bar spacing | part1 p1075 | external | BNBC equivalent for S&T steel: Sec 8.1.11.2(c) min(5h, 450) |
@@ -699,7 +699,7 @@ checked=114 correct=55 wrong(number+value+clause)=5 not-in-BNBC=2 could-not-find
 
 No BNBC-cited NUMBER used in a calculation was found wrong. Every factor of safety (Table 6.3.10a, 3.0/2.0, 1.5/3.0, 3.5), settlement limit (Table 6.3.8), SPT pile relation (Eqs 6.3.21-6.3.34), pile-cap rule (100 mm, 50 mm, 75 mm, 2.5 D, 750 mm, 3 D), Table 6.3.11 row, liquefaction constant (0.015, no 0.65, N 30, Finn limits), site-class limit, Z (64 towns) and V (75 locations) value, and Ch 8 hook, bend, development and lap value matches the rendered BNBC pages. The wrong values are text, or a conservative combination:
 
-- soil/liquefaction.py:27, :519 and soil/site_class.py:60: "FL < 1" -> "FL ≤ 1" (BNBC p734). Text only: the code (liquefaction.py:425 `liquefiable = fs <= 1.0`) already uses ≤. No design impact.
+- ground/liquefaction.py:27, :519 and ground/site_class.py:60: "FL < 1" -> "FL ≤ 1" (BNBC p734). Text only: the code (liquefaction.py:425 `liquefiable = fs <= 1.0`) already uses ≤. No design impact.
 - library/soil.py:778: the UI description says an empty PGA means "Z × S", but the code uses (2/3) Z S (Sec 2.5.13.2). No calculation impact. Risk: a user who believes the help text and wants the default may type Z × S, which is 1.5× the design PGA (conservative, but it disagrees with what is reported).
 - substructure/loads.py:13 / shallow.py:66: "D + L + Lr" is given as a BNBC 2.7.2 combination. BNBC has D + L (+T), D + (Lr or R) and D + 0.75(L+T) + (Lr or R). D + L + Lr envelopes all three, so bearing pressures and pile loads are CONSERVATIVE by up to Lr (the roof live load, usually small; only the top-storey columns see it in full). Safe; fix the wording or add the BNBC combos.
 
@@ -710,11 +710,11 @@ Gaps found while checking (not wrong citations, worth a ticket):
 
 ### 4. External references (not verifiable here: external standard, check against the owner's copy)
 
-- ACI 318-19 (footings, caps, rafts, piles): 13.2.6.1, 13.3.1.1 (service vs factored loads; substructure/shallow.py:10, loads.py:9); 13.2.6.2, 13.2.7.1, 13.2.7.2, R13.2.7.1, 13.3.1.2 (d ≥ 150 mm; sizing.py:49), 13.3.3.3 (band steel; shallow.py:831), 13.3.4.1, 13.4.2.5 (pile reaction share; pilecap.py:267, 602); 7.6.1.1 / Table 7.6.1.1, 7.7.2.3 (sizing.py:12-13, shallow.py:985, 995); 2.2 (effective depth; shallow.py:105, 448); 8.4.2.2.2, 8.4.4.2.3, R8.4.4.2.3 (γv, Jc; shallow.py:95, 350-356; raft.py:953); 14.5.1.7, 14.5.2.1, 14.5.3.1 (plain concrete; shallow.py:99, 375; pilecap.py:397-402; piles.py:58, 539); 18.13.3 (grade beams; shallow.py:132; BNBC equivalent Sec 8.3.11.3(b), same /20 and 450 mm); 20.5.1.3.1 (cover; sizing.py:54; BNBC 8.1.7.4 same 75 mm); 21.2.1, Table 21.2.1 (g), 21.2.2 (φ; shallow.py:393, pilecap.py:59, 463); 22.4.2 (φPn,max; piles.py:55, 515); 22.5.5.1 / Table 22.5.5.1 (c), 22.5.5.1.3 (λs), 22.6, 22.6.2.1, 22.6.5.2 / Table 22.6.5.2 (one-way and punching shear; shallow.py:91-93, 109, 325-340, 1637-1652; pilecap.py:47, 429, 603; raft.py:46, 854); 23.7.2.1, 23.8.3, 23.9, 23.9.1, Table 23.9.2 (strut-and-tie, βn 1.0 / 0.8; pilecap.py:54-61, 456-555; foundations.json:38-41); 25.4 (pile bar development; pilecap.py:827); Table 6.6.3.1.1 (0.35 Ig; shallow.py:134); Table 19.3.1.1 (sulphate/chloride classes; soil/lab.py:48, 87, 399, 408; BNBC Table 6.5.2 same sulphate thresholds); 25.4.2.3 (1.4 for the blank BNBC cell; detailing.py:22, 330).
+- ACI 318-19 (footings, caps, rafts, piles): 13.2.6.1, 13.3.1.1 (service vs factored loads; substructure/shallow.py:10, loads.py:9); 13.2.6.2, 13.2.7.1, 13.2.7.2, R13.2.7.1, 13.3.1.2 (d ≥ 150 mm; sizing.py:49), 13.3.3.3 (band steel; shallow.py:831), 13.3.4.1, 13.4.2.5 (pile reaction share; pilecap.py:267, 602); 7.6.1.1 / Table 7.6.1.1, 7.7.2.3 (sizing.py:12-13, shallow.py:985, 995); 2.2 (effective depth; shallow.py:105, 448); 8.4.2.2.2, 8.4.4.2.3, R8.4.4.2.3 (γv, Jc; shallow.py:95, 350-356; raft.py:953); 14.5.1.7, 14.5.2.1, 14.5.3.1 (plain concrete; shallow.py:99, 375; pilecap.py:397-402; piles.py:58, 539); 18.13.3 (grade beams; shallow.py:132; BNBC equivalent Sec 8.3.11.3(b), same /20 and 450 mm); 20.5.1.3.1 (cover; sizing.py:54; BNBC 8.1.7.4 same 75 mm); 21.2.1, Table 21.2.1 (g), 21.2.2 (φ; shallow.py:393, pilecap.py:59, 463); 22.4.2 (φPn,max; piles.py:55, 515); 22.5.5.1 / Table 22.5.5.1 (c), 22.5.5.1.3 (λs), 22.6, 22.6.2.1, 22.6.5.2 / Table 22.6.5.2 (one-way and punching shear; shallow.py:91-93, 109, 325-340, 1637-1652; pilecap.py:47, 429, 603; raft.py:46, 854); 23.7.2.1, 23.8.3, 23.9, 23.9.1, Table 23.9.2 (strut-and-tie, βn 1.0 / 0.8; pilecap.py:54-61, 456-555; foundations.json:38-41); 25.4 (pile bar development; pilecap.py:827); Table 6.6.3.1.1 (0.35 Ig; shallow.py:134); Table 19.3.1.1 (sulphate/chloride classes; ground/lab.py:48, 87, 399, 408; BNBC Table 6.5.2 same sulphate thresholds); 25.4.2.3 (1.4 for the blank BNBC cell; detailing.py:22, 330).
 - ACI 336.2R (combined/strip footing strip width c + d; shallow.py:103, 544, 771). ACI SP-66 (beam top-bar extents; detailing.py:71).
-- ASCE 7-05 2.4.1 (ASD combinations behind BNBC 2.7.2; loads.py:12, 61; shallow.py:66). ASCE 7-16 2.4.1 (0.6W, 0.45W strength-level wind; loads.py:16, 62; shallow.py:68). ASCE 7-16 20.4, eqs 20.4-2/20.4-3 and 20.4.3 (harmonic N̄, s̄u, softer of the two; soil/site_class.py:32, 42; BNBC equivalent Eqs 6.2.31-6.2.33, Sec 2.5.3.2, same averages).
-- EN 1998-1 Table 3.1 (site classes behind Table 6.2.13; soil/site_class.py:28).
-- BS 8666:2020 Table 2 (min scheduling radius r and end projection P, drawings/bbs.py:70-95) and Table 3 / shape codes (cutting-length formulas, bbs.py:139-295); marked "from memory" (bbs.py:23, 71, 154). The radii (6:12 ... 50:175) look like the usual B500 values; the end projections P (e.g. 10 mm: 130, 12 mm: 160, 16 mm: 210) could not be checked and differ from what this reviewer recalls (smaller P for 10-16 mm). Check against the standard before issuing schedules. bbs.py makes the bend radius max(BS 8666 r, BNBC Table 6.8.1 / 2), which is safe for BNBC.
+- ASCE 7-05 2.4.1 (ASD combinations behind BNBC 2.7.2; loads.py:12, 61; shallow.py:66). ASCE 7-16 2.4.1 (0.6W, 0.45W strength-level wind; loads.py:16, 62; shallow.py:68). ASCE 7-16 20.4, eqs 20.4-2/20.4-3 and 20.4.3 (harmonic N̄, s̄u, softer of the two; ground/site_class.py:32, 42; BNBC equivalent Eqs 6.2.31-6.2.33, Sec 2.5.3.2, same averages).
+- EN 1998-1 Table 3.1 (site classes behind Table 6.2.13; ground/site_class.py:28).
+- BS 8666:2020 Table 2 (min scheduling radius r and end projection P, design/bbs.py:70-95) and Table 3 / shape codes (cutting-length formulas, bbs.py:139-295); marked "from memory" (bbs.py:23, 71, 154). The radii (6:12 ... 50:175) look like the usual B500 values; the end projections P (e.g. 10 mm: 130, 12 mm: 160, 16 mm: 210) could not be checked and differ from what this reviewer recalls (smaller P for 10-16 mm). Check against the standard before issuing schedules. bbs.py makes the bend radius max(BS 8666 r, BNBC Table 6.8.1 / 2), which is safe for BNBC.
 - Literature, not codes (listed, not verified): Youd et al. 2001; Idriss & Boulanger 2014; Boulanger & Idriss 2006; Finn et al. 1994 (as quoted by BNBC, verified above); Iwasaki et al. 1978/1982 (LPI); Liao & Whitman; Peck, Hanson & Thornburn; Skempton; Terzaghi & Peck 1967; Skempton 1951 Nc; Converse-Labarre; Meyerhof; Schmertmann; Steinbrenner; RFC 7946 (GeoJSON; gis/geojson.py:3-5).
 
 
@@ -728,7 +728,7 @@ Page numbers are pdf pages (part1/part2 = bnbc-2020-part1/2.pdf). Tables were re
 ### Summary: wrong values (engineering impact)
 
 1. plumbing/tanks.py:166 (roofLive default 1.0 kPa), used for every tank kind at tanks.py:980-990 (also 1553, 1690): septic tank roof/cover 1.0 -> at least 7.0 kPa (BNBC Part 8 Sec 6.9.12.14, part2 p1107). Unconservative: for a 150 mm roof, factored 1.2D+1.6Lr goes 7.1 -> 16.7 kPa, so roof moments/shears about 2.3x what SAEngine designs; service moments for crack width about 2x. tables.SEPTIC_COVER_LIVE = 7.0 exists and septic.py:183 reports it, but tanks.py never uses it. Fix: live = max(options.roofLive, T.SEPTIC_COVER_LIVE) for kind == "septic".
-2. (label only, value right) plumbing/tables.py:530 "Table 8.S.1 (iv) kindergarten": row (iv) is "community centre", kindergarten is under it; 0.08 correct.
+2. (label only, value right) services/plumbing_tables.py:530 "Table 8.S.1 (iv) kindergarten": row (iv) is "community centre", kindergarten is under it; 0.08 correct.
 
 Observation (owner to decide, not counted): plumbing storage keeps a 1 h fire reserve (Part 8 Sec 5.9.1.2(c), literal); Part 4 Table 4.4.1 durations reach 75-112 min for ordinary hazards / buildings above 51 m (Part 8 Sec 5.5.3.3 refers storage to Part 4).
 
@@ -925,43 +925,43 @@ checked=62 correct=62 wrong=0 not-in-BNBC=0 could-not-find=0 external=9 markers(
 
 | Citation (as written) | Where (file:line) | Claim (value/rule) | BNBC checked | Verdict | Correction |
 |---|---|---|---|---|---|
-| Part 8 Sec 1.3.2 (p763-764) | electrical/tables.py:18; demand.py:1-6; report.py:63; library/mep.py:899 | list the room, floor and building loads plus lifts, pumps, basement ventilation | part2 p763-764 | correct | - |
-| Table 8.1.17, Sec 1.3.2.5 (p765-767) | electrical/tables.py:19, 52-83; demand.py:6, 37, 202, 214; report.py:63, 97; library/mep.py:876-887 | 13 rows non-A/C / A/C W/m²: 20/75, 20/75, 32/80, 24/75, 28/75, 16/-, 28/75, 20/75, 16/75, 32/75, 12/70, 4/-, 2/- | part2 p766-767 (rendered) | correct | - (table is on p766-767; 1.3.2.5 on p765) |
-| Appendix A Table 8.A.1 (p1167-1168) | electrical/tables.py:20; demand.py:15 | diversity allowances are for final circuits, a guideline | part2 p1167 | correct | - |
-| Sec 1.3.13.1 (p790-791) | electrical/tables.py:21, 171-175, 186; rooms.py:18, 286; risers.py:14; report.py:81 | >6 storeys or 20 m: one 200 x 400 mm shaft per 1500 m²; floor gaps filled with RCC or non-inflammable material; not beside sanitary shafts | part2 p790-791 | correct | - |
-| Sec 1.3.13.2(a), (d) (p791) | electrical/tables.py:176-179 | 5 storeys or fewer with < 600 m² a floor: PVC cables in PVC/GI pipes; > 9 storeys: busbar trunking | part2 p791 | correct | - |
-| Sec 1.3.13.2(e) (p791) | electrical/tables.py:180-181; risers.py:10 | 37 mm between cables fixed on the wall | part2 p791 | correct | - |
-| Sec 1.3.13.3(a) (p792) | electrical/tables.py:182-183; risers.py:8 | busbar trunking typically 200-3000 A | part2 p792 | correct | - |
-| Sec 1.3.18.1 (p796) | electrical/tables.py:24, 86-91; supply.py:4, 30; demand.py:15; report.py:66; library/mep.py:830, 836 | substation when the load exceeds 50 kW; load factor at least 80 %; future expansion | part2 p796 | correct | - |
-| Sec 1.3.20.1(e) (p805) | electrical/tables.py:34, 89-91; supply.py:4, 30; library/mep.py:811 | HT 11 kV with substation for connected loads of 50 kW and above (code uses >=) | part2 p805 | correct | - |
+| Part 8 Sec 1.3.2 (p763-764) | services/electrical_tables.py:18; demand.py:1-6; report.py:63; library/mep.py:899 | list the room, floor and building loads plus lifts, pumps, basement ventilation | part2 p763-764 | correct | - |
+| Table 8.1.17, Sec 1.3.2.5 (p765-767) | services/electrical_tables.py:19, 52-83; demand.py:6, 37, 202, 214; report.py:63, 97; library/mep.py:876-887 | 13 rows non-A/C / A/C W/m²: 20/75, 20/75, 32/80, 24/75, 28/75, 16/-, 28/75, 20/75, 16/75, 32/75, 12/70, 4/-, 2/- | part2 p766-767 (rendered) | correct | - (table is on p766-767; 1.3.2.5 on p765) |
+| Appendix A Table 8.A.1 (p1167-1168) | services/electrical_tables.py:20; demand.py:15 | diversity allowances are for final circuits, a guideline | part2 p1167 | correct | - |
+| Sec 1.3.13.1 (p790-791) | services/electrical_tables.py:21, 171-175, 186; rooms.py:18, 286; risers.py:14; report.py:81 | >6 storeys or 20 m: one 200 x 400 mm shaft per 1500 m²; floor gaps filled with RCC or non-inflammable material; not beside sanitary shafts | part2 p790-791 | correct | - |
+| Sec 1.3.13.2(a), (d) (p791) | services/electrical_tables.py:176-179 | 5 storeys or fewer with < 600 m² a floor: PVC cables in PVC/GI pipes; > 9 storeys: busbar trunking | part2 p791 | correct | - |
+| Sec 1.3.13.2(e) (p791) | services/electrical_tables.py:180-181; risers.py:10 | 37 mm between cables fixed on the wall | part2 p791 | correct | - |
+| Sec 1.3.13.3(a) (p792) | services/electrical_tables.py:182-183; risers.py:8 | busbar trunking typically 200-3000 A | part2 p792 | correct | - |
+| Sec 1.3.18.1 (p796) | services/electrical_tables.py:24, 86-91; supply.py:4, 30; demand.py:15; report.py:66; library/mep.py:830, 836 | substation when the load exceeds 50 kW; load factor at least 80 %; future expansion | part2 p796 | correct | - |
+| Sec 1.3.20.1(e) (p805) | services/electrical_tables.py:34, 89-91; supply.py:4, 30; library/mep.py:811 | HT 11 kV with substation for connected loads of 50 kW and above (code uses >=) | part2 p805 | correct | - |
 | Sec 1.3.18.2, 1.3.18.7(a), (g) (p796-800) | electrical/rooms.py:4-5; report.py:75, 176 | substation on the lowest floor with street access; transformer in a corner; not in a basement; higher voltage "may also be considered" in a basement | part2 p796-800 | correct | - |
-| Sec 1.3.18.3(a) (p797) | electrical/tables.py:100-102; rooms.py:10 | room height 3.0-3.6 m | part2 p797 | correct | - |
-| Sec 1.3.18.3(b) (p797) | electrical/tables.py:103-106; rooms.py:210 | 0.75 / 1.0 / 1.25 m to walls; 1.5 m between transformers (11 kV), 2.5 m higher | part2 p797 | correct | - |
-| Sec 1.3.18.3(c) (p798) | electrical/tables.py:107-108; rooms.py:13 | soak pit above 2000 l oil | part2 p798 | correct | - |
-| Table 8.1.23 (p798) | electrical/tables.py:27, 110-123; supply.py:62; rooms.py:13, 255; report.py:69 | 10 rows (1x150 12/45 ... 3x1000 45/220) | part2 p798 | correct | - |
-| Sec 1.3.18.4 (p799) | electrical/tables.py:28; rooms.py:14; library/mep.py:845 | dry type for hospitals, multistoried shopping centres, fire risk | part2 p799 | correct | - |
-| Sec 1.3.18.6 (p799) | electrical/tables.py:29 | substation ventilation | part2 p799 | correct | - |
-| Sec 1.3.19.2 (p801) | electrical/tables.py:31, 135-138, 153-156; supply.py:8; demand.py:280; rooms.py:212 | essential light, A/C, equipment, services, lifts, one or all pumps (no share given); 1.0 m to walls, 1.25 m between sets | part2 p801 | correct | - |
-| Sec 1.3.19.3 (p801) | electrical/tables.py:32; rooms.py:15-17; report.py:176 | ground floor or first basement; shock absorbing mountings | part2 p801 | correct | - |
-| Table 8.1.24 (p802) | electrical/tables.py:33, 139-140; supply.py:73; report.py:260 | 25/20, 48/24, 100/30, 150/36, 300/48, 500/56 | part2 p802 | correct | - |
+| Sec 1.3.18.3(a) (p797) | services/electrical_tables.py:100-102; rooms.py:10 | room height 3.0-3.6 m | part2 p797 | correct | - |
+| Sec 1.3.18.3(b) (p797) | services/electrical_tables.py:103-106; rooms.py:210 | 0.75 / 1.0 / 1.25 m to walls; 1.5 m between transformers (11 kV), 2.5 m higher | part2 p797 | correct | - |
+| Sec 1.3.18.3(c) (p798) | services/electrical_tables.py:107-108; rooms.py:13 | soak pit above 2000 l oil | part2 p798 | correct | - |
+| Table 8.1.23 (p798) | services/electrical_tables.py:27, 110-123; supply.py:62; rooms.py:13, 255; report.py:69 | 10 rows (1x150 12/45 ... 3x1000 45/220) | part2 p798 | correct | - |
+| Sec 1.3.18.4 (p799) | services/electrical_tables.py:28; rooms.py:14; library/mep.py:845 | dry type for hospitals, multistoried shopping centres, fire risk | part2 p799 | correct | - |
+| Sec 1.3.18.6 (p799) | services/electrical_tables.py:29 | substation ventilation | part2 p799 | correct | - |
+| Sec 1.3.19.2 (p801) | services/electrical_tables.py:31, 135-138, 153-156; supply.py:8; demand.py:280; rooms.py:212 | essential light, A/C, equipment, services, lifts, one or all pumps (no share given); 1.0 m to walls, 1.25 m between sets | part2 p801 | correct | - |
+| Sec 1.3.19.3 (p801) | services/electrical_tables.py:32; rooms.py:15-17; report.py:176 | ground floor or first basement; shock absorbing mountings | part2 p801 | correct | - |
+| Table 8.1.24 (p802) | services/electrical_tables.py:33, 139-140; supply.py:73; report.py:260 | 25/20, 48/24, 100/30, 150/36, 300/48, 500/56 | part2 p802 | correct | - |
 | Sec 1.3.19 / 1.3.19.5 | library/mep.py:814-815 | standby generator; UPS | part2 p800, p802 | correct | - |
-| Part 8 Sec 4.2.1.1, 4.2.1.3 (p982-983) | electrical/tables.py:44, 163-167; supply.py:12, 100; report.py:72 | lifts above 6 storeys or 20 m; standby power above 10 storeys or 32 m and in hospitals | part2 p982 | correct | - |
-| Sec 1.3.32.7 (p818) | electrical/tables.py:35, 201-202; lightning.py:21 | system earth around 1 ohm | part2 p818 | correct | - |
-| Sec 1.3.32.7(e) (p819) | electrical/tables.py:203-204; lightning.py:21, 451 | electrodes >= 1.8 m apart | part2 p819 | correct | - |
-| Sec 1.3.32.10 (p820) | electrical/tables.py:36, 205-206 | pit 600 x 600 x 600 mm inside | part2 p820 | correct | - |
-| Sec 1.3.33.8(b) (p826) | electrical/tables.py:207-208; lightning.py:20; library/mep.py:1063 | 10 ohm up to 10 storeys, 2 ohm high rise | part2 p826 | correct | - |
-| Table 8.1.27(a)-(c) (p821-822) | electrical/tables.py:37, 210-251, 410, 418; lightning.py:4, 67; library/mep.py:1035-1049 | indices A, B, C, D, E, F (2/4/5/8/11/16/22/30 to 53 m), G (2...20, over 21: 21) | part2 p821-822 (rendered) | correct | - |
-| Table 8.1.27(c) note c | electrical/tables.py:255-258; lightning.py:6 | above 53 m: protection in all cases | part2 p822 | correct | - |
-| Sec 1.3.33.5 (p823) | electrical/tables.py:255-257; lightning.py:6; report.py:86 | marginal risk index 40 | part2 p823 | correct | - |
-| Table 8.1.28 (p824) | electrical/tables.py:38, 253-254; lightning.py:7; library/mep.py:1049 | BNBC's examples use G = 21 | part2 p824 | correct | - |
-| Sec 1.3.33.7 (p825) | electrical/tables.py:40, 260-261; lightning.py:9, 260 | one air spike per 80 m² to begin with | part2 p825 | correct | - |
-| Sec 1.3.33.6(a) (p825) | electrical/tables.py:39, 262-263; lightning.py:10 | air terminal >= 300 mm above the highest point | part2 p825 | correct | - |
-| Sec 1.3.33.6(e) (p825) | electrical/tables.py:274-276; lightning.py:22 | inspection box 1000 mm above plinth | part2 p825 | correct | - |
-| Sec 1.3.33.8(a) (p826) | electrical/tables.py:264-266; lightning.py:12 | <= 9 m to a roof conductor, + 0.3 m per 0.3 m below | part2 p826 | correct | - |
-| Sec 1.3.33.8(c) (p827) | electrical/tables.py:267-273; lightning.py:14, 103-112; library/mep.py:1055 | one up to 100 m²; else 1 for the first 80 m² + 1 per 100 m² or part; or 1 per 30 m perimeter (code: 1 + ceil((A-80)/100)) | part2 p827 | correct | - |
-| Table 8.1.29 (p827) | electrical/tables.py:42, 277-283 | 12 mm rods, 20 x 3 strip, 19 x 1.8 mm cable, copper clad steel 50 mm, GI 38/50 mm | part2 p827 (rendered) | correct | - |
-| Eq 8.1.1, Sec 1.3.33.8(g) (p828) | electrical/tables.py:43; lightning.py:23; report.py:89; library/mep.py:1062 | D = 0.3 R + H / (15 n) | part2 p828 (rendered) | correct | - |
-| Sec 1.3.33.8(j): rolling sphere per NFPA 780 | electrical/tables.py:285-286 | BNBC allows NFPA 780 rolling sphere, uses no protection levels | part2 p828 | correct | - |
+| Part 8 Sec 4.2.1.1, 4.2.1.3 (p982-983) | services/electrical_tables.py:44, 163-167; supply.py:12, 100; report.py:72 | lifts above 6 storeys or 20 m; standby power above 10 storeys or 32 m and in hospitals | part2 p982 | correct | - |
+| Sec 1.3.32.7 (p818) | services/electrical_tables.py:35, 201-202; lightning.py:21 | system earth around 1 ohm | part2 p818 | correct | - |
+| Sec 1.3.32.7(e) (p819) | services/electrical_tables.py:203-204; lightning.py:21, 451 | electrodes >= 1.8 m apart | part2 p819 | correct | - |
+| Sec 1.3.32.10 (p820) | services/electrical_tables.py:36, 205-206 | pit 600 x 600 x 600 mm inside | part2 p820 | correct | - |
+| Sec 1.3.33.8(b) (p826) | services/electrical_tables.py:207-208; lightning.py:20; library/mep.py:1063 | 10 ohm up to 10 storeys, 2 ohm high rise | part2 p826 | correct | - |
+| Table 8.1.27(a)-(c) (p821-822) | services/electrical_tables.py:37, 210-251, 410, 418; lightning.py:4, 67; library/mep.py:1035-1049 | indices A, B, C, D, E, F (2/4/5/8/11/16/22/30 to 53 m), G (2...20, over 21: 21) | part2 p821-822 (rendered) | correct | - |
+| Table 8.1.27(c) note c | services/electrical_tables.py:255-258; lightning.py:6 | above 53 m: protection in all cases | part2 p822 | correct | - |
+| Sec 1.3.33.5 (p823) | services/electrical_tables.py:255-257; lightning.py:6; report.py:86 | marginal risk index 40 | part2 p823 | correct | - |
+| Table 8.1.28 (p824) | services/electrical_tables.py:38, 253-254; lightning.py:7; library/mep.py:1049 | BNBC's examples use G = 21 | part2 p824 | correct | - |
+| Sec 1.3.33.7 (p825) | services/electrical_tables.py:40, 260-261; lightning.py:9, 260 | one air spike per 80 m² to begin with | part2 p825 | correct | - |
+| Sec 1.3.33.6(a) (p825) | services/electrical_tables.py:39, 262-263; lightning.py:10 | air terminal >= 300 mm above the highest point | part2 p825 | correct | - |
+| Sec 1.3.33.6(e) (p825) | services/electrical_tables.py:274-276; lightning.py:22 | inspection box 1000 mm above plinth | part2 p825 | correct | - |
+| Sec 1.3.33.8(a) (p826) | services/electrical_tables.py:264-266; lightning.py:12 | <= 9 m to a roof conductor, + 0.3 m per 0.3 m below | part2 p826 | correct | - |
+| Sec 1.3.33.8(c) (p827) | services/electrical_tables.py:267-273; lightning.py:14, 103-112; library/mep.py:1055 | one up to 100 m²; else 1 for the first 80 m² + 1 per 100 m² or part; or 1 per 30 m perimeter (code: 1 + ceil((A-80)/100)) | part2 p827 | correct | - |
+| Table 8.1.29 (p827) | services/electrical_tables.py:42, 277-283 | 12 mm rods, 20 x 3 strip, 19 x 1.8 mm cable, copper clad steel 50 mm, GI 38/50 mm | part2 p827 (rendered) | correct | - |
+| Eq 8.1.1, Sec 1.3.33.8(g) (p828) | services/electrical_tables.py:43; lightning.py:23; report.py:89; library/mep.py:1062 | D = 0.3 R + H / (15 n) | part2 p828 (rendered) | correct | - |
+| Sec 1.3.33.8(j): rolling sphere per NFPA 780 | services/electrical_tables.py:285-286 | BNBC allows NFPA 780 rolling sphere, uses no protection levels | part2 p828 | correct | - |
 | Part 6 Sec 2.1.4 (symbols D, F) | electrical/report.py:649-654; mep/loads.py:35-36 | D includes "permanent equipment"; F fluids of well-defined pressure and maximum height | part1 p522-523 | correct | - |
 | Part 6 Sec 2.2.6 | mep/loads.py:6, 36; mep/report.py:25; electrical/report.py:650 | fixed service equipment = dead load | part1 p532 | correct | - |
 | Part 6 Sec 2.3.12, Table 6.2.6 | mep/loads.py:23-28, 90-101, 164, 712; mep/report.py:29; library/mep.py:102-111, 944 | impact as live load: lifts 100 %, light machinery 20 %, reciprocating / power driven 50 % | part1 p540-541 (rendered) | correct | - |
@@ -984,9 +984,9 @@ checked=62 correct=62 wrong=0 not-in-BNBC=0 could-not-find=0 external=9 markers(
 | Part 8 Sec 2.7.2, 2.12.2.1-2.12.2.3; Table 8.2.1; Table 8.2.2 col 14 | library/mep.py:540-574 | 2 % DB, 24 °C, upper RH of range, daily range column | part2 p859-863, 915 | correct | - |
 | Part 3 Sec 4.4.3.1 (0.234); Sec 4.5.1.2(a) (0.2) | library/mep.py:609-617 | overhang 0.234 x window height; default WWR 20 % | part1 p188, 191 | correct | - |
 | Table 8.2.3; Part 3 Table 3.4.5 | library/mep.py:632-639 | occupant density; lighting maximum | part2 p863-869; part1 p192 | correct | - |
-| "BNBC gives none" (power factor, fuel hours, essential share) | electrical/tables.py:92-94, 150-156; demand.py:16, 247; library/mep.py:822, 865 | silence of the code | part2 p730-842 (searched "power factor", "fuel"): only the 1.65 current factor (Sec 1.3.2.4) and capacitor mention (p806) | correct | - |
+| "BNBC gives none" (power factor, fuel hours, essential share) | services/electrical_tables.py:92-94, 150-156; demand.py:16, 247; library/mep.py:822, 865 | silence of the code | part2 p730-842 (searched "power factor", "fuel"): only the 1.65 current factor (Sec 1.3.2.4) and capacitor mention (p806) | correct | - |
 
-Markers in this sub-part (16 distinct, all non-BNBC values; BNBC Part 8 Ch 1 is silent on each, confirmed by search of part2 p730-842): electrical/tables.py:126 IEC 60076 transformer ratings; :142 generator kVA sizes; :146 ISO 8528 pf 0.8; :148 fuel 0.27 l/kWh; :159 oil density 880; :194 + risers.py:21, 345 tray fill 40 %; :287 + lightning.py:13, 120, 462 IEC 62305 levels; :296 + lightning.py:26, 430 rebar 0.2 ohm; :304 transformer dimensions/masses; :322 dry-type mass 0.9; :326 generator set data; :350 busbar data; :365 cable OD; :380 target pf 0.95; mep/loads.py:714 HVAC plant weights "from memory"; tables.py:157 diesel density (typical). Note: Sec 1.3.32.7(a) gives copper rod electrodes 12.5 mm x 3.33 m and GI pipe 38 mm x 6.5 m, which the code does not use (Table 8.1.29's 12 mm is what it quotes, fine).
+Markers in this sub-part (16 distinct, all non-BNBC values; BNBC Part 8 Ch 1 is silent on each, confirmed by search of part2 p730-842): services/electrical_tables.py:126 IEC 60076 transformer ratings; :142 generator kVA sizes; :146 ISO 8528 pf 0.8; :148 fuel 0.27 l/kWh; :159 oil density 880; :194 + risers.py:21, 345 tray fill 40 %; :287 + lightning.py:13, 120, 462 IEC 62305 levels; :296 + lightning.py:26, 430 rebar 0.2 ohm; :304 transformer dimensions/masses; :322 dry-type mass 0.9; :326 generator set data; :350 busbar data; :365 cable OD; :380 target pf 0.95; mep/loads.py:714 HVAC plant weights "from memory"; tables.py:157 diesel density (typical). Note: Sec 1.3.32.7(a) gives copper rod electrodes 12.5 mm x 3.33 m and GI pipe 38 mm x 6.5 m, which the code does not use (Table 8.1.29's 12 mm is what it quotes, fine).
 
 External (this sub-part): IEC 60076 (transformer ratings, tables.py:126); ISO 8528 (generator rating pf, tables.py:146); IEC 62305-3 Tables 2 and 4 (rolling sphere/mesh/down-conductor spacing by level, tables.py:285-294; lightning.py:12, 116-120; library/mep.py:1014); IEC 62305-3 natural down conductor 0.2 ohm (tables.py:295-297; lightning.py:24-26, 430, 462); NFPA 780 rolling sphere (tables.py:286, referred by BNBC Sec 1.3.33.8(j)); ACI 318-19 Table 22.5.5.1 / 22.5 (beam net-section shear, openings.py:16-17, 127-146; report.py:34; BNBC differs: Sec 6.4.2.1.1 Vc = 0.17 lambda sqrt(f'c) bw d with no size effect or rho term; the ACI-19 branch without Av,min is more conservative, the Vs cap 0.66 sqrt(f'c) bw d is the same); ACI 318-19 8.5.4.2 (= BNBC 6.5.4.2, same, openings.py:35); ACI 318-19 22.6.4.3 (= BNBC 6.4.10.6, same, openings.py:46); ACI 318-19 22.6.5.2 punching vc (openings.py:49); Mansur and Tan 1999 (literature, Vierendeel openings, openings.py:20).
 

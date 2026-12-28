@@ -503,7 +503,7 @@ def _block_set(blocks: dict[str, Any], start: str, nset: str) -> list[list[float
 def frame_forces(deck: Deck, rows: list[list[float]], case: dict[str, Any]) -> dict[str, Any]:
     """Section forces [N, Vy, Vz, T, My, Mz] of the probed frames (SAEngine's local axes and
     convention: the part beyond the section acting on the part before, as
-    ``saengine.fem.end_zones.section_at``) at the flexible ends and at the support faces on
+    ``saengine.structural.end_zones.section_at``) at the flexible ends and at the support faces on
     them, with the fixed-end forces of the span load added back. T is not available (U1's
     torsion output is not usable)."""
     by_elem: dict[int, dict[int, list[float]]] = {}

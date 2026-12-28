@@ -15,9 +15,9 @@ import pytest
 
 from saengine.codes import context as code_context
 from saengine.codes import registry
+from saengine.ground import liquefaction, site_class
+from saengine.ground.profile import Profile
 from saengine.library.soil import SoilReport
-from saengine.soil import liquefaction, site_class
-from saengine.soil.profile import Profile
 
 #: Clean sand to 10 m (FC 10 %, water table at 2 m), N = 15 at 8 m; clay below to 31 m.
 HOLE = {
@@ -133,7 +133,8 @@ def test_pile_cap_and_tie_beam_rules_pinned() -> None:
 
 
 def test_town_suggestion_pinned() -> None:
-    from saengine.gis import site, towns
+    from saengine.geo import towns
+    from saengine.gis import site
 
     s = site.suggestion(23.7104, 90.4074)
     assert (s["town"], s["zone"], s["Z"], s["windSpeed"]) == ("Dhaka", 2, 0.2, 65.7)
@@ -222,7 +223,8 @@ def test_a_pack_overriding_foundations_changes_only_the_pile_cap_and_tie_rules(t
 
 
 def test_a_pack_without_towns_or_planning_covers_neither(tmp_path) -> None:
-    from saengine.gis import planning, site
+    from saengine.geo import planning
+    from saengine.gis import site
 
     pack = stub(tmp_path, {"locations": {"$remove": ["towns"]}})
     with code_context.using(pack):

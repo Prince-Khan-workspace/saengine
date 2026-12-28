@@ -387,7 +387,7 @@ def test_plumbing_fixture_units_electrical_load_and_bcf_export(tmp_path: Path) -
 
 
 def test_ifc_export_writes_distribution_systems_and_ports(tmp_path: Path) -> None:
-    from saengine.library.ifc import export_ifc
+    from saengine.bim.ifc import export_ifc
 
     mep = _ahu_supply_model(include_third_branch=True)
     building = BuildingModel.model_validate(

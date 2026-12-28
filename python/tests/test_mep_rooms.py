@@ -1,4 +1,4 @@
-"""The architecture's rooms as MEP inputs (saengine.mep.rooms): fixtures from the wet rooms, the
+"""The architecture's rooms as MEP inputs (saengine.services.rooms): fixtures from the wet rooms, the
 source of each story's counts, population, HVAC room groups and the branch runs, on the one-bay
 frame of test_line_loads (A-B 6 m along x, 1-2 5 m along y, 3.2 m stories).
 
@@ -26,10 +26,10 @@ from saengine.hvac.gains import room_gains
 from saengine.hvac.geometry import zones
 from saengine.library.bim import generate
 from saengine.library.mep import MepModel
-from saengine.mep import rooms as R
-from saengine.mep.routing import RoomGraph, RoomPlace
-from saengine.plumbing.building import Building
 from saengine.plumbing.report import plumbing_results
+from saengine.services import rooms as R
+from saengine.services.building import Building
+from saengine.services.routing import RoomGraph, RoomPlace
 
 LINES = [
     ([0, 0], [6000, 0]),

@@ -15,7 +15,7 @@ import pytest
 from saengine.boq.quantities import bill_of_quantities
 from saengine.cli.main import main as cli_main
 from saengine.design import slab
-from saengine.design.proposal import _with_punching, apply_proposal, punching_layout
+from saengine.fem.proposal import _with_punching, apply_proposal, punching_layout
 from saengine.library import ObjectLibrary, default_material_library
 from saengine.library.bim import BuildingModel
 from saengine.library.objects import BarMesh, PlanarReinforcement, PunchingReinforcement

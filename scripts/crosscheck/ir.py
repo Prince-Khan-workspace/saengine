@@ -3,8 +3,8 @@ the input both independent solvers (PyNite, CalculiX) are built from.
 
     python ir.py --model "<project>/08 FEM/model.osmodel" --out ir.json
 
-Runs with SAEngine's Python (it uses :func:`saengine.fem.derive.local_axes` for the element
-axes and :mod:`saengine.fem.end_zones` for the rigid end zones). The description is plain JSON,
+Runs with SAEngine's Python (it uses :func:`saengine.structural.model_basics.local_axes` for the element
+axes and :mod:`saengine.structural.end_zones` for the rigid end zones). The description is plain JSON,
 so the solver scripts need neither SAEngine nor OpenSees. Units: the model's (m, N, kg, s, Pa).
 
 What it keeps, element by element (no remeshing, no lumping, no change of the mesh):
@@ -83,8 +83,8 @@ def _shell_section(base: dict[str, Any], s: dict[str, Any]) -> dict[str, Any]:
 
 def build_ir(project: dict[str, Any], faces: dict[str, Any] | None = None) -> dict[str, Any]:
     """The solver-neutral description of an OpenSees Studio project derived by SAEngine."""
-    from saengine.fem.derive import local_axes
-    from saengine.fem.end_zones import element_offsets
+    from saengine.structural.end_zones import element_offsets
+    from saengine.structural.model_basics import local_axes
 
     notes: list[str] = []
     nodes = {n["id"]: n for n in project["nodes"]}
@@ -322,7 +322,7 @@ def _z(nodes: list[dict[str, Any]], f: dict[str, Any]) -> list[float]:
 
 
 def load_model(model_path: Path) -> tuple[dict[str, Any], dict[str, Any] | None]:
-    from saengine.fem.end_zones import read_faces
+    from saengine.structural.end_zones import read_faces
 
     project = json.loads(model_path.read_text(encoding="utf-8"))
     return project, read_faces(model_path)

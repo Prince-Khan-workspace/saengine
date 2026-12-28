@@ -153,8 +153,8 @@ def test_as3600_simplified_wall_values(au):
 def test_hill_shape_multiplier(au):
     """AS/NZS 1170.2:2021 4.4.2: Mh = 1 + H/(3.5 (z + L1)) (1 - |x|/L2), L1 = max(0.36 Lu, 0.4 H),
     L2 = 4 L1; 1 + 0.71 (1 - |x|/L2) from H/(2Lu) = 0.45; 1 below 0.05."""
-    from saengine.fem import wind_speed_factors as wsf
-    from saengine.fem.loads import _TOPOGRAPHY, Topography
+    from saengine.structural import wind_speed_factors as wsf
+    from saengine.structural.loads import _TOPOGRAPHY, Topography
 
     def mh(h, lu, x, z, feature="hill", downwind=False):
         token = _TOPOGRAPHY.set(Topography(feature, h, lu, x, downwind))
@@ -198,7 +198,7 @@ def test_dynamic_response_factor_form(au):
 
 def test_earthquake_design_category_by_height(au):
     """AS 1170.4 Table 2.1 (slots B/C/D = EDC I/II/III): IL2 to 12 m I, to 50 m II, above III."""
-    from saengine.fem.seismic_design import seismic_design_category
+    from saengine.structural.seismic_design import seismic_design_category
 
     assert seismic_design_category(3, "Ce", "II") == "C"  # no height: the zone rows
     assert seismic_design_category(3, "Ce", "II", height=10.0) == "B"
@@ -210,7 +210,7 @@ def test_earthquake_design_category_by_height(au):
 
 
 def test_nz_has_no_category_by_height(nz):
-    from saengine.fem.seismic_design import seismic_design_category
+    from saengine.structural.seismic_design import seismic_design_category
 
     rules = code_context.table("seismic").designCategories
     assert not rules.byHeight and not rules.simpleStatic and not rules.dynamicRequired

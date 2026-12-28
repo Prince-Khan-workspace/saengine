@@ -51,7 +51,7 @@ def test_pack_is_listed_sound_and_extends():
 
 
 def test_rt_ai_ci_pins():
-    from saengine.fem import shear_coefficient as sc
+    from saengine.structural import shear_coefficient as sc
 
     with code_context.using(_pack()):
         block = sc.rule()
@@ -71,7 +71,7 @@ def test_rt_ai_ci_pins():
         assert sc.coefficient(0.3, "S2", 1.0) == pytest.approx(0.2)
         assert sc.coefficient(0.3, "S2", 0.8, ultimate=True) == pytest.approx(0.8)
         # T = 0.02 h for concrete, 0.03 h for steel.
-        from saengine.fem.loads import approximate_period
+        from saengine.structural.loads import approximate_period
 
         assert approximate_period(30.0, "rcSmf") == pytest.approx(0.6)
         assert approximate_period(30.0, "steelSmf") == pytest.approx(0.9)
@@ -109,7 +109,7 @@ def test_bsl_load_values():
 
 
 def test_wind_terms():
-    from saengine.fem import loads as fl
+    from saengine.structural import loads as fl
 
     with code_context.using(_pack()):
         # N1454: Er = 1.7 (H/ZG)^a, q = 0.6 Er^2 Gf V0^2 (the program's 0.613 carried).
@@ -235,8 +235,9 @@ def test_storey_capacity_from_a_pushover():
 
 def test_other_packs_keep_their_methods():
     from saengine.design import allowable_stress, member_rank
-    from saengine.fem import horizontal_capacity, shear_coefficient
+    from saengine.fem import horizontal_capacity
     from saengine.library.settings import seismic_weight_rule
+    from saengine.structural import shear_coefficient
 
     for pack_id in ("bnbc2020", "aci318-asce7-22", "eurocodes", "canada-nbcc"):
         pack = registry.load(pack_id)

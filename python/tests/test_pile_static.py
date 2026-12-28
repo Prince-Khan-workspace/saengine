@@ -11,10 +11,10 @@ import math
 import pytest
 
 from saengine.codes.tables import builtin_table
+from saengine.ground import piles as soil_piles
+from saengine.ground.profile import GAMMA_W, Profile
 from saengine.library.soil import SoilReport
 from saengine.library.substructure import Design
-from saengine.soil import piles as soil_piles
-from saengine.soil.profile import GAMMA_W, Profile
 from saengine.substructure import pile_settlement, pile_static, piles
 
 

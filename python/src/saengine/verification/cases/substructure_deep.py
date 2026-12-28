@@ -16,9 +16,9 @@ from typing import Any
 
 import numpy as np
 
+from saengine.ground.profile import GAMMA_W, Profile
 from saengine.library.objects import BarMesh
 from saengine.library.soil import SoilReport
-from saengine.soil.profile import GAMMA_W, Profile
 from saengine.verification.cases.common import (
     _DERIVE,
     Case,

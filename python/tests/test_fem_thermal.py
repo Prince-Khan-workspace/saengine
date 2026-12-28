@@ -1,4 +1,4 @@
-"""The temperature load case T (saengine.fem.thermal): equivalent fixed-end actions, run through
+"""The temperature load case T (saengine.structural.thermal): equivalent fixed-end actions, run through
 OpenSees Studio's runner, against hand calculations.
 
 Synthetic members: concrete E = 25 GPa, α = 10e-6 /°C; a 300 × 500 beam and 400 × 400 columns.
@@ -14,8 +14,10 @@ import numpy as np
 import pytest
 
 from saengine.fem.derive import UNITS
-from saengine.fem.display import _elements, element_section_forces
-from saengine.fem.thermal import (
+from saengine.library import default_material_library
+from saengine.library.objects import ObjectLibrary
+from saengine.structural.results import _elements, element_section_forces
+from saengine.structural.thermal import (
     CASE,
     DEFAULT_ALPHA,
     ThermalOptions,
@@ -33,8 +35,6 @@ from saengine.fem.thermal import (
     thermal_sections,
     write_corrections,
 )
-from saengine.library import default_material_library
-from saengine.library.objects import ObjectLibrary
 from saengine.verification.cases.common import run_model
 
 E, ALPHA = 25e9, 10e-6  # Pa, 1/°C
@@ -256,10 +256,10 @@ def test_fixed_beam_heated_uniformly(tmp_path: Path) -> None:
 
 
 def test_face_forces_include_the_fixed_end_forces(tmp_path: Path) -> None:
-    """The face forces file (saengine.fem.end_zones) of the temperature case carries the
+    """The face forces file (saengine.structural.end_zones) of the temperature case carries the
     fixed-end forces, as the design's stations do: a fixed beam heated uniformly is in
     compression N = -E A α ΔT at its faces too (the raw localForce alone is zero)."""
-    from saengine.fem.end_zones import FACES_FILE, face_forces
+    from saengine.structural.end_zones import FACES_FILE, face_forces
 
     length = 6.0
     project = _project(

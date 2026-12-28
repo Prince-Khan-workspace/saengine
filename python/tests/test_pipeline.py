@@ -16,7 +16,6 @@ from saengine.fem.derive import mep_stamp
 from saengine.library.bim import source_stamp
 from saengine.pipeline import summaries as S
 from saengine.pipeline.exports import boq_csv, floor_plan_drawing, profile_outline
-from saengine.pipeline.project import PROJECT_PARTS, open_project, project_parts
 from saengine.pipeline.status import (
     StatusInputs,
     compute_part_statuses,
@@ -25,6 +24,7 @@ from saengine.pipeline.status import (
     next_step,
     recorded_sources,
 )
+from saengine.project.folder import PROJECT_PARTS, open_project, project_parts
 
 #: The module (``saengine.pipeline.run_all`` the package attribute is the function).
 R = importlib.import_module("saengine.pipeline.run_all")
@@ -399,7 +399,7 @@ def test_a_design_that_checks_nothing_fails_and_removes_the_old_summary(
 
 def test_the_settings_stamp_leaves_out_the_title_block():
     """X28: the engineer's name and the drawings' title block do not make the model stale."""
-    from saengine.fem.derive import settings_stamp
+    from saengine.structural.model_basics import settings_stamp
 
     base = {"schema": "s", "project": {"name": "A"}, "seismic": {"system": "SMF"}}
     named = {**base, "project": {"name": "A", "engineer": "E"}, "drawings": {"drawnBy": "X"}}
@@ -585,7 +585,6 @@ def test_the_required_steel_reuses_the_checks_of_the_design_report(
 ):
     """Run All's design step: the report gathers the checks without the foundations; the
     required steel then adds the foundations, never designing every member a second time."""
-    from saengine.design import required
     from saengine.pipeline import design_mode
 
     design_mode.forget()
@@ -597,7 +596,7 @@ def test_the_required_steel_reuses_the_checks_of_the_design_report(
         report = {"summary": {}}
         return SimpleNamespace(assumed=set(), report=report, plain=report, root=tmp_path)
 
-    monkeypatch.setattr(required, "gather", gather)
+    monkeypatch.setattr("saengine.fem.design_gathering.gather", gather)
     monkeypatch.setattr(design_mode, "_add_substructure", lambda g, out: added.append(g))
     first = design_mode.gathered(tmp_path, tmp_path / "m.osmodel", "s1", substructure=False)
     second = design_mode.gathered(tmp_path, tmp_path / "m.osmodel", "s1")

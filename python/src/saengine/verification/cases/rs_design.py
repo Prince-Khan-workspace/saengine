@@ -2,7 +2,7 @@
 
 The one-mass oscillator of the analysis benchmarks (a 400 × 400 column, 3 m, fixed at its base,
 one mass in X at its top) runs its modal and response spectrum X cases; the equivalent static
-case EX is given a known storey force at the top. :func:`saengine.fem.seismic_design.
+case EX is given a known storey force at the top. :func:`saengine.structural.seismic_design.
 seismic_design` then scales the response spectrum to 85 % of that base shear, finds the column
 forces from the modal-force run and the design drift Cd·δ/I.
 """
@@ -12,8 +12,8 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from saengine.fem import seismic_design as sd
-from saengine.fem.display import _elements
+from saengine.structural import seismic_design as sd
+from saengine.structural.results import _elements
 from saengine.verification.cases.analysis import E_C, I_COL, MASS, _oscillator
 from saengine.verification.cases.common import (
     Case,
@@ -130,7 +130,7 @@ CASES = [
         "shear (BNBC 2020 Part 6 Sec 2.5.9.4), its base shear and moment from the modal-force "
         "run, and the design drift Cd·δ/I from the unscaled response.",
         "Column 400 × 400 mm, 3 m, fixed base, 20 t at the top in X; Dhaka, site class SD, RC "
-        "IMF; V = 2·V_rs given to EX; saengine.fem.seismic_design.",
+        "IMF; V = 2·V_rs given to EX; saengine.structural.seismic_design.",
         scaled_column,
     ),
 ]

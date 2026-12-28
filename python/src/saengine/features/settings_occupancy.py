@@ -6,6 +6,7 @@ import math
 from typing import Any
 
 from saengine.codes import context as code_context
+from saengine.codes.report_clauses import in_force
 from saengine.features import (
     FeatureContext,
     checkbox,
@@ -21,7 +22,6 @@ from saengine.features.settings_common import (
     load_settings,
     safe_table,
 )
-from saengine.report.clauses import in_force
 
 
 @feature(

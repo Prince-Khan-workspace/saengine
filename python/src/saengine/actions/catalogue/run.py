@@ -1,5 +1,5 @@
 """Run actions: Run All and its steps (:func:`saengine.pipeline.run_all.run_all`), Design
-Reinforcement (the design proposal of :mod:`saengine.design.proposal`, applied as the app's
+Reinforcement (the design proposal of :mod:`saengine.fem.proposal`, applied as the app's
 Apply does; never automatic: only this action applies it) and the exports
 (:mod:`saengine.pipeline.exports`, the project archive). They work on the saved project."""
 
@@ -25,7 +25,7 @@ def current_should_stop() -> Any:
 
 
 def _project(view: ProjectView) -> Any:
-    from saengine.pipeline.project import ProjectError, open_project
+    from saengine.project.folder import ProjectError, open_project
 
     try:
         return open_project(view.root)
@@ -375,7 +375,7 @@ class SteelSizeParams(Params):
 )
 def design_steel_size(view: ProjectView, p: SteelSizeParams) -> ActionResult:
     from saengine.codes import context as code_context
-    from saengine.design.steel_sizing import size_project
+    from saengine.fem.steel_sizing import size_project
 
     project = _project(view)
     options = p.model_dump(exclude={"apply"}, exclude_none=True)

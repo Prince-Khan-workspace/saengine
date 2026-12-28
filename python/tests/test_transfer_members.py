@@ -276,7 +276,7 @@ def test_free_edges_are_the_floor_outline_without_beams_along_it():
 
 
 def test_proposal_adds_chord_bars_for_a_free_edge_shortfall():
-    from saengine.design.proposal import _with_chord_bars
+    from saengine.fem.proposal import _with_chord_bars
 
     chord = {
         "axis": "X",

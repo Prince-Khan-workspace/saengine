@@ -117,8 +117,8 @@ def test_settings_follow_the_project_pack(tmp_path):
 
 
 def test_validator_reports_a_missing_pack(tmp_path):
-    from saengine.pipeline.project import open_project
     from saengine.pipeline.validate import validate_part
+    from saengine.project.folder import open_project
 
     root = _project(tmp_path, "a", "no-such-pack")
     result = validate_part(open_project(root), "settings")
@@ -259,8 +259,8 @@ def test_default_pack_follows_installs(tmp_path):
 def test_generator_reads_the_coefficients_of_the_project_pack(tmp_path, monkeypatch):
     """The generator's lateral sizing reads fem.loads' wind tables from the pack the settings
     choose (with the project's own packs), not from the built-in default."""
-    from saengine.fem import loads as fl
     from saengine.library import generator
+    from saengine.structural import loads as fl
 
     root = _project(tmp_path, "g", None)
     _gust_pack(root / registry.PROJECT_PACKS, "gusty", 0.95)

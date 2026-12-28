@@ -15,12 +15,12 @@ from typing import Any
 
 from saengine.hvac import energyplus as EP
 from saengine.hvac import fallback as F
-from saengine.hvac.constructions import envelope as envelope_choice
 from saengine.hvac.gains import design_conditions, zone_gains
 from saengine.hvac.geometry import zones
 from saengine.library.bim import BuildingModel
 from saengine.library.mep import MepModel
-from saengine.plumbing.building import Building
+from saengine.services.building import Building
+from saengine.services.constructions import envelope as envelope_choice
 from saengine.verification.cases.common import Case, Outcome, Quantity, Reference
 
 EXACT = 0.005

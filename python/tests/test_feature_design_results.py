@@ -88,7 +88,7 @@ def test_nothing_checked_is_a_problem_never_a_pass(run, feature_id: str) -> None
 def test_the_proposal_offers_to_apply_only_the_types_that_change(
     run, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from saengine.design import proposal
+    from saengine.fem import proposal
 
     types = [
         {"type": "S150", "kind": "slab", "status": "ok", "current": {"text": "a"},

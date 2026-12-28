@@ -80,7 +80,7 @@ def test_plant_and_electrical_equipment_load_the_model_once() -> None:
         },
         electrical={
             "equipment": [
-                # 17.7 kN typical for 400 kVA (saengine.electrical.tables), oil included: SD.
+                # 17.7 kN typical for 400 kVA (saengine.services.electrical_tables), oil included: SD.
                 {"id": "TX1", "kind": "transformer", "story": "BASE", "x": 3000, "y": 3000,
                  "rating": 400},
                 {"id": "FT1", "kind": "fuelTank", "story": "BASE", "x": 8000, "y": 3000,

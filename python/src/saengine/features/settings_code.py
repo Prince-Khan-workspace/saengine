@@ -11,6 +11,7 @@ from saengine import __version__
 from saengine import units as units_lib
 from saengine.codes import catalogue, conformance, registry, trust
 from saengine.codes import context as code_context
+from saengine.codes.report_clauses import in_force
 from saengine.features import (
     FeatureContext,
     FeatureInputError,
@@ -29,10 +30,9 @@ from saengine.features.settings_common import (
     load_settings,
     safe_table,
 )
-from saengine.gis import towns as gis_towns
-from saengine.gis.crs import haversine_km
+from saengine.geo import towns as gis_towns
+from saengine.geo.crs import haversine_km
 from saengine.library.settings import code_basis, settings_for_pack
-from saengine.report.clauses import in_force
 
 
 @feature(

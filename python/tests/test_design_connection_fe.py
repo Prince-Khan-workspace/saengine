@@ -1,4 +1,4 @@
-"""The finite element (CBFEM) check of steel joints (saengine.design.connection_fe, alpha 9 L6):
+"""The finite element (CBFEM) check of steel joints (saengine.fem.connection_fe, alpha 9 L6):
 a shear end plate example, the plastic strain of a plate fibre, the mesh grid and the
 stiffness classification.
 
@@ -11,8 +11,8 @@ import itertools
 import pytest
 
 from saengine.codes.tables import builtin_table
-from saengine.design import connection_fe as cfe
 from saengine.design.steel_proposal import SteelMaterial
+from saengine.fem import connection_fe as cfe
 from saengine.library.objects import EndPlateConnection
 from saengine.library.steel_sections import section_of_profile
 

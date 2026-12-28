@@ -16,7 +16,7 @@ import pytest
 from test_design import frame  # noqa: F401 - analysed one-bay frame fixture
 
 from saengine.design import check as check_mod
-from saengine.design import design_report, design_required, face_forces, live_reduction, member_pool
+from saengine.design import design_report, face_forces, live_reduction, member_pool
 from saengine.design.check import _Piece
 from saengine.design.combined_forces import (
     CaseTable,
@@ -25,7 +25,8 @@ from saengine.design.combined_forces import (
     WeightPlan,
     build_case_tables,
 )
-from saengine.fem.combinations import DesignCombination, sign_patterns
+from saengine.fem.design_gathering import design_required
+from saengine.structural.combinations import DesignCombination, sign_patterns
 
 
 def _assert_sequences_close(got: Any, ref: list[np.ndarray]) -> None:

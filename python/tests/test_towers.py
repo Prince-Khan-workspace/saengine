@@ -1,4 +1,4 @@
-"""Podium and multi-tower buildings (saengine.fem.towers): regions, tower nodes, the tower checks
+"""Podium and multi-tower buildings (saengine.structural.towers): regions, tower nodes, the tower checks
 of the response spectrum design, and the floor plan's and building model's towers."""
 
 from __future__ import annotations
@@ -8,8 +8,8 @@ import math
 import numpy as np
 import pytest
 
-from saengine.fem import towers as T
 from saengine.library.floorplan import FloorPlan
+from saengine.structural import towers as T
 
 SQUARE = ((0.0, 0.0), (6.0, 0.0), (6.0, 5.0), (0.0, 5.0))
 

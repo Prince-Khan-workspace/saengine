@@ -65,12 +65,11 @@ from pathlib import Path
 from typing import Any
 
 from saengine.codes import context as code_context
-from saengine.fem.derive import model_stamp
+from saengine.design.kept_checks import ANALYSIS_INPUTS_FILE
 from saengine.fire.summary import fire_failures, fire_summary_file, has_fire
 from saengine.library.bim import floor_plan_current, source_stamp
+from saengine.library.costing import parse_boq
 from saengine.pipeline import summaries as S
-from saengine.pipeline.design_mode import ANALYSIS_INPUTS_FILE
-from saengine.pipeline.project import Project, open_project, read_text, write_text
 from saengine.pipeline.status import (
     PartStatus,
     boq_source_stamp,
@@ -79,6 +78,8 @@ from saengine.pipeline.status import (
     recorded_sources,
     recorded_stamp,
 )
+from saengine.project.folder import Project, open_project, read_text, write_text
+from saengine.structural.model_basics import model_stamp
 
 #: The steps, in order, with the names the app's status bar gives them.
 STEPS: tuple[tuple[str, str], ...] = (
@@ -266,11 +267,11 @@ def bim_members(text: str | None) -> int:
 
 def _plot_checks(project: Project, floor_plan_text: str) -> list[dict[str, Any]]:
     """The floor plan's members outside the soil report's plot or in its setbacks
-    (``saengine.gis.plot``), written as the floor plan's checks (each one fails) when the site
+    (``saengine.geo.plot``), written as the floor plan's checks (each one fails) when the site
     has a plot."""
-    from saengine.gis.plot import encroachments, part_check_counts
+    from saengine.geo.plot import encroachments, part_check_counts
+    from saengine.ground.report import parse
     from saengine.pipeline.status import write_part_checks
-    from saengine.soil.report import parse
 
     soil_text = project.text("soil")
     report = parse(soil_text) if soil_text else None
@@ -430,8 +431,8 @@ def missing_hazard(settings_text: str | None, root: Path | None = None) -> str |
     ):
         return None
     try:
-        from saengine.fem import spectral_hazard as sh
         from saengine.library.settings import code_pack
+        from saengine.structural import spectral_hazard as sh
 
         with code_context.project(root):
             pack = code_pack(settings)
@@ -645,7 +646,7 @@ def _case_type(value: Any) -> str:
 
 def analysis_inputs_stamp(model: Path) -> str | None:
     """The stamp of what the solver computes from: the model without its meta
-    (:func:`saengine.fem.derive.model_stamp`) and its side files (the temperature
+    (:func:`saengine.structural.model_basics.model_stamp`) and its side files (the temperature
     case, the soil springs, the support faces). None when the model cannot be read."""
     try:
         parts = [model_stamp(model.read_bytes())]
@@ -863,7 +864,8 @@ def _design(project: Project, step: StepResult) -> dict[str, Any]:
     # Design mode: the steel each element requires next to what is entered, kept beside the
     # results (design-required.json) for the Properties panel and the report. A failure here
     # is a note, not a stop: the checks above are the verdict.
-    from saengine.pipeline.design_mode import REQUIRED_FILE, required_summary
+    from saengine.design.kept_checks import REQUIRED_FILE
+    from saengine.pipeline.design_mode import required_summary
 
     try:
         required = _handlers().design_required(str(results_folder(model)), str(model))
@@ -1183,21 +1185,6 @@ def _mep(project: Project, step: StepResult) -> dict[str, Any] | None:
 # ─────────────────────────────── 7: BOQ ───────────────────────────────
 
 
-def parse_boq(text: str | None) -> dict[str, Any] | None:
-    """``parseBoq``: the bill when it is a measured one."""
-    try:
-        value = json.loads(text) if text is not None else None
-    except ValueError:
-        return None
-    if (
-        isinstance(value, dict)
-        and value.get("schema") == "saengine.boq/1"
-        and isinstance(value.get("items"), list)
-    ):
-        return value
-    return None
-
-
 def changed_boq_sources(document: dict[str, Any] | None, texts: dict[str, str | None]) -> list[str]:
     """``changedSources``: the source parts whose text differs from the one the bill was
     measured from."""
@@ -1484,7 +1471,7 @@ def _run_steps(
     ahead: list[threading.Thread],
     should_stop: Callable[[], bool] | None = None,
 ) -> RunAllResult:
-    from saengine.rpc.jobs import JobCancelled
+    from saengine.jobs import JobCancelled
 
     wanted = normalise_steps(steps)
     analysed = _seismic_design_ahead(project, ahead) if "design" in wanted else None

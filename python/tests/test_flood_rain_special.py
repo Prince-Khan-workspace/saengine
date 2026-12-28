@@ -9,9 +9,7 @@ import math
 import pytest
 
 from saengine.codes import context as code_context
-from saengine.fem import flood as ff
 from saengine.fem import special_loads as spl
-from saengine.fem.combinations import allowable_combinations, expand_rows
 from saengine.library.settings import (
     AirRaidShelter,
     FloodSite,
@@ -20,6 +18,8 @@ from saengine.library.settings import (
     default_project_settings,
     strength_combinations,
 )
+from saengine.structural import flood as ff
+from saengine.structural.combinations import allowable_combinations, expand_rows
 from saengine.substructure.loads import flood_service_combinations, flood_uplift
 
 # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ pack values â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

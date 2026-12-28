@@ -126,7 +126,10 @@ def test_column_searches_across_processes_give_the_same_required_bars_and_propos
     frame: Path,  # noqa: F811 - the fixture imported above
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from saengine.design import design_proposal, design_required, required
+    from saengine.design import required
+    from saengine.fem import design_gathering
+    from saengine.fem.design_gathering import design_required
+    from saengine.fem.proposal import design_proposal
 
     results, model = frame / "08 FEM" / "model.results", frame / "08 FEM" / "model.osmodel"
 
@@ -135,7 +138,7 @@ def test_column_searches_across_processes_give_the_same_required_bars_and_propos
         found = design_required(results, model)
         # The proposal from checks of its own (its column searches made again).
         proposal = design_proposal(
-            results, model, {"mode": "byType"}, required.gather(results, model)
+            results, model, {"mode": "byType"}, design_gathering.gather(results, model)
         )
         return json.dumps([found, proposal], sort_keys=True, default=str)
 

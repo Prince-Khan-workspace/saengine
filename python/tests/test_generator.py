@@ -12,7 +12,6 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from saengine.fem.end_zones import element_offsets
 from saengine.library import FloorPlan, MaterialLibrary, ObjectLibrary
 from saengine.library.bim import generate
 from saengine.library.generator import (
@@ -26,6 +25,7 @@ from saengine.library.generator import (
 )
 from saengine.library.settings import LoadCombination, ProjectSettings
 from saengine.library.substructure import Substructure
+from saengine.structural.end_zones import element_offsets
 
 GAMMA = 2400 * 9.80665 / 1000  # kN/m³ of C24.1
 SPEC = {
@@ -415,7 +415,7 @@ def applied(project: dict, name: str) -> np.ndarray:
     total = sum((np.array(n["forces"][:3]) for n in pattern["nodal_loads"]), np.zeros(3))
     for load in pattern["element_loads"]:
         a, b = (coords[n] for n in elements[load["element_id"]]["nodes"])
-        # Element loads act on the flexible length (rigid end zones, saengine.fem.end_zones).
+        # Element loads act on the flexible length (rigid end zones, saengine.structural.end_zones).
         span = np.linalg.norm(b - a) - sum(element_offsets(elements[load["element_id"]]))
         x = (b - a) / np.linalg.norm(b - a)
         vecxz = np.array([1.0, 0, 0]) if abs(x[2]) > abs(x[0]) else np.array([0, 0, 1.0])
@@ -426,8 +426,8 @@ def applied(project: dict, name: str) -> np.ndarray:
 
 
 def test_generated_building_analyses_and_reactions_balance_gravity(tmp_path: Path) -> None:
-    from saengine.fem.combinations import combination_results
     from saengine.fem.derive import derive_fem
+    from saengine.structural.combinations import combination_results
 
     result = generate_building(
         {"gridsX": [6000, 5000], "gridsY": [5000], "storyCount": 3, "footing": "none"}
@@ -650,8 +650,8 @@ def test_default_beams_are_span_over_12_and_set_the_slabs() -> None:
 def test_stiffness_estimate_by_hand() -> None:
     """One bay each way, one storey, no rigid zones: Wilbur's first storey on a fixed base,
     a one-mass period and the design drift Cd δe / I against Table 6.2.21."""
-    from saengine.fem import loads as fl
     from saengine.library.settings import default_project_settings
+    from saengine.structural import loads as fl
 
     settings = default_project_settings("Hand")
     settings = settings.model_copy(
@@ -701,8 +701,8 @@ def walkthrough() -> dict:
 
 
 def test_walkthrough_frame_is_stiff_enough(walkthrough: dict) -> None:
-    from saengine.fem import loads as fl
     from saengine.library.generator import PERIOD_TARGET, STIFF_BEAM_SPAN_DEPTH
+    from saengine.structural import loads as fl
 
     result = walkthrough
     kinds = types(result)

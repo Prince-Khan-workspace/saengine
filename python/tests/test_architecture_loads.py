@@ -1,4 +1,4 @@
-"""Loads of the architecture on the analysis model (saengine.fem.architecture_loads), checked by
+"""Loads of the architecture on the analysis model (saengine.structural.architecture_loads), checked by
 hand on the one-bay frame of test_line_loads (A-B 6 m along x, 1-2 5 m along y, 3.2 m stories,
 beams 300 x 500, slab 150 mm, area load FL: finish 1.2, partitions 1.0, live 2.0 kN/m²)."""
 
@@ -9,12 +9,12 @@ from typing import Any
 import pytest
 from test_line_loads import OBJECTS, _applied, plan
 
-from saengine.fem import architecture_loads as al
 from saengine.fem.derive import derive_fem
 from saengine.library import architecture as arch_lib
 from saengine.library import default_material_library
 from saengine.library.bim import generate
 from saengine.library.settings import default_project_settings
+from saengine.structural import architecture_loads as al
 
 PLASTER = {"material": "Cement plaster", "thickness": 12.5, "unitWeight": 23.0}
 #: BNBC Table 6.2.2 (p. 530-531): brick 1.910 kN/m² per 100 mm, plaster 0.230 per 10 mm:

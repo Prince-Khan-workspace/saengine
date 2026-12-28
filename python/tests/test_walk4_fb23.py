@@ -57,9 +57,9 @@ def _pushover_folder(tmp_path: Path, model_newer: bool) -> Path:
 
 
 def test_stale_pushover_results_are_flagged_and_left_out_of_the_report(tmp_path: Path):
-    from saengine.fem.display import results_stale
     from saengine.report.build import _pushover
     from saengine.report.document import _pushover_blocks
+    from saengine.structural.results import results_stale
 
     folder = _pushover_folder(tmp_path, model_newer=True)
     assert results_stale(folder / "pushover.results", folder / "pushover.osmodel")

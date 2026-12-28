@@ -69,7 +69,7 @@ def test_buckling_runs_once_per_combination(
 
     monkeypatch.setattr("saengine.fem.buckling.linear_buckling", fake_buckling)
     monkeypatch.setattr(rt, "_summed", lambda *_args: {})
-    monkeypatch.setattr("saengine.fem.thermal.load_corrections", lambda _p: None)
+    monkeypatch.setattr("saengine.structural.thermal.load_corrections", lambda _p: None)
     model = SimpleNamespace(members=[], project=None)
     for _ in range(2):
         rt._buckling_cache.clear()  # a new session: only the disk remembers

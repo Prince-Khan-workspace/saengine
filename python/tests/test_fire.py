@@ -10,7 +10,6 @@ from typing import Any
 
 import pytest
 
-from saengine.fire import tables as T
 from saengine.fire.network import Net, fixed_head, size_for, velocity
 from saengine.fire.report import fire_equipment, fire_report, fire_results
 from saengine.fire.requirements import requirements
@@ -19,6 +18,7 @@ from saengine.fire.summary import fire_failures, fire_summary_file, has_fire
 from saengine.fire.supply import demand, pump_rating, pumps, standpipe_flow, support_loads
 from saengine.library.mep import MEP_FILE, FireBuilding, MepModel
 from saengine.plumbing.hydraulics import hazen_williams_loss
+from saengine.services import fire_tables as T
 from saengine.verification.cases.fire import (
     high_rise,
     high_rise_bim,
@@ -262,8 +262,8 @@ def test_fire_tank_entered_as_a_plumbing_tank_is_loaded_once() -> None:
 
 
 def test_dedicated_fire_tanks_take_the_reserve_out_of_the_plumbing_tanks() -> None:
-    from saengine.plumbing.building import Building
     from saengine.plumbing.storage import fire_reserve
+    from saengine.services.building import Building
 
     plumbing = {"stories": [{"story": "L10", "occupancy": "office"}]}
     building = Building.of(high_rise_bim())

@@ -248,7 +248,7 @@ def takeoff_case(_: Path) -> Outcome:
 
 
 def phasing_case(_: Path) -> Outcome:
-    from saengine.project.phasing import Phasing, phase_bill
+    from saengine.boq.phasing import Phasing, phase_bill
 
     bill = two_bay_bill()
     conc = hand_concrete()
@@ -330,8 +330,8 @@ def _revit_sample(schema: str) -> dict[str, Any]:
     import ifcopenshell
     import ifcopenshell.util.element as element_util
 
+    from saengine.bim.architecture_ifc import import_architecture
     from saengine.library.architecture import Architecture, room_boundary
-    from saengine.library.architecture_ifc import import_architecture
 
     path = REVIT_SAMPLES[schema]
     file = ifcopenshell.open(str(path))
@@ -370,10 +370,10 @@ def ifc_case(_: Path) -> Outcome:
     import ifcopenshell
     import ifcopenshell.util.element as element_util
 
+    from saengine.bim.architecture_ifc import import_architecture
+    from saengine.bim.ifc import export_ifc
     from saengine.library import default_material_library
     from saengine.library.architecture import Architecture
-    from saengine.library.architecture_ifc import import_architecture
-    from saengine.library.ifc import export_ifc
     from saengine.library.objects import ObjectLibrary
 
     building = two_bay_building(stair=True)
@@ -680,8 +680,8 @@ def services_ifc(path: Path, services: list[dict[str, Any]]) -> None:
 def clash_case(folder: Path) -> Outcome:
     import ifcopenshell
 
+    from saengine.bim.ifc import export_ifc
     from saengine.library import default_material_library
-    from saengine.library.ifc import export_ifc
     from saengine.library.mep import Coordination, MepModel
     from saengine.library.objects import ObjectLibrary
     from saengine.mep import bcf, coordination
@@ -788,11 +788,11 @@ def cooling_case(_: Path) -> Outcome:
     from shapely.geometry import box
 
     from saengine.hvac import fallback as F
-    from saengine.hvac.constructions import FLOOR, u_value, with_u
-    from saengine.hvac.constructions import envelope as envelope_choice
     from saengine.hvac.gains import Design, ZoneGains
     from saengine.hvac.geometry import Surface, ThermalZone, Window
     from saengine.library.mep import MepModel
+    from saengine.services.constructions import FLOOR, u_value, with_u
+    from saengine.services.constructions import envelope as envelope_choice
 
     hvac = MepModel.model_validate({"hvac": {"design": {}, "envelope": {}, "stories": []}}).hvac
     env = envelope_choice(hvac.envelope)

@@ -84,7 +84,7 @@ def test_nbcc_values():
 
 
 def test_nbcc_spectrum_and_base_shear():
-    from saengine.fem import spectral_hazard as sh
+    from saengine.structural import spectral_hazard as sh
 
     pack = registry.load("canada-nbcc")
     with code_context.using(pack):
@@ -113,7 +113,7 @@ def test_nbcc_spectrum_and_base_shear():
 
 def test_higher_mode_factor_table():
     from saengine.codes.tables import SpectrumOrdinates
-    from saengine.fem import spectral_hazard as sh
+    from saengine.structural import spectral_hazard as sh
 
     pack = registry.load("canada-nbcc")
     with code_context.using(pack):
@@ -141,7 +141,7 @@ def test_higher_mode_factor_table():
 
 
 def test_nbcc_wind_and_snow():
-    from saengine.fem import loads, snow_load
+    from saengine.structural import loads, snow_load
 
     pack = registry.load("canada-nbcc")
     with code_context.using(pack):
@@ -279,8 +279,8 @@ def test_ntc_values():
 
 
 def test_ntc_spectrum():
-    from saengine.fem import ductility_spectrum as ds
-    from saengine.fem import loads
+    from saengine.structural import ductility_spectrum as ds
+    from saengine.structural import loads
 
     pack = registry.load("mexico-ntc")
     with code_context.using(pack):
@@ -310,8 +310,8 @@ def test_ntc_spectrum():
 
 
 def test_cfe_wind_and_pressure_factor():
-    from saengine.fem import loads
     from saengine.library.settings import default_project_settings, derived
+    from saengine.structural import loads
 
     pack = registry.load("mexico-ntc")
     with code_context.using(pack):
@@ -328,7 +328,7 @@ def test_cfe_wind_and_pressure_factor():
 def test_other_packs_keep_their_methods():
     from saengine.design import compression_field_shear
     from saengine.design.steel import members
-    from saengine.fem import spectral_hazard as sh
+    from saengine.structural import spectral_hazard as sh
 
     for pack_id in ("bnbc2020", "aci318-asce7-22", "eurocodes", "myanmar-mnbc"):
         with code_context.using(registry.load(pack_id)):
@@ -343,8 +343,8 @@ def test_other_packs_keep_their_methods():
 
 
 def _derive(tmp_path, spec):
-    from saengine.pipeline.project import open_project
     from saengine.pipeline.run_all import DERIVATION_INPUTS
+    from saengine.project.folder import open_project
     from saengine.project.new_building import create_building
     from saengine.rpc import handlers
 

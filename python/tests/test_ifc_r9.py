@@ -19,7 +19,8 @@ import ifcopenshell.validate
 import pytest
 from test_exchange_exports import two_bay_frame
 
-from saengine.gis.crs import wgs84_to_btm, wgs84_to_utm
+from saengine.bim.ifc import export_ifc, global_id
+from saengine.geo.crs import wgs84_to_btm, wgs84_to_utm
 from saengine.library import (
     BuildingModel,
     FloorPlan,
@@ -29,7 +30,6 @@ from saengine.library import (
 )
 from saengine.library.architecture import Architecture
 from saengine.library.bim import generate
-from saengine.library.ifc import export_ifc, global_id
 from saengine.library.ifc_diff import diff_ifc
 from saengine.library.mep import MepModel
 from saengine.library.soil import SoilReport

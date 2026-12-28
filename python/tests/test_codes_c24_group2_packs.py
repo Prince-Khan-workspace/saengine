@@ -22,7 +22,7 @@ import pytest
 
 from saengine.codes import context as code_context
 from saengine.codes import registry
-from saengine.fem import spectral_hazard as sh
+from saengine.structural import spectral_hazard as sh
 
 PACKS = {
     "korea-kds": ["korea-kds", "aci318-asce7-22", "bnbc2020"],
@@ -78,7 +78,7 @@ def test_pack_is_listed_sound_and_extends_its_base(pack_id):
 
 def test_new_shape_fields_default_off_and_the_base_packs_keep_theirs():
     from saengine.codes.tables import ShapeBranch, ShapeFactorsRule
-    from saengine.fem.spectra import ductility_factor, shape_factor, soil_factor
+    from saengine.structural.spectra import ductility_factor, shape_factor, soil_factor
 
     branch = ShapeBranch(c=1.0, n=1.0, t0=1.0)
     assert branch.d == 0.0 and branch.m == 1.0
@@ -97,7 +97,7 @@ def test_new_shape_fields_default_off_and_the_base_packs_keep_theirs():
 
 def test_a_positive_power_at_zero_period_stays_infinite():
     from saengine.codes.tables import ShapeBranch
-    from saengine.fem.spectra import shape_factor
+    from saengine.structural.spectra import shape_factor
 
     # As before C24: c (t0 / T)^n at T = 0 is infinite (capped by ``most``).
     assert shape_factor(0.0, [ShapeBranch(c=1.0, n=1.0, t0=1.0, most=3.0)]) == 3.0
@@ -109,7 +109,7 @@ def test_a_positive_power_at_zero_period_stays_infinite():
 
 
 def test_nch433_alpha_and_r_star():
-    from saengine.fem.spectra import ductility_factor, shape_factor
+    from saengine.structural.spectra import ductility_factor, shape_factor
 
     # α = (1 + 4.5 (T/T0)^p) / (1 + (T/T0)^3), soil B: T0 0.30 s, p 1.5 (DS 61 Table 6.3).
     x = 0.5 / 0.3
@@ -125,7 +125,7 @@ def test_nch433_alpha_and_r_star():
 
 
 def test_nch433_design_spectrum_between_cmin_and_cmax():
-    from saengine.fem import loads as fl
+    from saengine.structural import loads as fl
 
     pack = registry.load("chile-nch")
     with code_context.using(pack):
@@ -167,7 +167,7 @@ def test_nch_values():
 
 
 def test_e030_soil_factor_by_zone():
-    from saengine.fem.spectra import soil_factor
+    from saengine.structural.spectra import soil_factor
 
     rule = _rule("peru-e030")
     assert soil_factor("S2", 0.45, rule) == 1.05
@@ -179,8 +179,8 @@ def test_e030_soil_factor_by_zone():
 
 
 def test_e030_amplification_and_design_spectrum():
-    from saengine.fem import loads as fl
-    from saengine.fem.spectra import shape_factor
+    from saengine.structural import loads as fl
+    from saengine.structural.spectra import shape_factor
 
     s2 = _shape("peru-e030", "S2")  # TP 0.6, TL 2.0
     assert shape_factor(0.06, s2) == pytest.approx(1 + 7.5 * 0.06 / 0.6)  # modal rise
@@ -217,7 +217,7 @@ def test_e030_values():
 
 
 def test_2800_reflection_factor_b1_times_n():
-    from saengine.fem.spectra import shape_factor
+    from saengine.structural.spectra import shape_factor
 
     # Soil II (T0 0.1, Ts 0.5, S0 1.0, S 1.5), zones of very high and high hazard.
     shape = _shape("iran-2800", "II")
@@ -231,8 +231,8 @@ def test_2800_reflection_factor_b1_times_n():
 
 
 def test_2800_base_shear_and_minimum():
-    from saengine.fem import loads as fl
     from saengine.library.settings import derived
+    from saengine.structural import loads as fl
 
     pack = registry.load("iran-2800")
     with code_context.using(pack):
@@ -322,7 +322,7 @@ def test_nbr6118_concrete():
 
 
 def test_ecp201_spectrum():
-    from saengine.fem import loads as fl
+    from saengine.structural import loads as fl
 
     pack = registry.load("egypt-ecp")
     seismic = pack.table("seismic")
@@ -379,8 +379,8 @@ def test_the_parents_keep_their_values():
 
 
 def _derive(tmp_path, spec):
-    from saengine.pipeline.project import open_project
     from saengine.pipeline.run_all import DERIVATION_INPUTS
+    from saengine.project.folder import open_project
     from saengine.project.new_building import create_building
     from saengine.rpc import handlers
 

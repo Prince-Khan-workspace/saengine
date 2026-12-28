@@ -106,8 +106,8 @@ def test_beam_layer_spacing_check_passes_for_the_sample_frame() -> None:
 def test_rebar_in_the_ifc() -> None:
     import ifcopenshell
 
+    from saengine.bim.ifc import export_ifc
     from saengine.library.bim import BuildingModel
-    from saengine.library.ifc import export_ifc
 
     found = _cages()
     building = BuildingModel.model_validate_json(_frame())
@@ -186,14 +186,14 @@ def _counts(element: dict) -> dict[str, int]:
 
 
 def test_beam_bars_cranked_inside_the_column_bars(monkeypatch: pytest.MonkeyPatch) -> None:
-    from saengine.drawings import bbs
+    from saengine.design import bbs
 
     def past_column(found: dict) -> list[dict]:
         return [c for c in found["checks"] if "past the column bars" in c["name"]]
 
     types, bim = _three_bars(), _flush_frame()
     with monkeypatch.context() as m:  # as before: straight bars clash with the column bars
-        m.setattr(cages, "joint_cranks", lambda *a, **k: None)
+        m.setattr("saengine.design.bar_cranks.joint_cranks", lambda *a, **k: None)
         straight = _cages(types, bim=bim)
         plain = _model(objects=types, bim=bim)
     assert any(c["severity"] == "error" for c in past_column(straight))

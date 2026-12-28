@@ -30,8 +30,8 @@ def _using(pack_id):
 def test_default_pack_keeps_its_values():
     from saengine.design import prestress
     from saengine.fem import design_eccentricity, gust_response
+    from saengine.ground import settlement
     from saengine.plumbing import tanks
-    from saengine.soil import settlement
 
     with _using(BNBC):
         lim = prestress.limits()
@@ -117,7 +117,7 @@ def test_deep_beam_support_steel_zones():
 
 def test_settlement_rigidity_and_raft_stiffness():
     # IS 8009 (Part 1) 9.2.3 rigidity 0.8; IS 2950 / ACI 336.2R 1.75/λ (VERIFY L10-L11, U8).
-    from saengine.soil import settlement
+    from saengine.ground import settlement
     from saengine.substructure.raft import RaftColumn, RaftSpec, raft_stiffness
 
     spec = RaftSpec(
@@ -142,8 +142,8 @@ def test_is_loads_period_eccentricity_k3_gust():
     # IS 1893 7.6.2 (b), 7.8.2; IS 875-3 Annex C, Clause 10 (VERIFY L12-L16).
     from saengine.fem import design_eccentricity as de
     from saengine.fem import gust_response
-    from saengine.fem import loads as fl
-    from saengine.fem import wind_speed_factors as wsf
+    from saengine.structural import loads as fl
+    from saengine.structural import wind_speed_factors as wsf
 
     with _using(IS):
         walls = [(1.2, 6.0), (1.2, 6.0)]

@@ -370,12 +370,12 @@ def propose_bars(
     save: Any,
 ) -> None:
     """Design Reinforcement before the design step (#409), as an engineer does on a new
-    building: the bars proposed from the analysis (``saengine.design.design_proposal``, its
-    default "keep shared types") applied to the part files (``saengine.design.apply_proposal``,
+    building: the bars proposed from the analysis (``saengine.fem.proposal.design_proposal``, its
+    default "keep shared types") applied to the part files (``saengine.fem.proposal.apply_proposal``,
     pure), measured as the record ``propose``. Run All itself never writes bars; this is the
     engineer's Apply. Skipped when the analysis has not run."""
     from saengine.codes import context as code_context
-    from saengine.design import apply_proposal, design_proposal
+    from saengine.fem.proposal import apply_proposal, design_proposal
 
     model = root / "08 FEM" / "model.osmodel"
     out = model.parent / "model.results"
@@ -420,8 +420,8 @@ def run_steps(
     """Runs and measures the ``steps`` into ``records``, calling ``save()`` after each one (a
     long run stopped half-way keeps what it measured)."""
     from saengine.codes import context as code_context
-    from saengine.pipeline.project import open_project
     from saengine.pipeline.run_all import run_all
+    from saengine.project.folder import open_project
 
     for step in steps:
         if step == "design":

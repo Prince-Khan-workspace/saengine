@@ -49,7 +49,7 @@ def cable_derating(ctx, v):
     requires_project=False,
 )
 def protective_devices(ctx, v):
-    from saengine.electrical.tables import circuit_rules
+    from saengine.services.electrical_tables import circuit_rules
 
     pool = circuit_rules().breakerRatings
     rating = next((r for r in pool if r >= v["load"]), None)

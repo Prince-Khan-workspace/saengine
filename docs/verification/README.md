@@ -227,7 +227,7 @@ because no checked value changed.
   of the standard hook. Hooks now take the bend the schedule uses (A = 330 mm); the cranked
   corner bars' cutting length rounds up to 6875 mm.
 - **DI1, DI2 (fixed, #299).** The IFC2X3 export left `IfcStair.ShapeType`, required in IFC2X3,
-  unset, so a project with a stair failed the schema; `library/ifc.py` now fills it (also for
+  unset, so a project with a stair failed the schema; `bim/ifc.py` now fills it (also for
   ramps and roofs). LibreDWG 0.14's `dxf2dwg` refused 16 of 21 sheets of the sample project
   ("Invalid DXF code 50 for MTEXT": the rotation of a rotated note), so DWG export failed for
   every plan; `library/dwg.py` now hands it a copy with the rotations as text directions, and
@@ -286,7 +286,7 @@ because no checked value changed.
   axial force, which overstated biaxial capacity by up to 1.4 %; `tests/test_design.py` checks
   it against exact points off the meridians (at most 0.4 % above; 0.35 % was the largest
   found over nine sections).
-- **D5 (fixed).** `design/footing.py` used one d = h - cover - largest bar diameter (509 mm
+- **D5 (fixed).** `substructure/footing.py` used one d = h - cover - largest bar diameter (509 mm
   here) for both directions. It now takes each direction's own layer for flexure and one-way
   shear (X outer: 517 mm, Y inner: 501 mm, as in slabs) and their mean for punching.
 

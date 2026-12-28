@@ -14,11 +14,11 @@ import numpy as np
 import pytest
 from test_fem_isolation import MATERIALS, OBJECTS, _bay
 
-from saengine.fem import isolation as iso
 from saengine.fem.derive import derive_fem, stage_added_elements
 from saengine.fem.results_check import implausible
 from saengine.library.settings import default_project_settings
 from saengine.report.build import fmt_utilisation
+from saengine.structural import isolation as iso
 from saengine.substructure.loads import base_loads, support_nodes
 
 

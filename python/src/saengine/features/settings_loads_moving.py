@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from saengine.codes.report_clauses import in_force
 from saengine.features import (
     FeatureContext,
     feature,
@@ -17,7 +18,6 @@ from saengine.features import (
 from saengine.features.settings_common import load_settings, parse_numbers
 from saengine.fem import cranes as fem_cranes
 from saengine.library.settings import CraneRunway
-from saengine.report.clauses import in_force
 from saengine.special import moving_loads
 
 

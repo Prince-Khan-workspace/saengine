@@ -165,7 +165,7 @@ def test_sample_detailing_scope_and_failures(report: dict) -> None:
 
 @pytest.mark.slow
 def test_sample_proposal_zones_resolve_the_member_detailing(analysed: Path, tmp_path) -> None:
-    from saengine.design.proposal import apply_proposal, design_proposal
+    from saengine.fem.proposal import apply_proposal, design_proposal
     from saengine.pipeline.run_all import run_all
 
     root = tmp_path / "Sample Frame"
@@ -283,7 +283,7 @@ def test_response_spectrum_omega_uses_the_resolved_site_class(
     # Entered SA, but the soil report (the default source) gives SD: the Ω0 combinations of
     # the response spectrum path take Ev from the class the analysis used, as the static do.
     from saengine.design import check, seismic_rules
-    from saengine.fem import seismic_design
+    from saengine.structural import seismic_design
 
     root = tmp_path / "Sample Frame"
     shutil.copytree(analysed, root)

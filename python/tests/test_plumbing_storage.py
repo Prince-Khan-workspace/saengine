@@ -6,7 +6,6 @@ import pytest
 
 from saengine.library.bim import BuildingModel
 from saengine.library.mep import MepModel, PlumbingTank
-from saengine.plumbing.building import Building
 from saengine.plumbing.storage import (
     dimensions,
     fire_reserve,
@@ -15,6 +14,7 @@ from saengine.plumbing.storage import (
     volumes,
     water_weight,
 )
+from saengine.services.building import Building
 from saengine.verification.cases.plumbing import six_storey
 
 

@@ -18,7 +18,6 @@ from saengine.exporters.etabs import write_e2k
 from saengine.exporters.f2k import write_f2k
 from saengine.exporters.s2k import write_s2k
 from saengine.exporters.std import write_std
-from saengine.fem.display import _elements
 from saengine.importers.etabs import read_e2k
 from saengine.importers.neutral import build
 from saengine.importers.project import section_lookup_noted
@@ -26,6 +25,7 @@ from saengine.importers.safe import read_safe_text
 from saengine.importers.sap2000 import read_sap2000_text
 from saengine.importers.staad import read_staad_text
 from saengine.library.bim import generate
+from saengine.structural.results import _elements
 from saengine.verification.cases import analysis, parity, rs_design
 from saengine.verification.cases.common import (
     MATERIALS,

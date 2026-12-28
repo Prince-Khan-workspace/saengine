@@ -55,10 +55,10 @@ def _last(values: Any) -> list[float]:
 def local_axes(
     a: list[float], b: list[float], vecxz: list[float] | None = None
 ) -> tuple[list[float], list[float], list[float]]:
-    """The element axes SAEngine's analysis model uses (saengine.fem.derive.local_axes), from
+    """The element axes SAEngine's analysis model uses (saengine.structural.model_basics.local_axes), from
     the element's own ``vecxz`` when it has one (a column at a skew angle)."""
     import numpy as np
-    from saengine.fem.derive import local_axes as derive_axes
+    from saengine.structural.model_basics import local_axes as derive_axes
 
     a_, b_ = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
     if vecxz is None:
@@ -1111,8 +1111,8 @@ def native_input(
     if mep_text:
         try:
             from saengine.library.mep import MepModel
-            from saengine.mep.geometry import footprint_points
             from saengine.mep.loads import _points, equipment_parts, with_services_equipment
+            from saengine.services.geometry import footprint_points
 
             mep = MepModel.model_validate_json(mep_text)
             mep, _ = with_services_equipment(mep, materials)

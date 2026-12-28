@@ -22,11 +22,11 @@ from saengine.design.wall_forces import (
     wall_forces,
     wall_piers,
 )
-from saengine.fem.combinations import DesignCombination
 from saengine.fem.derive import derive_fem
 from saengine.library import ObjectLibrary, default_material_library
 from saengine.library.bim import BuildingModel
 from saengine.library.settings import default_project_settings
+from saengine.structural.combinations import DesignCombination
 
 OBJECTS = ObjectLibrary.model_validate(
     {

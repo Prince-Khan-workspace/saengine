@@ -146,7 +146,7 @@ Python API version **1.1.0** (`saengine.api.API_VERSION`). The guide, the versio
 | `boq/archTakeoff` | — | `boq_arch_takeoff` (worker) |  |
 | `boq/barSchedule` | — | `boq_bar_schedule` (worker) |  |
 | `boq/compute` | **bimText**, **objectsText**, **materialsText**, substructureText, settingsText, mepText, projectRoot, architectureText | `compute_boq` | The bill of quantities (``10 BOQ/boq.json`` text) of the building model, the substructure, the MEP plinths and sleeves, the plumbing (tanks, pipes, fixtures) and the architecture (brickwork, plaster, finishes, doors and windows): ``{"text", "notes"}``, or ``{"problems"}`` when an input has errors. ``project_root``: where the plumbing tanks' last designs are read from (their bars), and the architecture when ``architecture_text`` is not given. |
-| `boq/cost` | **boqText**, ratesText, carbonText | `cost_boq` | The bill priced by the schedule of rates, with its embodied carbon (``saengine.boq.costing``): ``{"costing", "sampleRates"}`` or ``{"problems"}``. |
+| `boq/cost` | **boqText**, ratesText, carbonText | `cost_boq` | The bill priced by the schedule of rates, with its embodied carbon (``saengine.library.costing``): ``{"costing", "sampleRates"}`` or ``{"problems"}``. |
 | `boq/exportXlsx` | **path**, **boqText**, ratesText, carbonText, settingsText, title | `export_boq_xlsx` (worker) | The bill, its costing and embodied carbon written to an Excel workbook (``saengine.boq.workbook``); ``settings_text``: the project settings, for the display units of the bill (C13; SI without). |
 | `boq/precastSchedule` | — | `boq_precast_schedule` |  |
 | `boq/scheduleSummary` | — | `boq_schedule_summary` |  |
@@ -184,15 +184,15 @@ Python API version **1.1.0** (`saengine.api.API_VERSION`). The guide, the versio
 | `codes/values` | settingsText, root, table | `codes_values` | The Project Settings "Code values" page: the code pack the settings choose (unsaved edits included, ``settings_text``) with the project's overrides (``codeOverrides``): ``{id, name, missing, tables: [{name, overridden, generic}], overrides: [{path, packValue, value}], problems: [{path, message}], fallbacks: [{path, value, note}], rows}``, ``rows`` the values of ``table`` (:func:`saengine.codes.overrides.browse`; none without a table). |
 | `components/list` | — | `installer_components` (worker) | The setup's optional components the backend runs, found as the backend finds them for use (``find_energyplus``, ``find_converter``): ``{"energyplus", "libredwg"}``, each ``{"state": "installed" \| "elsewhere" \| "missing", "path"?}``. ``installed``: the component's copy in the app folder; ``elsewhere``: another copy (the environment variable, an installed program), which works too. LibreCAD is found by the workbench (``findCadProgram``). |
 | `design/analysisChanged` | **projectRoot**, **objectsText**, bimText | `design_analysis_changed` (worker) | R3-3: whether the analysis Run All would run again with ``objects_text`` (and ``bim_text``) in place of the project's: the analysis model derived from them, stamped as Run All stamps the analysis it keeps (``saengine.pipeline.run_all.analysis_inputs_stamp``: the model without its meta and its side files), against the stamp kept beside the results (``analysis-inputs.json``). ``{"changed": bool}``; ``{"changed": None}`` when it cannot be told (no results kept, an input that does not derive): the caller says what it can. |
-| `design/applyProposal` | **objectsText**, bimText, **proposal**, floorPlanText, substructureText | `design_apply_proposal` | The part files with a proposal applied, as new texts (``saengine.design.apply_proposal``, pure). A project without a building model sends no ``bimText``: an empty one is used. |
-| `design/connectionFe` | **outDir**, **projectPath**, member | `connection_fe` (worker) | Alpha 9 L6: the CBFEM check of ``member``'s end connection (``saengine.design.connection_fe.check_member_joint``); without a member, the checks made on this run (``{"checks": {member: check}}``). ``{"error"}`` when it cannot be made. |
-| `design/proposal` | **outDir**, **projectPath**, options | `design_proposal` (worker) | The bars SAEngine proposes per object type and foundation (``saengine.design.design_proposal``); an unknown mode is a ValueError. |
+| `design/applyProposal` | **objectsText**, bimText, **proposal**, floorPlanText, substructureText | `design_apply_proposal` | The part files with a proposal applied, as new texts (``saengine.fem.proposal.apply_proposal``, pure). A project without a building model sends no ``bimText``: an empty one is used. |
+| `design/connectionFe` | **outDir**, **projectPath**, member | `connection_fe` (worker) | Alpha 9 L6: the CBFEM check of ``member``'s end connection (``saengine.fem.connection_fe.check_member_joint``); without a member, the checks made on this run (``{"checks": {member: check}}``). ``{"error"}`` when it cannot be made. |
+| `design/proposal` | **outDir**, **projectPath**, options | `design_proposal` (worker) | The bars SAEngine proposes per object type and foundation (``saengine.fem.proposal.design_proposal``); an unknown mode is a ValueError. |
 | `design/ptApplyLayout` | **projectPath**, **slabId**, replaceExisting, tendons | `pt_apply_layout` (worker) | Return updated ``06 BIM/bim.json`` text with ``tendons`` written for ``slab_id``. |
 | `design/ptProposeLayout` | **projectPath**, **slabId**, targetPrecompression, balancedShare, cover, bandedDirection | `pt_propose_layout` (worker) | Propose banded and distributed PT tendon groups for ``slab_id`` from the building model. |
 | `design/ptUpdateSettings` | **projectPath**, lossMethod, relativeHumidity, volumeSurfaceRatio, relaxationClass | `pt_update_settings` (worker) | Return updated ``02 Project Settings/project-settings.json`` text with PT loss options. |
 | `design/report` | **outDir**, **projectPath** | `design_report` (worker) | The RC member design checks of a run (see ``saengine.design.check``): the ones kept for the run's inputs (``saengine.pipeline.design_mode.report``: Run All, Apply, the design view and the proposal share one run of the checks per change of the project). |
-| `design/required` | **outDir**, **projectPath**, options | `design_required` (worker) | The reinforcement every designed element requires (``saengine.design.design_required``), kept beside the results while the project does not change (:mod:`saengine.pipeline.design_mode`). |
-| `design/steelSizing` | **projectRoot**, options | `steel_sizing` (worker) | Size Steel Members (issue #286, ``saengine.design.steel_sizing.size_project``): the lightest catalogue section per group, analysis and design iterated; nothing is written. |
+| `design/required` | **outDir**, **projectPath**, options | `design_required` (worker) | The reinforcement every designed element requires (``saengine.fem.design_gathering.design_required``), kept beside the results while the project does not change (:mod:`saengine.pipeline.design_mode`). |
+| `design/steelSizing` | **projectRoot**, options | `steel_sizing` (worker) | Size Steel Members (issue #286, ``saengine.fem.steel_sizing.size_project``): the lightest catalogue section per group, analysis and design iterated; nothing is written. |
 | `design/strutAndTie` | **model**, projectPath | `strut_and_tie` | One strut-and-tie model of a D-region solved and checked (``saengine.design.stm_model.check_model``) with the code pack the project of the analysis model ``project_path`` chooses; ``{"problems"}`` when the model is not valid. |
 | `design/strutAndTieTemplate` | **template**, parameters | `strut_and_tie_template` | A strut-and-tie model to start from (``saengine.design.stm_model.template``), or ``{"error"}``. |
 | `documents/calculationPackage` | **projectRoot** | `documents_calculation_package` |  |
@@ -237,7 +237,7 @@ Python API version **1.1.0** (`saengine.api.API_VERSION`). The guide, the versio
 | `fem/exportCancel` | — |  |  |
 | `fem/exportProgress` | — |  |  |
 | `fem/exportTables` | **outDir**, **projectPath**, **path**, keys, tables, extra |  |  |
-| `fem/exportXlsx` | **path**, **sheets** | `export_xlsx` (worker) | Result tables written to an Excel workbook (``saengine.fem.table_export``). |
+| `fem/exportXlsx` | **path**, **sheets** | `export_xlsx` (worker) | Result tables written to an Excel workbook (``saengine.structural.table_export``). |
 | `fem/fireSteelConnections` | **projectRoot**, boltDiaMm, grade, weldMm, heightM | `fem_fire_steel_connections` |  |
 | `fem/floodLoads` | **projectRoot**, waveHeightM, stillDepthM, pileWidthM, velocityMS | `fem_flood_loads` |  |
 | `fem/floorSpectra` | **projectRoot** | `fem_floor_spectra` |  |
@@ -260,8 +260,8 @@ Python API version **1.1.0** (`saengine.api.API_VERSION`). The guide, the versio
 | `fem/peakVelocityPressure` | **projectRoot** | `fem_peak_velocity_pressure` |  |
 | `fem/punchingShear` | **projectRoot**, vuKn, c1Mm, c2Mm, dMm, fcMpa | `fem_punching_shear` |  |
 | `fem/pushoverAnalysis` | **projectRoot** | `fem_pushover_analysis` |  |
-| `fem/secondOrder` | **outDir**, **projectPath** | `second_order_summary` (worker) | What the P-Delta analysis of a run changed (``saengine.fem.second_order. drift_amplification`` with the stories, I and Cd): ``{"method": "pDelta", "stiffness", "cases", "notes"}``; ``{"method": "none", "stiffness"}`` for a first-order model. |
-| `fem/seismicDesign` | **outDir**, **projectPath** | `seismic_design` (worker) | The response spectrum design of a run (``saengine.fem.seismic_design.seismic_design``, run=True: the modal-force run is made once per analysis run): its scaling, orthogonal rule, accidental torsion, drifts and combinations; None when the project designs for earthquake from the static cases (``analysis.seismicDesign``). |
+| `fem/secondOrder` | **outDir**, **projectPath** | `second_order_summary` (worker) | What the P-Delta analysis of a run changed (``saengine.structural.second_order. drift_amplification`` with the stories, I and Cd): ``{"method": "pDelta", "stiffness", "cases", "notes"}``; ``{"method": "none", "stiffness"}`` for a first-order model. |
+| `fem/seismicDesign` | **outDir**, **projectPath** | `seismic_design` (worker) | The response spectrum design of a run (``saengine.structural.seismic_design.seismic_design``, run=True: the modal-force run is made once per analysis run): its scaling, orthogonal rule, accidental torsion, drifts and combinations; None when the project designs for earthquake from the static cases (``analysis.seismicDesign``). |
 | `fem/seismicSummary` | **projectRoot** | `fem_seismic_summary` (worker) |  |
 | `fem/snowRainLoads` | **projectRoot** | `fem_snow_rain_loads` |  |
 | `fem/spectralHazard` | **projectRoot**, damping | `fem_spectral_hazard` |  |
@@ -284,8 +284,8 @@ Python API version **1.1.0** (`saengine.api.API_VERSION`). The guide, the versio
 | `graph/list` | — |  |  |
 | `graph/nodeTypes` | — |  |  |
 | `graph/run` | — |  |  |
-| `hazard/lookup` | settingsText, consent, soilText, root, latitude, longitude, provider | `hazard_lookup` (worker) | Alpha 9 C22: asks the provider for the site's hazard values (only the coordinates and the code parameters are sent; refused without ``consent`` true). The answer's values and the record to keep (``saengine.gis.hazard_lookup.lookup``); nothing is written. |
-| `hazard/offers` | settingsText, soilText, root, latitude, longitude | `hazard_offers` | Alpha 9 C22: the hazard services of the project's code pack and the exact query each would be sent for the site (no network; ``saengine.gis.hazard_lookup.offers``). |
+| `hazard/lookup` | settingsText, consent, soilText, root, latitude, longitude, provider | `hazard_lookup` (worker) | Alpha 9 C22: asks the provider for the site's hazard values (only the coordinates and the code parameters are sent; refused without ``consent`` true). The answer's values and the record to keep (``saengine.geo.hazard_lookup.lookup``); nothing is written. |
+| `hazard/offers` | settingsText, soilText, root, latitude, longitude | `hazard_offers` | Alpha 9 C22: the hazard services of the project's code pack and the exact query each would be sent for the site (no network; ``saengine.geo.hazard_lookup.offers``). |
 | `import/structural` | **path**, **destParent**, name, overwrite | `import_structural` (worker) | A new project from an ETABS (.e2k), STAAD.Pro (.std) or SAP2000 (.s2k) text file (``saengine.importers.project.import_structural``): ``{root, name, format, report, problems, files}``, or ``{error, problems}`` when the file cannot be imported. |
 | `library/archTypes` | **projectRoot**, category | `library_arch_types` |  |
 | `library/check` | **kind**, **text**, materialsText, settingsText | `check_library` |  |
@@ -375,7 +375,7 @@ Python API version **1.1.0** (`saengine.api.API_VERSION`). The guide, the versio
 | `soil/gisImport` | **path**, soilText | `gis_import` (worker) | The soil report with a GeoJSON or GeoPackage file's boreholes and boundary merged in. |
 | `soil/import` | **path**, soilText | `import_soil` | The soil report with the boreholes of a CSV or Excel file merged in: ``{"text", "notes"}`` or ``{"problems"}``. |
 | `soil/location` | soilText, bimText, settingsText | `soil_location` (worker) | Where the site, the boreholes and the building are (``saengine.gis.site.soil_location``). |
-| `soil/plotCheck` | soilText, floorPlanText, objectsText | `plot_check` (worker) | The plot and its buildable envelope in project mm, and the floor plan's members outside them (``saengine.gis.plot.encroachments``): ``{plot, envelope, warnings, problems}``. |
+| `soil/plotCheck` | soilText, floorPlanText, objectsText | `plot_check` (worker) | The plot and its buildable envelope in project mm, and the floor plan's members outside them (``saengine.geo.plot.encroachments``): ``{plot, envelope, warnings, problems}``. |
 | `soil/plotPlanning` | — | `soil_plot_planning` (worker) |  |
 | `soil/qgisCommand` | **program**, **filePath** | `qgis_command` | The program and arguments that open ``file_path`` in QGIS (a .bat launcher through cmd.exe, its last argument to pass verbatim), or ``{problems}`` for a path cmd.exe would interpret. |
 | `soil/qgisProgram` | — | `qgis_program` (worker) | The launcher of an installed QGIS, or None (QGIS is not bundled). |
@@ -407,7 +407,7 @@ Python API version **1.1.0** (`saengine.api.API_VERSION`). The guide, the versio
 | `substructure/design` | — | `substructure_design` (worker) | Run All's foundation step (``saengine.substructure.run.design_foundations``): moves the building model's footings in while the substructure is the placeholder, gives foundations without bars the minimum mesh (``summary["barsAdded"]``) and checks them. The same answer as :func:`substructure_report`, with ``sources`` taken after the bars were written (they are part of what was checked), or ``{"problems"}``. |
 | `substructure/downdrag` | **projectRoot**, borehole, settlingDepthM, kind, diameterMm, lengthM, headDepthM, sustainedKn | `substructure_downdrag` |  |
 | `substructure/embeddedWall` | **projectRoot**, waterTableM, heightM, kind, support, propDepthM, surchargeKpa | `substructure_embedded_wall` |  |
-| `substructure/ensure` | — | `substructure_ensure` | Writes the building model's footings into ``substructure.json`` while it is still the placeholder (``saengine.substructure.handover.ensure_migrated``). |
+| `substructure/ensure` | — | `substructure_ensure` | Writes the building model's footings into ``substructure.json`` while it is still the placeholder (``saengine.project.foundation_handover.ensure_migrated``). |
 | `substructure/groundSlab` | **projectRoot**, thicknessMm, fcMpa, subgradeKnM3, pointLoadKn, contactSideMm, fyMpa | `substructure_ground_slab` |  |
 | `substructure/limitState` | — | `substructure_limit_state` |  |
 | `substructure/loadTests` | **projectRoot**, curveText, diameterMm, lengthM, epMpa | `substructure_load_tests` |  |
@@ -432,5 +432,5 @@ Python API version **1.1.0** (`saengine.api.API_VERSION`). The guide, the versio
 | `workbook/import` | **path**, **floorPlanText**, objectsText, loadsText | `workbook_import` (worker) | An edited model workbook read against the current files: ``{"ok", "problems", "diff", "texts", "changed"}`` (``saengine.library.workbook.import_workbook``). |
 | `worksheets/calculate` | **kind**, projectRoot, inputs | `worksheet_calculate` | The calculation of a worksheet ``kind`` for ``inputs``, with the project's code pack. |
 | `worksheets/create` | **projectRoot**, **kind**, **id**, title | `worksheet_create` | Writes a new worksheet of ``kind`` into the project: ``{path}`` or ``{problems}``. |
-| `worksheets/kinds` | — | `worksheet_kinds` | The calculation worksheet kinds and their inputs (``saengine.report.worksheets``). |
+| `worksheets/kinds` | — | `worksheet_kinds` | The calculation worksheet kinds and their inputs (``saengine.design.worksheets``). |
 | `worksheets/list` | — | `worksheet_list` | The project's worksheets with their result (``{worksheets, problems}``). |

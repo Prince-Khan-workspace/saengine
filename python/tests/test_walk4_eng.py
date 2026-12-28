@@ -59,9 +59,9 @@ def test_us_pack_rounds_spacings_to_whole_inches() -> None:
 def test_splice_hoops_keep_within_the_checked_limit(pack: str) -> None:
     from saengine.design import ductile_members as dm
     from saengine.design.bars import spacing_step
-    from saengine.design.proposal import seismic_transverse
     from saengine.design.rc import section_of, with_top_drop
     from saengine.design.required import Options
+    from saengine.fem.proposal import seismic_transverse
     from saengine.library.objects import Beam, LinearReinforcement
 
     beam = Beam.model_validate(
@@ -101,7 +101,7 @@ def test_splice_hoops_keep_within_the_checked_limit(pack: str) -> None:
 
 
 def test_unchanged_part_comes_back_as_it_was() -> None:
-    from saengine.design.proposal import _dump
+    from saengine.design.bar_entries import _dump
 
     compact = '{"schema": "saengine.floorPlan/1", "beams": [{"id": "B1", "type": "B1"}]}'
     assert _dump(json.loads(compact), compact) is compact
@@ -114,8 +114,8 @@ def test_unchanged_part_comes_back_as_it_was() -> None:
 
 
 def test_floor_spectrum_takes_the_isolation_damping(tmp_path) -> None:
-    from saengine.fem import floor_spectra as fs
-    from saengine.fem.isolation import ISOLATION_FILE, SCHEMA
+    from saengine.structural import floor_spectra as fs
+    from saengine.structural.isolation import ISOLATION_FILE, SCHEMA
 
     periods = np.geomspace(0.02, 4.0, 60)
     ground = np.where(periods < 0.5, 0.2 + 0.5 * periods / 0.5, 0.7 * 0.5 / periods)
@@ -164,8 +164,8 @@ def test_floor_vibration_table_names_method_and_unchecked_slabs() -> None:
 
 
 def test_soft_clay_mv_from_spt() -> None:
-    from saengine.soil.profile import SoilLayer
-    from saengine.soil.settlement import stroud_mv
+    from saengine.ground.profile import SoilLayer
+    from saengine.ground.settlement import stroud_mv
 
     def clay(n60: float | None, pi: float | None = None) -> SoilLayer:
         return SoilLayer(

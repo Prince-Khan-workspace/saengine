@@ -23,7 +23,7 @@ import pytest
 
 from saengine.codes import context as code_context
 from saengine.codes import registry
-from saengine.fem import spectral_hazard as sh
+from saengine.structural import spectral_hazard as sh
 
 PACKS = {
     "turkey-tbdy": ["turkey-tbdy", "aci318-asce7-22", "bnbc2020"],
@@ -133,7 +133,7 @@ def test_tbdy_equivalent_static_coefficient():
 
 
 def test_tbdy_design_spectrum_with_and_without_d():
-    from saengine.fem import loads as fl
+    from saengine.structural import loads as fl
 
     hazard = sh.SpectralHazard(1.08, 0.375, 0.25, 6.0)
     t = 0.5 * hazard.ts
@@ -145,7 +145,7 @@ def test_tbdy_design_spectrum_with_and_without_d():
 
 
 def test_tbdy_drift_limits_with_kappa_and_lambda():
-    from saengine.fem.seismic_design import drift_limit
+    from saengine.structural.seismic_design import drift_limit
 
     with code_context.using(registry.load("turkey-tbdy")):
         concrete = drift_limit("II", "D", "rcSmf")
@@ -162,7 +162,7 @@ def test_tbdy_drift_limits_with_kappa_and_lambda():
 
 def test_drift_service_ratio_divides_the_limit():
     from saengine.codes.tables import DriftServiceRatio
-    from saengine.fem import seismic_design
+    from saengine.structural import seismic_design
 
     pack = registry.load("turkey-tbdy")
     table = pack.table("seismic").model_copy(
@@ -190,7 +190,7 @@ def test_drift_service_ratio_divides_the_limit():
     ],
 )
 def test_tbdy_height_classes(height, category, expected):
-    from saengine.fem import performance_requirements as pr
+    from saengine.structural import performance_requirements as pr
 
     block = pr.rules(registry.load("turkey-tbdy"))
     found = pr.height_class(height, category, block)
@@ -198,7 +198,7 @@ def test_tbdy_height_classes(height, category, expected):
 
 
 def test_tbdy_tall_buildings_need_performance_based_design():
-    from saengine.fem import performance_requirements as pr
+    from saengine.structural import performance_requirements as pr
 
     pack = registry.load("turkey-tbdy")
     tall = pr.requirements(80.0, "D", pack)
@@ -215,7 +215,7 @@ def test_tbdy_tall_buildings_need_performance_based_design():
 
 
 def test_tbdy_top_force_by_storeys():
-    from saengine.fem import loads as fl
+    from saengine.structural import loads as fl
 
     levels = [(3.0 * (i + 1), 1000.0) for i in range(10)]
     with code_context.using(registry.load("turkey-tbdy")):
@@ -264,15 +264,15 @@ def test_tbdy_concrete_ts500_values():
     ],
 )
 def test_nbc105_spectral_shape_factor(site_class, period, static, expected):
-    from saengine.fem.spectra import shape_factor
+    from saengine.structural.spectra import shape_factor
 
     shape = registry.load("nepal-nbc").table("seismic").siteClasses[site_class].shape
     assert shape_factor(period, shape, static) == pytest.approx(expected, rel=1e-4)
 
 
 def test_nbc105_design_spectrum_and_town():
-    from saengine.fem import loads as fl
     from saengine.library.settings import derived
+    from saengine.structural import loads as fl
 
     settings = _settings("nepal-nbc", "kathmandu", "C")
     pack = registry.load("nepal-nbc")
@@ -291,7 +291,7 @@ def test_nbc105_design_spectrum_and_town():
 
 def test_second_power_term_defaults_to_none():
     from saengine.codes.tables import ShapeBranch
-    from saengine.fem.spectra import shape_factor
+    from saengine.structural.spectra import shape_factor
 
     branch = ShapeBranch(c=1.0, n=1.0, t0=1.0)
     assert branch.c2 == 0.0
@@ -321,8 +321,8 @@ def test_srilanka_wind_zones_and_no_seismic():
 
 
 def _derive(tmp_path, spec):
-    from saengine.pipeline.project import open_project
     from saengine.pipeline.run_all import DERIVATION_INPUTS
+    from saengine.project.folder import open_project
     from saengine.project.new_building import create_building
     from saengine.rpc import handlers
 

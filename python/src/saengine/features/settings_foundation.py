@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from saengine.codes.report_clauses import in_force
 from saengine.features import (
     FeatureContext,
     feature,
@@ -14,9 +15,8 @@ from saengine.features import (
     table,
 )
 from saengine.features.settings_common import active_pack, load_settings, safe_table
-from saengine.report.clauses import in_force
-from saengine.soil import bearing as soil_bearing
-from saengine.soil.profile import Profile
+from saengine.ground import bearing as soil_bearing
+from saengine.ground.profile import Profile
 
 
 @feature(

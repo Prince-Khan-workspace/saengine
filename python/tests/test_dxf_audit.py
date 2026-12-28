@@ -7,7 +7,7 @@ from pathlib import Path
 
 from saengine.library.dxf_audit import audit_dxf, clean_dxf, rpc_clean_dxf
 from saengine.pipeline.exports import export_dxf
-from saengine.pipeline.project import open_project
+from saengine.project.folder import open_project
 
 DATA = Path(__file__).parent / "data" / "export"
 SAMPLE = (

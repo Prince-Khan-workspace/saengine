@@ -7,7 +7,6 @@ import pytest
 
 from saengine.library.mep import MepModel, PlumbingTank
 from saengine.library.soil import SoilReport
-from saengine.plumbing.building import Building
 from saengine.plumbing.septic import (
     allowance,
     separations,
@@ -16,6 +15,7 @@ from saengine.plumbing.septic import (
     soil_percolation,
     volume,
 )
+from saengine.services.building import Building
 from saengine.verification.cases.plumbing import six_storey
 
 

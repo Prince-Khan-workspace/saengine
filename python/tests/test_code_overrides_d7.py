@@ -295,7 +295,7 @@ def test_switching_packs_and_back_leaves_nothing_stale(tmp_path, default_model) 
 
 
 def test_the_pack_fingerprint_follows_the_pack_and_the_overrides(tmp_path) -> None:
-    from saengine.pipeline.design_mode import _pack_fingerprint
+    from saengine.design.kept_checks import _pack_fingerprint
 
     root = _project(tmp_path, {"zoneCoefficients": {"zones": {"2": 0.3}}})
     a = _pack_fingerprint(json.dumps({}), root)
@@ -333,7 +333,7 @@ def test_a_pack_missing_a_value_uses_the_named_generic_default(tmp_path) -> None
         pack = code_context.pack_for(settings, root)
         with code_context.using(pack):
             phi = ground_slab.phi_plain()
-            from saengine.fem import second_order
+            from saengine.structural import second_order
 
             preload = second_order.pdelta_factors()
         basis = _basis(settings, _Parts(root, []), {}, {})
@@ -371,7 +371,7 @@ def test_generic_defaults_never_add_a_whole_table(tmp_path) -> None:
 
 
 def test_a_value_the_pack_does_not_give_inside_a_group_is_filled(tmp_path) -> None:
-    from saengine.fem import flood
+    from saengine.structural import flood
 
     root = _project(tmp_path, {"flood": {"$remove": ["waveCombination"]}})
     with code_context.project(root):

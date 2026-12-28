@@ -2,7 +2,7 @@
 
 - :mod:`saengine.design.steel_design`: a braced steel portal's members designed with their
   types' simple connections (repeated as "Connection: ..." checks), and the design mode's steel
-  entries applied by :func:`saengine.design.apply_proposal`;
+  entries applied by :func:`saengine.fem.proposal.apply_proposal`;
 - the bill of quantities' structural steel by section (kg/m × length);
 - :func:`saengine.importers.project.import_structural` (the RPC's ``import/structural`` and
   ``saengine import <file.e2k>``): the new project's files, its report, the refusals.
@@ -15,9 +15,9 @@ from pathlib import Path
 
 import pytest
 
-from saengine.design import apply_proposal, steel_design
+from saengine.design import steel_design
 from saengine.design.check import _demands
-from saengine.fem.derive import pinned_twins
+from saengine.fem.proposal import apply_proposal
 from saengine.importers.neutral import named_profile
 from saengine.importers.project import (
     StructuralImportError,
@@ -27,6 +27,7 @@ from saengine.importers.project import (
 )
 from saengine.library.settings import LoadCombination
 from saengine.rpc import handlers
+from saengine.structural.model_basics import pinned_twins
 from saengine.verification.cases.common import (
     MATERIALS,
     derive,

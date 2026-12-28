@@ -7,7 +7,6 @@ import math
 import pytest
 
 from saengine.library.mep import MepModel
-from saengine.plumbing.building import Building
 from saengine.plumbing.supply import (
     capacity,
     head_loss,
@@ -18,6 +17,7 @@ from saengine.plumbing.supply import (
     supply_riser,
     velocity_limit,
 )
+from saengine.services.building import Building
 from saengine.verification.cases.plumbing import six_storey
 
 

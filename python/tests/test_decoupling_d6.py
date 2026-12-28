@@ -56,7 +56,7 @@ def stub(tmp_path: Path, tables: dict[str, dict]) -> Iterator[Path]:
 
 
 def _detailing_values() -> dict[str, object]:
-    from saengine.drawings import detailing as dt
+    from saengine.design import detailing as dt
 
     return {
         "ld16": dt.development_tension(16.0, 420.0, 25.0).value,
@@ -124,7 +124,7 @@ def test_bar_detailing_values_are_pinned() -> None:
 
 
 def test_sample_frame_detailing_is_unchanged_in_shape() -> None:
-    from saengine.drawings.detailing import detailing_model
+    from saengine.design.detailing import detailing_model
 
     root = Path(__file__).parents[2] / "workbench" / "resources" / "saengine" / "samples"
     model = detailing_model(root / "Sample Frame")
@@ -150,7 +150,7 @@ def test_a_pack_without_bar_rules_uses_the_generic_defaults(tmp_path: Path) -> N
     named generic default; "not covered" stays only for a whole feature without a method. The
     bar detailing numbers are values, so a pack without ``bars`` now reads the generic defaults
     (ACI 318-19 values), named as such, instead of raising NotCovered."""
-    from saengine.drawings import detailing as dt
+    from saengine.design import detailing as dt
 
     with stub(tmp_path, {"detailing": {"$remove": ["bars"]}}):
         pack = code_context.current()
@@ -270,8 +270,8 @@ def test_default_pack_choices_match_the_schema_fallback() -> None:
 
 
 def test_pdelta_and_stability_factors_are_pinned() -> None:
-    from saengine.fem import second_order as so
     from saengine.library.settings import PDeltaFactors, default_project_settings
+    from saengine.structural import second_order as so
 
     # The values before the move (base 6be21163): 1.2D + 1.2SD + 1.2F + 1.0L and 1.0 each.
     assert so.pdelta_factors() == {"D": 1.2, "SD": 1.2, "F": 1.2, "L": 1.0}
@@ -288,8 +288,8 @@ def test_pdelta_and_stability_factors_are_pinned() -> None:
 
 
 def test_stub_pack_changes_only_the_pdelta_preload(tmp_path: Path) -> None:
-    from saengine.fem import second_order as so
     from saengine.library.settings import default_project_settings
+    from saengine.structural import second_order as so
 
     settings = default_project_settings("D6")
     with stub(tmp_path, {"combinations": {"pDeltaPreload": {"D": 1.4, "L": 0.5}}}):

@@ -62,7 +62,7 @@ def _fem(folder: Path) -> Path:
 
 
 def _store(folder: Path, project: dict[str, Any], cases: list[int], faces: Any = None) -> Path:
-    from saengine.fem.end_zones import FACES_FILE
+    from saengine.structural.end_zones import FACES_FILE
     from saengine.verification.cases.common import run_model
 
     fem = _fem(folder)

@@ -133,7 +133,7 @@ class Output:
 
 
 def _open(path: str):
-    from saengine.pipeline.project import ProjectError, open_project
+    from saengine.project.folder import ProjectError, open_project
 
     try:
         return open_project(path)

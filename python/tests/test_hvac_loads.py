@@ -11,16 +11,16 @@ from pathlib import Path
 
 import pytest
 
-from saengine.hvac import constructions as C
 from saengine.hvac import energyplus as EP
 from saengine.hvac import fallback as F
-from saengine.hvac import tables as T
 from saengine.hvac.gains import design_conditions, zone_gains
 from saengine.hvac.geometry import facade_of, zones
 from saengine.hvac.report import hvac_loads, hvac_results, plant_equipment
 from saengine.library.bim import BuildingModel
 from saengine.library.mep import MepModel, parse
-from saengine.plumbing.building import Building
+from saengine.services import constructions as C
+from saengine.services import hvac_tables as T
+from saengine.services.building import Building
 from saengine.verification.cases import BY_ID
 from saengine.verification.run import run_case
 

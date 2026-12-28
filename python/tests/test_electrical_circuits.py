@@ -38,8 +38,8 @@ from saengine.electrical.short_circuit import (
     zs_limit,
 )
 from saengine.library.mep import MepModel
-from saengine.mep import rooms as R
-from saengine.plumbing.building import Building
+from saengine.services import rooms as R
+from saengine.services.building import Building
 from saengine.verification.cases.electrical import (
     eight_storey,
     eight_storey_bim,
