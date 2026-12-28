@@ -2714,3 +2714,21 @@ Each is a pack value or method id, overridable in Code Values; the default pack 
   is met. At 150 mm, S1's bars at the 300 mm cap missed the FE crack-control spacing (298.9 mm at
   the cracked-section fs of about 281 MPa, above 2/3 fy). Static base shear rises from 42.28 to
   44.75 kN.
+- **Tool windows never stand in for a check (2026-12-24).** A window shows what the last run
+  checked, or says that nothing was checked. No row reads OK unless a demand was compared with a
+  limit. One reader per kind of result: `features/design_results.py` for the member and foundation
+  checks, `features/story_results.py` for the storey results (it alone converts units).
+- **Lateral service checks (2026-12-24).** Wind drift and roof sway are judged under the service
+  combinations and limits of the code in force only. An engineer may enter a stricter limit in Wind
+  Drift. The unfactored wind cases are listed, not judged. Seismic drift is judged as the design
+  drift Cd·δ/I with torsion.
+- **Sign-offs need a typed name (2026-12-24).** Review windows have no default reviewer, and
+  "Accepted" is refused while a check fails.
+- **All tools stay visible in the ribbon (2026-12-24, owner).** Tools are not moved behind search.
+- **SAEngine becomes a suite of separate programs (2026-12-28, owner).** A Hub and 14 apps, each
+  with its own executable, installer, version and engine, joined by the project folder behind one
+  project store. Project files stay JSON, not SQLite. New features pause while the core and the
+  store are built; fixes go in. Plan: docs/app-split-plan.md.
+- **New organisation, separate repositories (2026-12-28, owner).** The suite is built in the GitHub
+  organisation Prince-Khan-workspace, one repository per program plus the shared ones, and moves to
+  The-Studio-of-Sadiq once the owner is satisfied with it.

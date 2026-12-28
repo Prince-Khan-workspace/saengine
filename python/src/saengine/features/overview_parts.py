@@ -15,10 +15,11 @@ from saengine.features import (
 )
 from saengine.features.overview_common import (
     csv_text,
-    json_text,
     list_bim,
     list_objects,
+    part_dict,
     require_project,
+    save_part,
     write_export,
 )
 
@@ -76,8 +77,8 @@ def part_status(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
 )
 def part_ownership(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Set ownership metadata for one selected object part."""
-    root = require_project(ctx, "assigning part ownership")
-    raw = ctx.raw("objects")
+    require_project(ctx, "assigning part ownership")
+    raw = part_dict(ctx, "objects")
     if not isinstance(raw, dict):
         raise FeatureInputError("Open a project with an objects part.")
     part_id = values["partId"].strip()
@@ -94,9 +95,7 @@ def part_ownership(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any
     if found is None:
         raise FeatureInputError(f"Part {part_id} was not found.")
     found["owner"] = values["owner"].strip()
-    path = root / "04 Objects/objects.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("objects", None)
+    save_part(ctx, "objects", raw)
     return result(
         summary={"partId": part_id, "owner": found["owner"]},
         tables=[
@@ -148,8 +147,8 @@ def part_versions(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]
 )
 def part_classification(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Assign a standard classification code to an object part."""
-    root = require_project(ctx, "classifying a part")
-    raw = ctx.raw("objects")
+    require_project(ctx, "classifying a part")
+    raw = part_dict(ctx, "objects")
     found = (
         next(
             (
@@ -165,9 +164,7 @@ def part_classification(ctx: FeatureContext, values: dict[str, Any]) -> dict[str
     if found is None:
         raise FeatureInputError("Enter a part ID that exists in 04 Objects.")
     found["classification"] = values["classification"].strip()
-    path = root / "04 Objects/objects.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("objects", None)
+    save_part(ctx, "objects", raw)
     return result(summary={"partId": values["partId"], "classification": found["classification"]})
 
 
@@ -183,17 +180,15 @@ def part_classification(ctx: FeatureContext, values: dict[str, Any]) -> dict[str
 )
 def batch_properties(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Apply one metadata property to all object parts."""
-    root = require_project(ctx, "changing batch properties")
+    require_project(ctx, "changing batch properties")
     if not values["property"].strip():
         raise FeatureInputError("Enter a property name.")
-    raw = ctx.raw("objects")
+    raw = part_dict(ctx, "objects")
     objects = raw.get("objects", []) if isinstance(raw, dict) else []
     for item in objects:
         if isinstance(item, dict):
             item[values["property"].strip()] = values["value"]
-    path = root / "04 Objects/objects.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("objects", None)
+    save_part(ctx, "objects", raw)
     return result(
         summary={
             "changedParts": len(objects),
@@ -272,16 +267,14 @@ def filter_parts(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
 )
 def bulk_actions(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Apply a named review action to every object part."""
-    root = require_project(ctx, "running a bulk action")
-    raw = ctx.raw("objects")
+    require_project(ctx, "running a bulk action")
+    raw = part_dict(ctx, "objects")
     objects = raw.get("objects", []) if isinstance(raw, dict) else []
     action = values["action"].strip() or "mark-reviewed"
     for item in objects:
         if isinstance(item, dict):
             item["bulkAction"] = action
-    path = root / "04 Objects/objects.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("objects", None)
+    save_part(ctx, "objects", raw)
     return result(summary={"updatedParts": len(objects), "action": action})
 
 
@@ -342,8 +335,8 @@ def custom_columns(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any
 )
 def edit_metadata(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Edit one metadata field of a selected object part."""
-    root = require_project(ctx, "editing part metadata")
-    raw = ctx.raw("objects")
+    require_project(ctx, "editing part metadata")
+    raw = part_dict(ctx, "objects")
     found = (
         next(
             (
@@ -359,9 +352,7 @@ def edit_metadata(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]
     if found is None:
         raise FeatureInputError("Enter an existing part ID.")
     found[values["property"].strip()] = values["value"]
-    path = root / "04 Objects/objects.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("objects", None)
+    save_part(ctx, "objects", raw)
     return result(
         summary={
             "partId": values["partId"],
@@ -380,7 +371,7 @@ def edit_metadata(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]
 )
 def custom_attributes(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Apply a JSON object of custom attributes to the project objects part."""
-    root = require_project(ctx, "adding custom attributes")
+    require_project(ctx, "adding custom attributes")
     import json
 
     try:
@@ -389,13 +380,11 @@ def custom_attributes(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, 
         raise FeatureInputError("Enter valid JSON attributes.") from error
     if not isinstance(attributes, dict):
         raise FeatureInputError("Custom attributes must be a JSON object.")
-    raw = ctx.raw("objects")
+    raw = part_dict(ctx, "objects")
     if not isinstance(raw, dict):
         raise FeatureInputError("Open a project with an objects part.")
     raw["customAttributes"] = attributes
-    path = root / "04 Objects/objects.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("objects", None)
+    save_part(ctx, "objects", raw)
     return result(
         summary={"attributeCount": len(attributes)},
         tables=[
@@ -417,16 +406,14 @@ def custom_attributes(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, 
 )
 def tag_properties(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Add tags to all object parts."""
-    root = require_project(ctx, "tagging parts")
+    require_project(ctx, "tagging parts")
     tags = [tag.strip() for tag in values["tags"].split(",") if tag.strip()]
-    raw = ctx.raw("objects")
+    raw = part_dict(ctx, "objects")
     objects = raw.get("objects", []) if isinstance(raw, dict) else []
     for item in objects:
         if isinstance(item, dict):
             item["tags"] = tags
-    path = root / "04 Objects/objects.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("objects", None)
+    save_part(ctx, "objects", raw)
     return result(summary={"taggedParts": len(objects), "tagCount": len(tags)})
 
 
@@ -439,15 +426,13 @@ def tag_properties(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any
 )
 def stock_status(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Set stock status metadata on object parts."""
-    root = require_project(ctx, "setting stock status")
-    raw = ctx.raw("objects")
+    require_project(ctx, "setting stock status")
+    raw = part_dict(ctx, "objects")
     objects = raw.get("objects", []) if isinstance(raw, dict) else []
     for item in objects:
         if isinstance(item, dict):
             item["stockStatus"] = values["status"].strip()
-    path = root / "04 Objects/objects.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("objects", None)
+    save_part(ctx, "objects", raw)
     return result(summary={"updatedParts": len(objects), "status": values["status"]})
 
 
@@ -460,8 +445,8 @@ def stock_status(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
 )
 def supplier_info(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Store supplier details against one object part."""
-    root = require_project(ctx, "editing supplier information")
-    raw = ctx.raw("objects")
+    require_project(ctx, "editing supplier information")
+    raw = part_dict(ctx, "objects")
     found = (
         next(
             (
@@ -477,9 +462,7 @@ def supplier_info(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]
     if found is None:
         raise FeatureInputError("Enter an existing part ID.")
     found["supplier"] = values["supplier"].strip()
-    path = root / "04 Objects/objects.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("objects", None)
+    save_part(ctx, "objects", raw)
     return result(summary={"partId": values["partId"], "supplier": found["supplier"]})
 
 
@@ -495,8 +478,8 @@ def supplier_info(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]
 )
 def reorder_threshold(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Set a reorder threshold for one object part."""
-    root = require_project(ctx, "setting reorder threshold")
-    raw = ctx.raw("objects")
+    require_project(ctx, "setting reorder threshold")
+    raw = part_dict(ctx, "objects")
     found = (
         next(
             (
@@ -512,9 +495,7 @@ def reorder_threshold(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, 
     if found is None:
         raise FeatureInputError("Enter an existing part ID.")
     found["reorderThreshold"] = values["threshold"]
-    path = root / "04 Objects/objects.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("objects", None)
+    save_part(ctx, "objects", raw)
     return result(summary={"partId": values["partId"], "reorderThreshold": values["threshold"]})
 
 
@@ -601,8 +582,8 @@ def orphan_parts(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
 )
 def lifecycle_stage(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Set the lifecycle stage of one object part."""
-    root = require_project(ctx, "setting lifecycle stage")
-    raw = ctx.raw("objects")
+    require_project(ctx, "setting lifecycle stage")
+    raw = part_dict(ctx, "objects")
     found = (
         next(
             (
@@ -618,9 +599,7 @@ def lifecycle_stage(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, An
     if found is None:
         raise FeatureInputError("Enter an existing part ID.")
     found["lifecycleStage"] = values["stage"].strip()
-    path = root / "04 Objects/objects.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("objects", None)
+    save_part(ctx, "objects", raw)
     return result(summary={"partId": values["partId"], "lifecycleStage": found["lifecycleStage"]})
 
 
@@ -633,8 +612,8 @@ def lifecycle_stage(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, An
 )
 def archive_part(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Mark one object part as archived without deleting it."""
-    root = require_project(ctx, "archiving a part")
-    raw = ctx.raw("objects")
+    require_project(ctx, "archiving a part")
+    raw = part_dict(ctx, "objects")
     found = (
         next(
             (
@@ -651,9 +630,7 @@ def archive_part(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
         raise FeatureInputError("Enter an existing part ID.")
     found["archived"] = True
     found["lifecycleStage"] = "Archived"
-    path = root / "04 Objects/objects.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("objects", None)
+    save_part(ctx, "objects", raw)
     return result(summary={"partId": values["partId"], "archived": True})
 
 
@@ -666,8 +643,8 @@ def archive_part(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
 )
 def deprecate_part(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Mark one object part deprecated with a reason."""
-    root = require_project(ctx, "deprecating a part")
-    raw = ctx.raw("objects")
+    require_project(ctx, "deprecating a part")
+    raw = part_dict(ctx, "objects")
     found = (
         next(
             (
@@ -684,7 +661,5 @@ def deprecate_part(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any
         raise FeatureInputError("Enter an existing part ID.")
     found["deprecated"] = True
     found["deprecationReason"] = values["reason"].strip()
-    path = root / "04 Objects/objects.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("objects", None)
+    save_part(ctx, "objects", raw)
     return result(summary={"partId": values["partId"], "deprecated": True})

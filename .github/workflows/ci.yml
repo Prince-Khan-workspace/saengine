@@ -93,6 +93,7 @@ jobs:
         if: matrix.shard == 1
         run: |
           python scripts/ci/check_workflows.py --no-actionlint
+          python scripts/ci/check_imports.py
           python -m pytest -q scripts/ci/tests
 
       - name: Pytest

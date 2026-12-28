@@ -222,7 +222,9 @@ Python API version **1.1.0** (`saengine.api.API_VERSION`). The guide, the versio
 | `fabrication/bvbs` | — |  |  |
 | `fabrication/nc` | — |  |  |
 | `fabrication/shopDrawings` | — |  |  |
+| `features/context` | projectRoot, selection, id |  |  |
 | `features/list` | — |  |  |
+| `features/locate` | projectRoot, ids |  |  |
 | `features/run` | projectRoot, values, id |  |  |
 | `fem/capacitySeismicDetailing` | **projectRoot** | `fem_capacity_seismic_detailing` |  |
 | `fem/columnInteraction` | **outDir**, **projectPath**, member | `column_interaction` (worker) | The P-M interaction diagrams of the run's concrete columns with their demand points (worked out once per run by the design checks; ``saengine.fem.member_detail``). |

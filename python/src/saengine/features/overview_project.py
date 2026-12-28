@@ -21,6 +21,7 @@ from saengine.features.overview_common import (
     list_objects,
     project_name,
     require_project,
+    save_part,
     settings_dict,
     write_export,
 )
@@ -345,7 +346,7 @@ def project_info(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
 )
 def location_site(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Read and update project location and site classification."""
-    root = require_project(ctx, "editing location and site")
+    require_project(ctx, "editing location and site")
     raw = settings_dict(ctx)
     if not raw:
         raise FeatureInputError("Open a project with project settings.")
@@ -354,9 +355,7 @@ def location_site(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]
         site["location"] = values["location"].strip()
     if values["siteClass"].strip():
         site["siteClass"] = values["siteClass"].strip()
-    path = root / "02 Project Settings/project-settings.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("settings", None)
+    save_part(ctx, "settings", raw)
     return result(
         summary={"location": site.get("location", ""), "siteClass": site.get("siteClass", "")},
         tables=[
@@ -381,7 +380,7 @@ def location_site(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]
 )
 def client_details(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Maintain client identity fields in project settings."""
-    root = require_project(ctx, "editing client details")
+    require_project(ctx, "editing client details")
     raw = settings_dict(ctx)
     if not raw:
         raise FeatureInputError("Open a project with project settings.")
@@ -390,9 +389,7 @@ def client_details(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any
         project["client"] = values["client"].strip()
     if values["email"].strip():
         project["clientEmail"] = values["email"].strip()
-    path = root / "02 Project Settings/project-settings.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("settings", None)
+    save_part(ctx, "settings", raw)
     return result(
         summary={"client": project.get("client", ""), "clientEmail": project.get("clientEmail", "")}
     )
@@ -669,7 +666,7 @@ def integrity_log(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]
 )
 def project_standards(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Record a named project standard in project settings."""
-    root = require_project(ctx, "editing project standards")
+    require_project(ctx, "editing project standards")
     raw = settings_dict(ctx)
     if not raw:
         raise FeatureInputError("Open a project with project settings.")
@@ -679,9 +676,7 @@ def project_standards(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, 
         raw["standards"] = standards
     if values["standardName"].strip():
         standards.append(values["standardName"].strip())
-    path = root / "02 Project Settings/project-settings.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("settings", None)
+    save_part(ctx, "settings", raw)
     return result(
         summary={"standardCount": len(standards)},
         tables=[
@@ -726,15 +721,13 @@ def naming_rules(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
 )
 def unit_system(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Display or set the project unit-system label."""
-    root = require_project(ctx, "editing unit system")
+    require_project(ctx, "editing unit system")
     raw = settings_dict(ctx)
     if not raw:
         raise FeatureInputError("Open a project with project settings.")
     unit = values["unitSystem"].strip() or "SI"
     raw.setdefault("units", {})["system"] = unit
-    path = root / "02 Project Settings/project-settings.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("settings", None)
+    save_part(ctx, "settings", raw)
     return result(
         summary={"unitSystem": unit}, notes=["SAEngine's structural quantities remain in SI units."]
     )
@@ -830,7 +823,7 @@ def project_baseline(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, A
 )
 def phase_manager(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Add a named project phase and list all configured phases."""
-    root = require_project(ctx, "editing project phases")
+    require_project(ctx, "editing project phases")
     raw = settings_dict(ctx)
     if not raw:
         raise FeatureInputError("Open a project with project settings.")
@@ -840,9 +833,7 @@ def phase_manager(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]
         raw["phases"] = phases
     if values["phaseName"].strip() and values["phaseName"].strip() not in phases:
         phases.append(values["phaseName"].strip())
-    path = root / "02 Project Settings/project-settings.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("settings", None)
+    save_part(ctx, "settings", raw)
     return result(
         summary={"phaseCount": len(phases)},
         tables=[

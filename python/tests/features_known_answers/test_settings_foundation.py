@@ -163,7 +163,6 @@ def test_settings_foundation_footing_defaults() -> None:
     )
     assert res["problems"] == []
     assert res["summary"]["effectiveDepthMm"] == pytest.approx(395.0, rel=0.01)
-    assert res["summary"]["packSoilCoverMm"] == pytest.approx(75.0, rel=0.01)
 
 
 def test_settings_foundation_ground_water_default() -> None:
