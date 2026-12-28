@@ -1,7 +1,7 @@
 # Splitting SAEngine into a suite: plan
 
-Status: **approved by the owner** (2026-12-28). The repository layout in section 4 is still
-proposed.
+Status: **approved by the owner** (2026-12-28). The repositories of section 4
+exist since the same day; each page lists what its program does, what moves in and in what order.
 
 Decided by the owner on 2026-12-28:
 
@@ -35,7 +35,7 @@ The Hub and 14 apps, as in the wireframe.
 | --- | --- | --- | --- |
 | | **Hub** | Projects, app launcher, settings; also part status, Run All, packages, updates, sharing | `pipeline`, `actions`, `office`, `automation` |
 | Setup | **Soil** | 01 Soil Report, site map | `soil`, `gis` |
-| Setup | **Codes** | 02 Project Settings: code pack, loads, hazard | `codes` |
+| Setup | **Codes** | 02 Project Settings: code pack, loads, hazard | the settings editor and tools; `codes` itself goes to the core |
 | Setup | **Libraries** | 03 Materials, 04 Objects, section designer | part of `library` |
 | Modeling | **Floor Plan** | 05 Floor Plan, architecture, DXF/DWG import | part of `library`, `importers` |
 | Modeling | **3D BIM** | 06 BIM, IFC and Revit exchange | part of `library`, `importers` |
@@ -77,8 +77,8 @@ They share two things:
 
 - A program's repository names the exact released versions of `saengine-core` and `saengine-shell`
   it builds with. It takes a new version when it is ready to.
-- A program's repository is created when its code is ready to leave `saengine`, with the history of
-  its files. Splitting before the imports are repaired would leave repositories that cannot build.
+- The program repositories hold only a page until their code is ready to leave `saengine`; it then
+  moves with the history of its files. Splitting before the imports are repaired would leave repositories that cannot build.
 - The cost: today 61% of commits cross packages. Each such change becomes a release of the core and
   then an update in every program that needs it. Repairing the imports first is what lowers this.
 
@@ -146,7 +146,19 @@ has one import into another program.
 
 ## 10. Still open
 
-- Whether the new repositories are public or private.
+Found on 2026-12-28 while writing the repository pages. The right column is a proposal.
+
+| Question | Proposed |
+| --- | --- |
+| Where the command line, the Python API and the verification cases go | API to the core; command line to the Hub; verification stays in `saengine` until the end, then a repository of its own |
+| Who owns `05 Structural Model/structure.json` | 3D BIM |
+| Whether the AI assistant is only in the Hub | No: in the shell, so every program has it for its own part |
+| Who shows the sun, daylight and road-noise studies | HVAC, which owns the `environment` package |
+| Who writes `11 Exports` | Each program its own subfolder; Drawings the issued set |
+| Who writes the MEP summary | One summary for each MEP program |
+| How `07 MEP/mep.json` is divided | One file for each MEP program, converted when an old project is opened |
+| Tools that appear twice | Snow drift in Codes, earth pressure in Substructure; the calculations in the core |
+| Steel connection and fabrication tools | Connection design in FEM, fabrication in Drawings |
 
 ## 11. Outside review
 
