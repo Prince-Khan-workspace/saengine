@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from saengine.rpc.u6d_handlers import soil_earth_pressure
+from saengine.rpc.handlers import soil_earth_pressure
 
 
 def test_profile_reports_vertical_stress_and_pore_pressure(tmp_path: Path) -> None:

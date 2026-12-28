@@ -17,9 +17,6 @@ import { blockRange, guardrailRule } from '../../../services/saengineProject/com
 /** The backend command that writes the new project (wired by the integrator). */
 export const GENERATE_BUILDING_COMMAND = 'saengine.library.generateBuilding';
 
-/** The UI command that opens the New Project wizard: the one way to start a project. */
-export const NEW_PROJECT_COMMAND = 'saengine.project.new';
-
 /** Former "New Building from Grid...": kept as an id that opens New Project on the grid (`{spec}` fills it). */
 export const NEW_BUILDING_COMMAND = 'saengine.project.newBuilding';
 

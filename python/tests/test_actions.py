@@ -713,4 +713,4 @@ def test_rpc_handlers(base):
         str(base), [{"action": "grid.line.add", "params": {"axis": "x", "position": 15000}}]
     )
     assert answer["ok"] and FLOOR_PLAN in answer["changes"] and answer["failed_step"] is None
-    assert api.API_VERSION == "1.1.0" and api.run_actions is run_actions
+    assert api.API_VERSION == "1.2.0" and api.run_actions is run_actions

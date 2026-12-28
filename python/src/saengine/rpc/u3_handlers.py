@@ -29,7 +29,7 @@ def _read_text(path: Path) -> str | None:
 
 
 def _finite(value: Any) -> Any:
-    from saengine.plumbing.project import finite
+    from saengine.jsonable import finite
 
     return finite(value)
 

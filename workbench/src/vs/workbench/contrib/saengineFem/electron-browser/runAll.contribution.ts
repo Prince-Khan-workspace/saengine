@@ -24,8 +24,9 @@ import { ISaengineProjectService, partById } from '../../../services/saenginePro
 import { IStatusbarEntryAccessor, IStatusbarService, StatusbarAlignment } from '../../../services/statusbar/browser/statusbar.js';
 import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { FEM_RESULT_TABLES_COMMAND, FEM_RUN_CASES_COMMAND, FEM_SHOW_LOG_COMMAND, IFemRunOptions } from '../browser/femResultsBar.js';
+import { RESTART_ENGINE_COMMAND_ID } from '../../saengineProject/electron-browser/pythonRuntime.js';
 import { FemAnalysisRunner } from './femAnalysisRunner.js';
-import { CANCEL_RUN_ALL_COMMAND_ID, IRunAllService, RESTART_ENGINE_COMMAND_ID, RUN_ALL_COMMAND_ID, RunAllRunningContext, RunAllService } from './runAll.js';
+import { CANCEL_RUN_ALL_COMMAND_ID, IRunAllService, RUN_ALL_COMMAND_ID, RunAllRunningContext, RunAllService } from './runAll.js';
 
 const category = localize2('saengine.category', "SAEngine");
 
@@ -82,27 +83,6 @@ MenuRegistry.appendMenuItem(MenuId.TitleBar, {
 	when: ContextKeyExpr.and(projectOpen, RunAllRunningContext),
 	group: 'navigation',
 	order: -1,
-});
-
-registerAction2(class extends Action2 {
-	constructor() {
-		super({
-			id: RESTART_ENGINE_COMMAND_ID,
-			title: localize2('restartEngine', "Restart Engine"),
-			category,
-			f1: true,
-		});
-	}
-
-	override async run(accessor: ServicesAccessor): Promise<void> {
-		const runAll = accessor.get(IRunAllService);
-		const notificationService = accessor.get(INotificationService);
-		if (runAll.running) {
-			runAll.cancel(); // its step's work ends with the engine
-		}
-		await runAll.restartEngine();
-		notificationService.info(localize('restartEngine.done', "The SAEngine engine was stopped; it starts again with the next request."));
-	}
 });
 
 // W4A-32: the last run's steps after its notification has gone.

@@ -33,7 +33,7 @@ import { AiDialogReview } from '../browser/aiDialogReview.js';
 import { ActionKind } from '../../../services/saengineProject/common/saengineActions.js';
 import { IFemSolverService } from '../../../../platform/saengine/common/femSolver.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
-import { FemAnalysisRunner } from '../../saengineFem/electron-browser/femAnalysisRunner.js';
+import { resolvePython } from '../../saengineProject/electron-browser/pythonRuntime.js';
 
 /** How long run_command waits for a command before reporting it as still running [ms]. */
 const COMMAND_WAIT = 3000;
@@ -370,7 +370,7 @@ export class AiToolRunner {
 	}
 
 	private async searchCode(query: string, limit: number): Promise<MCP.CallToolResult> {
-		const python = this.instantiationService.createInstance(FemAnalysisRunner).resolvePython();
+		const python = this.instantiationService.invokeFunction(resolvePython);
 		const answer = await this.femSolverService.projectPlatform(python, 'ai/searchCode', {
 			query,
 			limit,

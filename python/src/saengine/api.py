@@ -21,7 +21,7 @@ import importlib
 from typing import TYPE_CHECKING, Any
 
 #: The version of this API (not of SAEngine): ``saengine.api.API_VERSION``.
-API_VERSION = "1.1.0"
+API_VERSION = "1.2.0"
 
 #: name -> (module, attribute): the versioned API, imported when first used.
 _EXPORTS: dict[str, tuple[str, str]] = {

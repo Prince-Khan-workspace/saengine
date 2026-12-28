@@ -63,8 +63,6 @@ const BIM_GENERATE_FROM_STRUCTURE_COMMAND = 'saengine.bim.generateFromStructure'
 /** Command id of Run All, and of stopping it (the status bar entry and the title bar's Stop run it). */
 export const RUN_ALL_COMMAND_ID = 'saengine.runAll';
 export const CANCEL_RUN_ALL_COMMAND_ID = 'saengine.runAll.cancel';
-/** Command id of Restart Engine: stops the Python backend; the next request starts a new one. */
-export const RESTART_ENGINE_COMMAND_ID = 'saengine.restartEngine';
 
 /** Set while Run All runs: the title bar shows Stop in place of Run All. */
 export const RunAllRunningContext = new RawContextKey<boolean>('saengineRunAllRunning', false, localize('runAll.runningContext', "Whether SAEngine's Run All is running"));

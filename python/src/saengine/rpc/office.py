@@ -1,5 +1,5 @@
-"""Alpha 9 L11, the office tools over JSON-RPC (registered by :func:`register` in
-:mod:`saengine.rpc.server`; the workbench calls them as ``EngineMethod`` through the
+"""Alpha 9 L11, the office tools over JSON-RPC (registered by
+:mod:`saengine.rpc.programs.rest`; the workbench calls them as ``EngineMethod`` through the
 ``saengine.office.request`` command):
 
 - ``office/schedule`` ``{projectRoot, start?}`` -> the 4D programme generated and written
@@ -12,9 +12,6 @@
   ``office/applyOptimisation`` ``{objectsText, result, accept?}`` -> the new 04 Objects text;
 - ``office/takeoff`` ``{text}`` -> the takeoff's items measured and its bill lines
   (:mod:`saengine.boq.takeoff`); ``office/calibrate`` ``{a, b, length}`` -> the calibration;
-- ``office/terrainImport`` ``{projectRoot, path, units?, crs?, datum?, platform?}``,
-  ``office/terrainRecompute`` ``{projectRoot, platform?}`` and ``office/terrainMesh``
-  ``{projectRoot}`` (:mod:`saengine.gis.terrain`; worker);
 - ``office/sun`` ``{projectRoot, day?}``, ``office/daylight`` ``{projectRoot}``,
   ``office/noise`` ``{projectRoot}`` (:mod:`saengine.environment.service`; worker);
 - ``office/fabrication`` ``{projectRoot, write?}`` -> the MEP runs detailed to LOD 400, the spool
@@ -22,6 +19,8 @@
 - ``office/phaseBill`` ``{projectRoot}`` -> the bill split by phase, ``office/compareOptions``
   ``{projectRoot, options, ratesText?, carbonText?}`` -> design options side by side
   (:mod:`saengine.boq.phasing`; worker).
+
+The terrain's ``office/terrain*`` methods are Soil's (:mod:`saengine.rpc.programs.soil`).
 """
 
 from __future__ import annotations
@@ -99,31 +98,6 @@ def calibrate(args: dict[str, Any]) -> dict[str, Any]:
         return {"problems": [str(error).strip().splitlines()[0]]}
 
 
-def terrain_import(args: dict[str, Any]) -> dict[str, Any]:
-    from saengine.gis.terrain import import_survey
-
-    return import_survey(
-        args["projectRoot"],
-        args["path"],
-        args.get("units") or "m",
-        args.get("crs"),
-        args.get("datum"),
-        args.get("platform"),
-    )
-
-
-def terrain_recompute(args: dict[str, Any]) -> dict[str, Any]:
-    from saengine.gis.terrain import recompute
-
-    return recompute(args["projectRoot"], args.get("platform"))
-
-
-def terrain_mesh(args: dict[str, Any]) -> dict[str, Any]:
-    from saengine.gis.terrain import mesh
-
-    return mesh(args["projectRoot"])
-
-
 def sun(args: dict[str, Any]) -> dict[str, Any]:
     from saengine.environment.service import sun_study
 
@@ -181,9 +155,6 @@ METHODS: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
     "office/applyOptimisation": (apply_optimisation, "now"),
     "office/takeoff": (takeoff, "now"),
     "office/calibrate": (calibrate, "now"),
-    "office/terrainImport": (terrain_import, "worker"),
-    "office/terrainRecompute": (terrain_recompute, "worker"),
-    "office/terrainMesh": (terrain_mesh, "worker"),
     "office/sun": (sun, "worker"),
     "office/daylight": (daylight, "worker"),
     "office/noise": (noise, "worker"),

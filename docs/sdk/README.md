@@ -15,7 +15,8 @@ AI assistants connect through the MCP server described in [docs/ai-assistants.md
 ## Versioning
 
 - The **Python API** is `saengine.api`: only the names in its `__all__` are public.
-  `saengine.api.API_VERSION` (now **1.1.0**: 1.1.0 added `list_actions` and `run_actions`) follows SemVer: a minor version adds names or
+  `saengine.api.API_VERSION` (now **1.2.0**: 1.1.0 added `list_actions` and `run_actions`, 1.2.0
+  `export_project`'s `program`) follows SemVer: a minor version adds names or
   optional parameters; a major version may change or remove them, and the release notes say
   how to move. Everything else under `saengine.*` is internal and may change in any release.
 - The **JSON-RPC methods** are versioned with SAEngine itself: a method's name and its required

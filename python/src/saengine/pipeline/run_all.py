@@ -373,7 +373,7 @@ def mep_has_content(text: str | None) -> bool:
 def derivation_state(description: Any, texts: dict[str, str | None]) -> tuple[bool, list[str]]:
     """``derivationState``: whether the model was derived, and the labels of the sources
     changed since."""
-    from saengine.fem.derive import code_tables_of, mep_stamp
+    from saengine.project.stamps import code_tables_of, mep_stamp
 
     recorded = recorded_sources(description)
     tables = code_tables_of(recorded)

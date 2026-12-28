@@ -47,7 +47,8 @@ import { IReportTemplateInfo, IReportTemplates, REPORT_TEMPLATES_COMMAND_ID } fr
 import './media/codePacks.css';
 import { changePackWarning, chosenPackId, CODES_AREA_LOADS_COMMAND, CODES_CHOICES_COMMAND, CODES_COMBINATIONS_COMMAND, CODES_LIST_COMMAND, coverageLabel, DEFAULT_CODE_PACK, ICodePackInfo, ICodePackOption, IPackCombinations, packOptionBlock, packOptions, readCodePacks, readPackAreaLoads, readPackCombinations, readPackLists } from './codePacksModel.js';
 import { CODE_OVERRIDES_KEY, codeOverrides, CODES_VALUES_COMMAND, codeValueUnit, filterCodeValues, formatCodeValue, ICodeValueRow, ICodeValues, parseCodeValue, readCodeValues, setCodeOverride } from './codeValuesModel.js';
-import { applyHazardValues, HAZARD_OFFERS_COMMAND, hazardOffers, hazardSourceSummary, IHazardOffers, lookUpHazardValues } from './hazardLookup.js';
+import { applyHazardValues, hazardOffers, hazardSourceSummary, IHazardOffers, lookUpHazardValues } from './hazardLookup.js';
+import { HAZARD_OFFERS_COMMAND } from '../../saengineProject/common/projectCommands.js';
 import { clone, IDocumentFrameActions, IShapeError, isObject, JsonDocumentEditor } from './jsonDocumentEditor.js';
 import { LibraryEditorInput } from './libraryEditorInput.js';
 import { humanize, JsonObject, JsonValue, SchemaForm, titleCase } from './schemaForm.js';

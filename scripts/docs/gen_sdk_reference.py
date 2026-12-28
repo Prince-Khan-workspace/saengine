@@ -1,7 +1,8 @@
 """Generate docs/sdk/reference.md: the versioned Python API and the JSON-RPC methods.
 
 The Python API is ``saengine.api`` (its ``__all__``, with each name's signature and the first
-paragraph of its docstring). The JSON-RPC methods are read from ``saengine/rpc/server.py`` without
+paragraph of its docstring). The JSON-RPC methods are read from the files beside
+``saengine/rpc/server.py`` (``shared.py`` and one for each program in ``programs``) without
 starting it: every ``@server.feature("<method>")`` with the parameters its body reads
 (``args["x"]``, ``args.get("x")``), whether it runs in a worker thread, and the docstring of the
 handler it calls. Run it after changing either; CI's test (``tests/test_sdk.py``) fails when the
@@ -40,8 +41,18 @@ def _handler_docs(path: Path) -> dict[str, str]:
 
 def rpc_methods(server: Path, handlers: Path) -> list[dict]:
     """Every JSON-RPC method of the server, sorted by name."""
+    files = [server.with_name("shared.py"), *sorted((server.parent / "programs").glob("*.py"))]
     docs = _handler_docs(handlers)
-    tree = ast.parse(server.read_text(encoding="utf-8"))
+    methods = [m for file in files for m in _methods_of(file, docs)]
+    return sorted(methods, key=lambda m: m["name"])
+
+
+def _methods_of(file: Path, docs: dict[str, str]) -> list[dict]:
+    """The methods one file registers. ``docs``: what the functions of ``handlers`` do; a file's
+    own functions are its handlers too."""
+    own = {k: v for k, v in _handler_docs(file).items() if not k.startswith("_")}
+    docs = {**docs, **own}
+    tree = ast.parse(file.read_text(encoding="utf-8"))
     # An async method that awaits a worker function reads its parameters there.
     functions = {
         n.name: n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
@@ -97,6 +108,10 @@ def rpc_methods(server: Path, handlers: Path) -> list[dict]:
                     params.setdefault(sub.args[0].value, False)
                 elif isinstance(sub.func.value, ast.Name) and sub.func.value.id == "handlers":
                     handler = handler or sub.func.attr
+            elif (
+                isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name) and sub.func.id in own
+            ):
+                handler = handler or sub.func.id
         methods.append(
             {
                 "name": name,
@@ -106,7 +121,7 @@ def rpc_methods(server: Path, handlers: Path) -> list[dict]:
                 "doc": docs.get(handler or "", ""),
             }
         )
-    return sorted(methods, key=lambda m: m["name"])
+    return methods
 
 
 def python_api() -> tuple[str, list[dict]]:

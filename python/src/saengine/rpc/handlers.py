@@ -7,30 +7,9 @@ from __future__ import annotations
 
 import json
 import math
-import platform
 import threading
-from importlib import metadata
 from pathlib import Path
 from typing import Any
-
-import saengine
-
-
-def info() -> dict[str, Any]:
-    """Versions of the backend stack, for the workbench's runtime check."""
-
-    def version(dist: str) -> str | None:
-        try:
-            return metadata.version(dist)
-        except metadata.PackageNotFoundError:
-            return None
-
-    return {
-        "saengine": saengine.__version__,
-        "openseesStudio": version("opensees-studio"),
-        "openseespy": version("openseespy"),
-        "python": platform.python_version(),
-    }
 
 
 def validate_project(path: str) -> dict[str, Any]:
@@ -211,34 +190,6 @@ def result_view(out_dir: str, project_path: str, key: str, mode: int | None) -> 
     from saengine.fem.display import result_view as view
 
     return view(out_dir, project_path, key, mode)
-
-
-def check_library(
-    kind: str, text: str, materials_text: str | None = None, settings_text: str | None = None
-) -> dict[str, Any]:
-    from saengine.library.check import check_library as check
-
-    if kind not in (
-        "materials",
-        "objects",
-        "settings",
-        "floorPlan",
-        "structure",
-        "bim",
-        "reportTemplate",
-        "worksheet",
-        "rates",
-        "carbon",
-    ):
-        raise ValueError(f"unknown library kind: {kind}")
-    return {"problems": check(kind, text, materials_text, settings_text)}  # type: ignore[arg-type]
-
-
-def library_limits(kind: str | None = None) -> dict[str, Any]:
-    """The input guardrails with the code pack in force's limits (U2): ``{rules}``."""
-    from saengine.library.guardrails import resolved_rules
-
-    return {"rules": resolved_rules(kind=kind)}
 
 
 def generate_building(floor_plan_text: str, bim_text: str | None) -> dict[str, Any]:
@@ -753,11 +704,12 @@ def derive_fem(
     from pydantic import ValidationError
 
     from saengine.fem.derive import derive_fem as derive
-    from saengine.fem.derive import mep_stamp, model_text, objects_stamp
+    from saengine.fem.derive import model_text
     from saengine.library.bim import BuildingModel
     from saengine.library.materials import MaterialLibrary
     from saengine.library.objects import ObjectLibrary
     from saengine.library.settings import ProjectSettings, read_soil_text, resolve_site_class
+    from saengine.project.stamps import mep_stamp, objects_stamp
     from saengine.structural.model_basics import settings_stamp, stamp
 
     inputs = {
@@ -854,12 +806,8 @@ def derive_fem(
         if soil_text is not None:
             stamps["soil"] = stamp(soil_text)
     from saengine.codes.registry import recording_tables
-    from saengine.fem.derive import (
-        CODE_TABLES_KEY,
-        MechanismError,
-        code_tables_text,
-        sources_description,
-    )
+    from saengine.fem.derive import MechanismError, sources_description
+    from saengine.project.stamps import CODE_TABLES_KEY, code_tables_text
 
     try:
         with recording_tables() as tables_read:
@@ -1126,49 +1074,6 @@ def workbook_import(
         return import_workbook(path, floor_plan_text, objects_text, loads_text)
     except (OSError, ValueError) as exc:
         return {"ok": False, "problems": [str(exc)], "diff": {}, "texts": {}, "changed": []}
-
-
-def _coordinate(value: Any) -> float | None:
-    return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
-
-
-def hazard_offers(
-    settings_text: str | None,
-    soil_text: str | None = None,
-    root: str | None = None,
-    latitude: Any = None,
-    longitude: Any = None,
-) -> dict[str, Any]:
-    """Alpha 9 C22: the hazard services of the project's code pack and the exact query each
-    would be sent for the site (no network; ``saengine.geo.hazard_lookup.offers``)."""
-    from saengine.geo.hazard_lookup import offers
-
-    return offers(settings_text, soil_text, root, _coordinate(latitude), _coordinate(longitude))
-
-
-def hazard_lookup(
-    settings_text: str | None,
-    provider: str,
-    consent: Any,
-    soil_text: str | None = None,
-    root: str | None = None,
-    latitude: Any = None,
-    longitude: Any = None,
-) -> dict[str, Any]:
-    """Alpha 9 C22: asks the provider for the site's hazard values (only the coordinates and
-    the code parameters are sent; refused without ``consent`` true). The answer's values and
-    the record to keep (``saengine.geo.hazard_lookup.lookup``); nothing is written."""
-    from saengine.geo.hazard_lookup import lookup
-
-    return lookup(
-        settings_text,
-        provider,
-        consent is True,
-        soil_text,
-        root,
-        _coordinate(latitude),
-        _coordinate(longitude),
-    )
 
 
 def ai_search_code(
@@ -1674,171 +1579,6 @@ def report_template_create(
 # ─────────────────────────────────────── soil report ───────────────────────────────────────
 
 
-def soil_report(soil_text: str, settings_text: str | None = None) -> dict[str, Any]:
-    """Everything computed from the soil report (see ``saengine.soil.soil_report``), with the
-    site class of the settings resolved as the analysis uses it."""
-    from saengine.library.settings import resolve_settings_text
-    from saengine.soil import soil_report as compute
-
-    return compute(soil_text, resolve_settings_text(settings_text, soil_text))
-
-
-def soil_site_response(
-    soil_text: str,
-    settings_text: str | None = None,
-    project_root: str | None = None,
-    borehole: str | None = None,
-    curve_set: str | None = None,
-    bedrock_vs: float | None = None,
-    bedrock_unit_weight: float | None = None,
-    motion_source: str = "auto",
-    max_iterations: int | None = None,
-    synthetic_count: int | None = None,
-) -> dict[str, Any]:
-    """Equivalent-linear 1D site response (see ``saengine.soil.site_response.run_site_response``)."""
-    from saengine.library.settings import resolve_settings_text
-    from saengine.soil.site_response import run_site_response
-
-    return run_site_response(
-        soil_text,
-        resolve_settings_text(settings_text, soil_text),
-        project_root=project_root,
-        borehole=borehole,
-        curve_set=curve_set,
-        bedrock_vs=bedrock_vs,
-        bedrock_unit_weight=bedrock_unit_weight,
-        motion_source=motion_source,
-        max_iterations=max_iterations,
-        synthetic_count=synthetic_count,
-    )
-
-
-def allowable_bearing(
-    soil_text: str,
-    settings_text: str | None,
-    x_mm: float,
-    y_mm: float,
-    founding_level_mm: float,
-    b_mm: float,
-    l_mm: float,
-) -> dict[str, Any]:
-    """Net allowable bearing pressure of a footing (see ``saengine.soil.allowable_bearing``)."""
-    from saengine.soil import allowable_bearing as compute
-
-    return compute(soil_text, settings_text, x_mm, y_mm, founding_level_mm, b_mm, l_mm)
-
-
-def import_soil(path: str, soil_text: str | None = None) -> dict[str, Any]:
-    """The soil report with the boreholes of a CSV or Excel file merged in:
-    ``{"text", "notes"}`` or ``{"problems"}``."""
-    from saengine.soil import import_soil as read
-
-    return read(path, soil_text)
-
-
-def export_soil(path: str, soil_text: str) -> dict[str, Any]:
-    """Writes the soil report's boreholes as AGS4 (.ags) or DIGGS (.xml): ``{"path",
-    "notes"}`` or ``{"problems"}`` (alpha 9 L8)."""
-    from saengine.soil import export_soil as write
-
-    return write(path, soil_text)
-
-
-def soil_template(path: str) -> dict[str, Any]:
-    """Writes the borehole import template (.csv or .xlsx): ``{"path"}`` or ``{"problems"}``."""
-    from saengine.soil import soil_template as write
-
-    return write(path)
-
-
-def soil_settlement(
-    soil_text: str, borehole: str, b_mm: float, l_mm: float, df_mm: float, q_kpa: float
-) -> dict[str, Any]:
-    """Settlement of a footing at a borehole under a net pressure."""
-    from saengine.soil import footing_settlement
-
-    return footing_settlement(soil_text, borehole, b_mm, l_mm, df_mm, q_kpa)
-
-
-def soil_sources(soil_text: str | None, settings_text: str | None = None) -> dict[str, Any]:
-    """Where the site class and the allowable bearing pressure come from, for Project Settings.
-
-    Returns ``{"site", "soil", "bearing"}``: ``site`` the info of ``resolve_site_class`` (the
-    class the analysis uses and its source), ``soil`` the soil report's own class
-    (``soil_site_class``), ``bearing`` ``{"source": "override" | "soilReport" | "none",
-    "override", "boreholes", "note"}``.
-    """
-    from pydantic import ValidationError
-
-    from saengine.library.settings import (
-        ProjectSettings,
-        default_project_settings,
-        resolve_site_class,
-        soil_site_class,
-    )
-
-    try:
-        settings = (
-            ProjectSettings.model_validate_json(settings_text)
-            if settings_text
-            else default_project_settings()
-        )
-    except ValidationError:
-        settings = default_project_settings()
-    _, site = resolve_site_class(settings, soil_text)
-    soil = site["soil"] if site["soil"] is not None else soil_site_class(soil_text, settings)
-    boreholes = soil.get("boreholes", 0)
-    override = settings.foundation.allowableBearing
-    if override:
-        source = "override"
-        note = f"qa = {override:g} kPa, the override, for every footing."
-    elif boreholes:
-        source = "soilReport"
-        note = (
-            "qa per footing from 1 Soil Report: the lowest of the boreholes within 10 m (else "
-            "the nearest), at the footing's founding level, B and L."
-        )
-    else:
-        source = "none"
-        note = "No qa: the footings are designed without the bearing check."
-    return {
-        "site": site,
-        "soil": soil,
-        "bearing": {
-            "source": source,
-            "override": override,
-            "boreholes": boreholes,
-            "note": note,
-            "levels": _ground_levels(soil_text, settings.foundation.groundLevel)
-            if source == "soilReport"
-            else None,
-        },
-    }
-
-
-def _ground_levels(soil_text: str | None, finished: float) -> str | None:
-    """A note when Project Settings → Foundation's ground level differs (by more than 100 mm)
-    from the ground of a borehole: qa is net of the overburden below the borehole's ground."""
-    from saengine.ground.report import parse
-
-    report = parse(soil_text or "")
-    if isinstance(report, list):
-        return None
-    differ = [
-        f"{bh.id} {report.ground_level(bh) / 1e3:+.2f} m"
-        for bh in report.boreholes
-        if abs(report.ground_level(bh) - finished) > 100
-    ]
-    if not differ:
-        return None
-    return (
-        f"The finished ground ({finished / 1e3:+.2f} m) differs from the ground of "
-        + ", ".join(differ)
-        + ": qa is net of the overburden below each borehole's ground, so fill above it is "
-        "taken as a load and a cut is flagged in the footing's notes."
-    )
-
-
 # ─────────────────────────────────────── substructure ───────────────────────────────────────
 
 
@@ -1922,10 +1662,10 @@ def substructure_sources(
     """The stamp of each of :data:`SUBSTRUCTURE_SOURCES` in the project ("" when missing), of
     ``texts`` when given (read before the design). R3: with ``code_tables`` (the code pack
     tables the design read) the settings' stamp leaves out the overrides of other tables
-    (:func:`saengine.fem.derive.code_settings_stamp`) and ``codeTables`` lists them, so a ramp
+    (:func:`saengine.project.stamps.code_settings_stamp`) and ``codeTables`` lists them, so a ramp
     slope leaves the foundation checks current."""
-    from saengine.fem.derive import CODE_TABLES_KEY, code_settings_stamp, code_tables_text
     from saengine.library.bim import source_stamp
+    from saengine.project.stamps import CODE_TABLES_KEY, code_settings_stamp, code_tables_text
 
     if texts is None:
         texts = _substructure_texts(project_root)
@@ -2134,7 +1874,7 @@ def plumbing_report(
 def plumbing_size_tanks(project_root: str, mep_text: str | None = None) -> dict[str, Any]:
     """The tanks SAEngine proposes, in 07 MEP's ``plumbing.tanks`` format: ``{tanks, notes}``
     or ``{problems}``."""
-    from saengine.plumbing.project import finite
+    from saengine.jsonable import finite
     from saengine.plumbing.report import plumbing_report as report
 
     result = report(project_root, mep_text)
@@ -2146,8 +1886,9 @@ def plumbing_size_tanks(project_root: str, mep_text: str | None = None) -> dict[
 def plumbing_sleeves(project_root: str, mep_text: str | None = None) -> dict[str, Any]:
     """The sleeves the risers and stacks still need through the slabs (07 MEP openings, those
     no opening of 07 MEP already gives): ``{openings, notes}`` or ``{problems}``."""
+    from saengine.jsonable import finite
     from saengine.library.mep import MEP_FILE, parse
-    from saengine.plumbing.project import finite, missing_sleeves
+    from saengine.plumbing.project import missing_sleeves
     from saengine.plumbing.report import plumbing_report as report
 
     result = report(project_root, mep_text)
@@ -2182,7 +1923,7 @@ def warm_plumbing() -> None:
 
 
 def _finite(result: Any) -> Any:
-    from saengine.plumbing.project import finite
+    from saengine.jsonable import finite
 
     return finite(result)
 
@@ -2478,231 +2219,6 @@ def substructure_ensure(project_root: str) -> dict[str, Any]:
 # ───────────────────────────── the project archive and versions ─────────────────────────────
 
 
-def _refusal(error: Exception) -> dict[str, Any]:
-    """An archive or versions operation that was refused, as the workbench reads it:
-    ``{ok: false, code, message, problems}`` (the message is written for the engineer)."""
-    problems = list(getattr(error, "problems", None) or [])
-    return {
-        "ok": False,
-        "code": getattr(error, "code", None) or (problems[0].get("code") if problems else None),
-        "message": str(error),
-        "problems": problems,
-    }
-
-
-def _part_statuses(project_root: str) -> dict[str, Any] | None:
-    """The sidebar's status of each part, recorded in an archive's manifest (as the CLI does)."""
-    from saengine.pipeline.status import part_statuses
-    from saengine.project.folder import ProjectError, open_project
-
-    try:
-        project = open_project(project_root)
-        return {s.part: s.to_json() for s in part_statuses(project)}
-    except (ProjectError, OSError, ValueError):
-        return None
-
-
-def project_export_archive(
-    project_root: str,
-    out_path: str,
-    include_results: bool = False,
-    include_versions: bool = False,
-    include_exports: bool = True,
-    note: str | None = None,
-    saengine_version: str | None = None,
-) -> dict[str, Any]:
-    """Writes the project into one ``.civil`` file (``saengine.project.archive.export_project``):
-    ``{path, size, files, skipped, problems}``, or a refusal (:func:`_refusal`)."""
-    from saengine.project.archive import ArchiveError, export_project
-
-    try:
-        return export_project(
-            project_root,
-            out_path,
-            include_results=include_results,
-            include_versions=include_versions,
-            include_exports=include_exports,
-            note=note,
-            statuses=_part_statuses(project_root),
-            saengine_version=saengine_version,
-        )
-    except (ArchiveError, OSError) as error:
-        return _refusal(error)
-
-
-def project_inspect_archive(
-    path: str, current_version: str | None = None, verify: bool = True
-) -> dict[str, Any]:
-    """What a ``.civil`` file holds: ``{manifest|null, problems, ok, files, size}``."""
-    from saengine.project.archive import ArchiveError, inspect_archive
-
-    try:
-        return inspect_archive(path, current_version, verify)
-    except (ArchiveError, OSError) as error:
-        return _refusal(error)
-
-
-def project_import_archive(
-    path: str,
-    dest_parent: str,
-    name: str | None = None,
-    overwrite: bool = False,
-    current_version: str | None = None,
-    migrate: bool = True,
-) -> dict[str, Any]:
-    """Unpacks a ``.civil`` file into ``<dest_parent>/<name>``: ``{root, name, files, problems
-    (warnings), migrated, pending, renamed?}``, or a refusal (nothing is left behind)."""
-    from saengine.project.archive import ArchiveError, import_project
-
-    try:
-        return import_project(path, dest_parent, name, overwrite, current_version, migrate)
-    except (ArchiveError, OSError) as error:
-        return _refusal(error)
-
-
-def _versions_call(call: Any) -> dict[str, Any]:
-    from saengine.project.versions import VersionsError
-
-    try:
-        return call()
-    except VersionsError as error:
-        return _refusal(error)
-
-
-def versions_status(project_root: str) -> dict[str, Any]:
-    """What changed since the last version (``saengine.project.versions.status``)."""
-    from saengine.project import versions
-
-    return _versions_call(lambda: versions.status(project_root))
-
-
-def versions_list(project_root: str, limit: int = 200) -> dict[str, Any]:
-    """The versions, newest first: ``{versions, count, more}``."""
-    from saengine.project import versions
-
-    return _versions_call(lambda: versions.list_versions(project_root, int(limit)))
-
-
-def versions_save(
-    project_root: str,
-    message: str,
-    author: str | None = None,
-    issued: bool = False,
-    label: str | None = None,
-) -> dict[str, Any]:
-    """Saves the project's current files as a version: ``{version, created, initialized}``."""
-    from saengine.project import versions
-
-    return _versions_call(
-        lambda: versions.save(project_root, message, author=author, issued=issued, label=label)
-    )
-
-
-def versions_diff(project_root: str, a: str | None = None, b: str | None = None) -> dict[str, Any]:
-    """Two versions (or a version and the current files, ``b`` omitted) compared part by part."""
-    from saengine.project import versions
-
-    return _versions_call(lambda: versions.diff(project_root, a, b or versions.WORKING))
-
-
-def versions_restore(
-    project_root: str,
-    version: str,
-    parts: list[str] | None = None,
-    author: str | None = None,
-    commit: bool = True,
-) -> dict[str, Any]:
-    """Brings back the files of ``parts`` (all when omitted) from ``version``, as a new change."""
-    from saengine.project import versions
-
-    return _versions_call(
-        lambda: versions.restore(project_root, version, parts=parts, author=author, commit=commit)
-    )
-
-
-def versions_mark_issued(
-    project_root: str, version: str, label: str, author: str | None = None
-) -> dict[str, Any]:
-    """Marks ``version`` as issued with ``label``: ``{version, tag}``."""
-    from saengine.project import versions
-
-    return _versions_call(lambda: versions.mark_issued(project_root, version, label, author=author))
-
-
-# ─────────────────────────────────────── shared projects ───────────────────────────────────────
-
-
-def share_status(project_root: str, user: str | None = None, fetch: bool = True) -> dict[str, Any]:
-    """The office copy: ``{shared, location, kind, ahead, behind, locks, people, problems}``."""
-    from saengine.project import share
-
-    return _versions_call(lambda: share.status(project_root, user=user, fetch=fetch))
-
-
-def share_connect(project_root: str, location: str, author: str | None = None) -> dict[str, Any]:
-    """Shares the project at a shared folder or git server address, then syncs."""
-    from saengine.project import share
-
-    return _versions_call(lambda: share.connect(project_root, location, author=author))
-
-
-def share_disconnect(project_root: str) -> dict[str, Any]:
-    """Stops syncing this copy."""
-    from saengine.project import share
-
-    return _versions_call(lambda: share.disconnect(project_root))
-
-
-def share_join(location: str, target: str) -> dict[str, Any]:
-    """Copies a shared project into the new folder ``target``: ``{projectRoot}``."""
-    from saengine.project import share
-
-    return _versions_call(lambda: share.join(location, target))
-
-
-def share_sync(
-    project_root: str,
-    author: str | None = None,
-    resolutions: dict[str, str] | None = None,
-    user: str | None = None,
-) -> dict[str, Any]:
-    """Saves, fetches, merges per part file and sends: ``{state, received, sent, conflicts}``."""
-    from saengine.project import share
-
-    return _versions_call(
-        lambda: share.sync(project_root, author=author, resolutions=resolutions, user=user)
-    )
-
-
-def share_lock(
-    project_root: str, part: str, user: str | None = None, note: str | None = None
-) -> dict[str, Any]:
-    """Takes the lock of a part in the shared folder: ``{lock}``."""
-    from saengine.project import share
-
-    return _versions_call(lambda: share.lock(project_root, part, user=user, note=note or ""))
-
-
-def share_unlock(
-    project_root: str, part: str, user: str | None = None, force: bool = False
-) -> dict[str, Any]:
-    """Releases (or with ``force`` breaks) the lock of a part: ``{released, was}``."""
-    from saengine.project import share
-
-    return _versions_call(lambda: share.unlock(project_root, part, user=user, force=force))
-
-
-def share_heartbeat(
-    project_root: str, user: str | None = None, part: str | None = None, leaving: bool = False
-) -> dict[str, Any]:
-    """Keeps (or with ``leaving`` ends) this engineer's presence: ``{available, people}``."""
-    from saengine.project import share
-
-    return _versions_call(
-        lambda: share.heartbeat(project_root, user=user, part=part, leaving=leaving)
-    )
-
-
 # ──────────────────────────────────── shared editing actions ────────────────────────────────────
 
 
@@ -2894,65 +2410,6 @@ def steel_sections() -> dict[str, Any]:
 # ─────────────────────────────────────── site map and GIS ───────────────────────────────────
 
 
-def soil_location(
-    soil_text: str | None, bim_text: str | None = None, settings_text: str | None = None
-) -> dict[str, Any]:
-    """Where the site, the boreholes and the building are (``saengine.gis.site.soil_location``)."""
-    from saengine.gis.site import soil_location as locate
-
-    return locate(soil_text, bim_text, settings_text)
-
-
-def plot_check(
-    soil_text: str | None, floor_plan_text: str | None, objects_text: str | None = None
-) -> dict[str, Any]:
-    """The plot and its buildable envelope in project mm, and the floor plan's members outside
-    them (``saengine.geo.plot.encroachments``): ``{plot, envelope, warnings, problems}``."""
-    from saengine.geo.plot import encroachments
-    from saengine.ground.report import parse
-
-    report = parse(soil_text or "")
-    if isinstance(report, list):
-        return {"plot": None, "envelope": None, "warnings": [], "problems": report}
-    return encroachments(report.site, floor_plan_text, objects_text)
-
-
-def gis_export(project_root: str, format: str, out_path: str) -> dict[str, Any]:
-    """The site, boreholes and building outline as GeoJSON or GeoPackage (WGS 84)."""
-    from saengine.gis.site import gis_export as export
-
-    return export(project_root, format, out_path)
-
-
-def gis_import(path: str, soil_text: str | None = None) -> dict[str, Any]:
-    """The soil report with a GeoJSON or GeoPackage file's boreholes and boundary merged in."""
-    from saengine.gis.site import gis_import as read
-
-    try:
-        return read(path, soil_text)
-    except (OSError, ValueError) as error:
-        return {"problems": [str(error) or type(error).__name__]}
-
-
-def qgis_program() -> str | None:
-    """The launcher of an installed QGIS, or None (QGIS is not bundled)."""
-    from saengine.gis.site import qgis_program as find
-
-    return find()
-
-
-def qgis_command(program: str, file_path: str) -> list[str] | dict[str, Any]:
-    """The program and arguments that open ``file_path`` in QGIS (a .bat launcher through
-    cmd.exe, its last argument to pass verbatim), or ``{problems}`` for a path cmd.exe would
-    interpret."""
-    from saengine.gis.site import qgis_command as command
-
-    try:
-        return command(program, file_path)
-    except ValueError as error:
-        return {"problems": [str(error)]}
-
-
 # ───────────────────────────── the structural drawings ─────────────────────────────
 
 
@@ -3108,378 +2565,6 @@ def export_xlsx(path: str, sheets: list[dict[str, Any]]) -> dict[str, Any]:
 # ───────────────────────────────────────── code packs ─────────────────────────────────────────
 
 
-def _pack_root(root: str | None) -> Path | None:
-    from saengine.codes import context as code_context
-
-    return code_context.find_project_root(root) if root else None
-
-
-def _pack_info(info: Any, root: Path | None) -> dict[str, Any]:
-    """A :class:`saengine.codes.PackInfo` as the Code Packs page reads it, with the manifest's
-    author, licence, description and sources when the pack's pack.json can be read."""
-    from saengine.codes.manifest import MANIFEST_FILE, PackManifest
-
-    result = info.model_dump(mode="json")
-    try:
-        manifest = PackManifest.model_validate_json(
-            (Path(info.path) / MANIFEST_FILE).read_text(encoding="utf-8-sig")
-        )
-    except (OSError, ValueError):
-        return result
-    result.update(
-        author=manifest.author,
-        licence=manifest.licence,
-        description=manifest.description,
-        sources=[s.model_dump(mode="json", exclude_none=True) for s in manifest.sources],
-        clauses=manifest.clauses,
-    )
-    return result
-
-
-def codes_list(root: str | None = None, kind: str | None = None) -> list[dict[str, Any]]:
-    """Every code pack found (built-in, the user's, the project's), shadowed ones included.
-
-    ``kind``: a package kind (``designCode``, the default, ``structureTemplate``,
-    ``buildingTemplate``), or ``all`` for every kind with each manifest's author, licence and
-    description (the Packages page)."""
-    from saengine.codes import registry
-    from saengine.codes.manifest import KINDS
-
-    base = _pack_root(root)
-    if kind == "all":
-        return [_pack_info(p, base) for p in registry.list_packs(base, None)]
-    wanted = kind if kind in KINDS else "designCode"
-    return [p.model_dump(mode="json") for p in registry.list_packs(base, wanted)]
-
-
-def codes_templates(kind: str, root: str | None = None) -> dict[str, Any]:
-    """The templates of the installed packages: ``structureTemplate`` → the Generate panel's
-    presets, ``buildingTemplate`` → the wizard's specifications and the full templates
-    (:mod:`saengine.codes.catalogue`)."""
-    from saengine.codes import catalogue
-
-    base = _pack_root(root)
-    if kind == "structureTemplate":
-        return catalogue.structure_presets(base)
-    return catalogue.building_templates(base)
-
-
-def codes_coded_geometry(
-    package: str,
-    file: str,
-    values: dict[str, Any] | None = None,
-    root: str | None = None,
-    member_type: str | None = None,
-) -> dict[str, Any]:
-    """The geometry of a coded structure template (:func:`saengine.codes.coded.coded_geometry`),
-    to preview and insert like a built-in shape's; ``{problems}`` when it cannot be made."""
-    from saengine.codes.coded import coded_geometry
-
-    return coded_geometry(package, file, values or {}, _pack_root(root), member_type=member_type)
-
-
-def codes_check_template(path: str, author: str = "") -> dict[str, Any]:
-    """``{ok, problems}``: whether the archive may be opened as a full building template
-    (:func:`saengine.project.archive.template_problems`, plus :func:`inspect_archive`)."""
-    from saengine.project.archive import inspect_archive, template_problems
-
-    result = inspect_archive(path)
-    problems = [*result.get("problems", []), *template_problems(path, author)]
-    errors = [p for p in problems if p.get("severity", "error") == "error"]
-    return {"ok": not errors, "problems": problems}
-
-
-def codes_remove(
-    pack_id: str, scope: str = "user", kind: str | None = None, root: str | None = None
-) -> dict[str, Any]:
-    """Removes the user's (or the project's) package ``pack_id`` of ``kind``: ``{ok, path}``."""
-    from saengine.codes import CodePackError, registry
-    from saengine.codes.manifest import KINDS
-
-    base = _pack_root(root)
-    try:
-        folder = registry.uninstall(
-            pack_id,
-            "project" if scope == "project" else "user",
-            base,
-            kind if kind in KINDS else "designCode",
-        )
-    except (CodePackError, OSError) as error:
-        return _refusal(error)
-    return {"ok": True, "id": pack_id, "path": str(folder)}
-
-
-def codes_show(pack_id: str, root: str | None = None) -> dict[str, Any]:
-    """The pack in force with this id, with its manifest's details."""
-    from saengine.codes import CodePackError, registry
-
-    base = _pack_root(root)
-    try:
-        return _pack_info(registry.info(pack_id, base), base)
-    except CodePackError as error:
-        return _refusal(error)
-
-
-def codes_choices(pack_id: str, root: str | None = None) -> dict[str, Any]:
-    """The entries of the Project Settings lists (towns, area uses, structural systems, site
-    classes) under the pack ``pack_id`` (:func:`saengine.library.settings.pack_choices`):
-    ``{id, name, choices: {list: [{id, label}]}}``."""
-    from saengine.codes import CodePackError
-    from saengine.codes import context as code_context
-    from saengine.library.settings import pack_choices
-
-    try:
-        pack = code_context.pack_for({"codePack": pack_id}, _pack_root(root))
-    except CodePackError as error:
-        return _refusal(error)
-    units = None
-    if root:
-        # Walk 4 (W4A-19/20): the labels in the display units of the project under this pack.
-        from saengine.units import units_at
-
-        shown = units_at(root)
-        units = shown if not shown.si else None
-    return {"id": pack.id, "name": pack.edition or pack.name, "choices": pack_choices(pack, units)}
-
-
-def codes_settings_for_pack(
-    settings_text: str, pack_id: str, root: str | None = None
-) -> dict[str, Any]:
-    """C7: the project settings ``settings_text`` switched to the code pack ``pack_id``
-    (:func:`saengine.library.settings.settings_for_pack`: the choices the pack does not list
-    become its defaults, the area loads and combinations the pack's): ``{settings}`` (JSON), or
-    a refusal."""
-    import json
-
-    from pydantic import ValidationError
-
-    from saengine.codes import CodePackError
-    from saengine.codes import context as code_context
-    from saengine.library.settings import settings_for_pack
-
-    try:
-        with code_context.project(_pack_root(root)):
-            settings = settings_for_pack(json.loads(settings_text), pack_id)
-    except (CodePackError, ValidationError, ValueError) as error:
-        return _refusal(error)
-    return {"settings": settings.model_dump(mode="json", by_alias=True, exclude_none=True)}
-
-
-def codes_combinations(settings_text: str, root: str | None = None) -> dict[str, Any]:
-    """W4A-2: the strength combinations the code pack the settings choose (unsaved edits
-    included, ``settings_text``; with the project's overrides) generates for the project
-    (:func:`saengine.library.settings.project_strength_combinations`): ``{id, name,
-    combinations, fromPack}``, ``fromPack`` whether the settings' combinations are those
-    already; or a refusal."""
-    import json
-
-    from pydantic import ValidationError
-
-    from saengine.codes import CodePackError
-    from saengine.codes import context as code_context
-    from saengine.library.settings import (
-        ProjectSettings,
-        combinations_from_pack,
-        project_strength_combinations,
-    )
-
-    try:
-        settings = ProjectSettings.model_validate(json.loads(settings_text))
-        with code_context.project(_pack_root(root)):
-            pack = code_context.pack_for(settings, strict=True)
-            rows = project_strength_combinations(settings, pack)
-            same = combinations_from_pack(settings, pack)
-    except (CodePackError, ValidationError, ValueError) as error:
-        return _refusal(error)
-    return {
-        "id": pack.id,
-        "name": pack.edition or pack.name,
-        "combinations": [c.model_dump(mode="json", by_alias=True, exclude_none=True) for c in rows],
-        "fromPack": same,
-    }
-
-
-def codes_area_loads(settings_text: str, root: str | None = None) -> dict[str, Any]:
-    """W4A-22: the project's area loads with the live loads of the code pack the settings
-    choose (:func:`saengine.library.settings.area_loads_from_pack`): ``{id, name, areaLoads,
-    changed, fromPack}``, ``changed`` the ids whose live load differs from the pack's,
-    ``fromPack`` whether none does; or a refusal."""
-    import json
-
-    from pydantic import ValidationError
-
-    from saengine.codes import CodePackError
-    from saengine.codes import context as code_context
-    from saengine.library.settings import ProjectSettings, area_loads_from_pack
-
-    try:
-        settings = ProjectSettings.model_validate(json.loads(settings_text))
-        with code_context.project(_pack_root(root)):
-            pack = code_context.pack_for(settings, strict=True)
-            rows, changed = area_loads_from_pack(settings, pack)
-    except (CodePackError, ValidationError, ValueError) as error:
-        return _refusal(error)
-    return {
-        "id": pack.id,
-        "name": pack.edition or pack.name,
-        "areaLoads": [a.model_dump(mode="json", by_alias=True, exclude_none=True) for a in rows],
-        "changed": changed,
-        "fromPack": not changed,
-    }
-
-
-def codes_values(
-    settings_text: str | None = None, root: str | None = None, table: str | None = None
-) -> dict[str, Any]:
-    """The Project Settings "Code values" page: the code pack the settings choose (unsaved
-    edits included, ``settings_text``) with the project's overrides (``codeOverrides``):
-    ``{id, name, missing, tables: [{name, overridden, generic}], overrides: [{path, packValue,
-    value}], problems: [{path, message}], fallbacks: [{path, value, note}], rows}``, ``rows``
-    the values of ``table`` (:func:`saengine.codes.overrides.browse`; none without a table)."""
-    import json
-
-    from saengine.codes import CodePackError
-    from saengine.codes import context as code_context
-    from saengine.codes.overrides import browse
-
-    try:
-        settings = json.loads(settings_text) if settings_text else {}
-    except ValueError as error:
-        return _refusal(error)
-    if not isinstance(settings, dict):
-        settings = {}
-    try:
-        pack = code_context.pack_for(settings, _pack_root(root))
-    except CodePackError as error:
-        return _refusal(error)
-    from saengine.codes.overrides import humanize, ordered_tables, pack_value, words_of
-
-    overridden = {o.table for o in pack.overrides}
-    generic = {f.table for f in pack.fallbacks}
-    # SL-1: by section, the structural tables first, each with its words.
-    shown = ordered_tables([t for t in pack.tables() if t not in pack.broken])
-    return {
-        "id": pack.id,
-        "name": pack.edition or pack.name,
-        "missing": pack.missing,
-        "tables": [
-            {
-                "name": t,
-                "title": humanize(t),
-                "section": section,
-                "overridden": t in overridden,
-                "generic": t in generic,
-            }
-            for t, section in shown
-        ],
-        # R1-16: each with its name in words, unit and clause, whatever table is shown.
-        "overrides": [{**o.as_dict(), **words_of(pack, o.path)} for o in pack.overrides],
-        # SL-3: a refused override with the pack's value that applies instead.
-        "problems": [
-            {"path": p, "message": m, "packValue": pack_value(pack, p)}
-            for p, m in pack.override_problems
-        ],
-        "fallbacks": [f.as_dict() for f in pack.fallbacks],
-        "rows": browse(pack, [table]) if table else [],
-    }
-
-
-def codes_new(
-    pack_id: str,
-    name: str,
-    extends: str | None,
-    scope: str = "user",
-    dest: str | None = None,
-    root: str | None = None,
-) -> dict[str, Any]:
-    """Writes a new pack's skeleton (:func:`saengine.codes.template.new_pack`) into ``dest``,
-    else the user's packs or the project's (``scope``): ``{path}`` of its folder."""
-    from saengine.codes import registry
-    from saengine.codes.template import TemplateError, new_pack
-
-    base = _pack_root(root)
-    if not dest:
-        if scope == "project":
-            if base is None:
-                return _refusal(ValueError("a project pack needs the project folder"))
-            dest = str(registry.project_packs_dir(base))
-        else:
-            dest = str(registry.user_packs_dir())
-    try:
-        folder = new_pack(dest, pack_id, name or pack_id, extends or None, project_root=base)
-    except TemplateError as error:
-        return _refusal(error)
-    registry.clear_cache()
-    return {"ok": True, "path": str(folder), "manifest": str(folder / "pack.json")}
-
-
-def codes_install(
-    path: str, scope: str = "user", root: str | None = None, replace: bool = False
-) -> dict[str, Any]:
-    """Copies a pack folder or .zip into the user's packs or the project's: its info.
-    ``replace``: an installed package of the same id and scope is replaced (an update)."""
-    from saengine.codes import CodePackError, registry
-
-    base = _pack_root(root)
-    try:
-        info = registry.install(
-            Path(path), "project" if scope == "project" else "user", base, bool(replace)
-        )
-    except (CodePackError, OSError) as error:
-        return _refusal(error)
-    return _pack_info(info, base)
-
-
-def codes_validate(path: str, root: str | None = None) -> dict[str, Any]:
-    """The pack in ``path`` resolved against the installed packs, with its problems and the
-    authoring warnings of :func:`saengine.codes.template.validate_pack`."""
-    from saengine.codes import registry
-
-    base = _pack_root(root)
-    from saengine.codes.template import validate_pack
-
-    info = registry.validate(Path(path), base).model_dump(mode="json")
-    try:
-        report = validate_pack(Path(path), base).to_json()
-    except (OSError, ValueError) as error:  # the authoring checks are extra: never a failure
-        report = {"problems": [{"level": "warning", "message": _first_line(error)}]}
-    seen = {p.get("message") for p in info.get("problems", [])}
-    for problem in report.get("problems", []):
-        if problem.get("message") not in seen:
-            info.setdefault("problems", []).append(
-                {"severity": problem.get("level", "warning"), "message": problem["message"]}
-            )
-    return info
-
-
-def codes_trust(
-    pack_id: str,
-    trusted: bool,
-    root: str | None = None,
-    kind: str | None = None,
-    what: str | None = None,
-) -> dict[str, Any]:
-    """Trusts (or stops trusting) the hooks of the package in force with this id and kind (a
-    design code by default; a structure template's coded templates, round M5); with ``what``
-    "lookup" (alpha 9 C26), the online hazard lookup services its pack names."""
-    from saengine.codes import CodePackError, registry
-    from saengine.codes.manifest import KINDS
-
-    base = _pack_root(root)
-    if what == "lookup":
-        try:
-            return _pack_info(registry.set_lookup_trusted(pack_id, bool(trusted), base), base)
-        except CodePackError as error:
-            return _refusal(error)
-    try:
-        info = registry.set_trusted(
-            pack_id, bool(trusted), base, kind if kind in KINDS else "designCode"
-        )
-        return _pack_info(info, base)
-    except CodePackError as error:
-        return _refusal(error)
-
-
 def worksheet_kinds() -> dict[str, Any]:
     """The calculation worksheet kinds and their inputs (``saengine.design.worksheets``)."""
     from saengine.design.worksheets import kinds
@@ -3519,6 +2604,70 @@ def worksheet_create(
     return create_worksheet(project_root, kind, worksheet_id, title)
 
 
+from saengine.rpc.programs.soil import (  # noqa: F401
+    allowable_bearing,
+    export_soil,
+    gis_export,
+    gis_import,
+    import_soil,
+    plot_check,
+    qgis_command,
+    qgis_program,
+    soil_analysis,
+    soil_bearing_check,
+    soil_characteristic_bearing,
+    soil_earth_pressure,
+    soil_location,
+    soil_plot_planning,
+    soil_report,
+    soil_settlement,
+    soil_settlement_check,
+    soil_site_response,
+    soil_sources,
+    soil_sources_check,
+    soil_template,
+)
+from saengine.rpc.shared import (  # noqa: F401
+    check_library,
+    codes_area_loads,
+    codes_check_template,
+    codes_choices,
+    codes_coded_geometry,
+    codes_combinations,
+    codes_conformance,
+    codes_diff,
+    codes_install,
+    codes_list,
+    codes_new,
+    codes_remove,
+    codes_settings_for_pack,
+    codes_show,
+    codes_templates,
+    codes_trust,
+    codes_validate,
+    codes_values,
+    hazard_lookup,
+    hazard_offers,
+    info,
+    library_limits,
+    project_export_archive,
+    project_import_archive,
+    project_inspect_archive,
+    share_connect,
+    share_disconnect,
+    share_heartbeat,
+    share_join,
+    share_lock,
+    share_status,
+    share_sync,
+    share_unlock,
+    versions_diff,
+    versions_list,
+    versions_mark_issued,
+    versions_restore,
+    versions_save,
+    versions_status,
+)
 from saengine.rpc.u3_handlers import (  # noqa: F401
     bim_diff_ifc,
     bim_export_ifc_file,
@@ -3548,8 +2697,6 @@ from saengine.rpc.u6d_handlers import (  # noqa: F401
     boq_schedule_summary,
     boq_summary,
     boq_takeoff_summary,
-    codes_conformance,
-    codes_diff,
     library_arch_types,
     library_designed_sections,
     library_material_summary,
@@ -3558,13 +2705,6 @@ from saengine.rpc.u6d_handlers import (  # noqa: F401
     library_validate_all,
     settings_hazard_summary,
     settings_towns,
-    soil_analysis,
-    soil_bearing_check,
-    soil_characteristic_bearing,
-    soil_earth_pressure,
-    soil_plot_planning,
-    soil_settlement_check,
-    soil_sources_check,
     substructure_basement_loads,
     substructure_downdrag,
     substructure_embedded_wall,

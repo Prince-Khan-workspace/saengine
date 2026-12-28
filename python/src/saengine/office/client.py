@@ -8,7 +8,7 @@ changed since it was sent (those are listed and left alone, so nothing typed mea
 and never a path outside the project or inside ``.git``.
 
 The app calls these through the backend (``office/submit``, ``office/status``, ``office/fetch``,
-``office/cancel`` in :mod:`saengine.rpc.server`) in a background thread per job
+``office/cancel`` in :mod:`saengine.rpc.programs.rest`) in a background thread per job
 (:func:`start_background`); the token never touches the disk on the engineer's side here (the app
 keeps it in its secret storage and passes it with each call). Only the URL the engineer
 configured is contacted.
