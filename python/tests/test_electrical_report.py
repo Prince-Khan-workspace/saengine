@@ -103,7 +103,7 @@ def test_references_and_room_checks() -> None:
 
 def test_generator_and_substation_basement_rules() -> None:
     from saengine.electrical.rooms import basement_level, room_checks
-    from saengine.plumbing.building import Building
+    from saengine.services.building import Building
 
     # Ground at +7.0 m: GF (0.0) is the second basement, L1 (3.5) the first, L2 the ground floor.
     building = Building.of(eight_storey_bim(), ground=7000)

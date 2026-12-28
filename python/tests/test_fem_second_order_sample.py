@@ -8,13 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from saengine.fem.second_order import (
+from saengine.pipeline.run_all import run_all
+from saengine.structural.second_order import (
     SecondOrderOptions,
     apply_second_order,
     drift_amplification,
     is_second_order,
 )
-from saengine.pipeline.run_all import run_all
 
 pytestmark = pytest.mark.slow
 

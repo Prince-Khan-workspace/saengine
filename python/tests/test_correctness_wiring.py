@@ -9,13 +9,13 @@ import itertools
 import numpy as np
 import pytest
 
-from saengine.fem.combinations import (
+from saengine.library.settings import LoadCombination
+from saengine.structural.combinations import (
     CaseCombination,
     combination_factors,
     pattern_live_combinations,
     wind_case_combinations,
 )
-from saengine.library.settings import LoadCombination
 
 WIND = LoadCombination(name="1.2D + 1.6WX + 1.0L", D=1.2, L=1.0, WX=1.6)
 GRAVITY = LoadCombination(name="1.2D + 1.6L", D=1.2, L=1.6)
@@ -171,9 +171,9 @@ def _three_bays_two_storeys():
 
 def test_derived_model_has_the_live_load_arrangements() -> None:
     from saengine.fem.derive import derive_fem
-    from saengine.fem.end_zones import element_offsets
     from saengine.library import default_material_library
     from saengine.library.settings import default_project_settings, partition_case
+    from saengine.structural.end_zones import element_offsets
 
     building, objects = _three_bays_two_storeys()
     settings = default_project_settings("Arrangements")

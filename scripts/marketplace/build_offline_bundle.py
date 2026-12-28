@@ -29,7 +29,11 @@ import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
 
-HOSTS = ("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
+HOSTS = (
+    "github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+)
 _FIXED_TIME = (1980, 1, 1, 0, 0, 0)
 
 
@@ -49,7 +53,11 @@ def collect(index: dict, zips: Path | None, download: bool) -> dict[str, bytes]:
     """File name -> bytes of every package zip of the index, checked against it."""
     files: dict[str, bytes] = {}
     for entry in index.get("packages", []):
-        url, size, sha = entry.get("url", ""), entry.get("size"), entry.get("sha256", "")
+        url, size, sha = (
+            entry.get("url", ""),
+            entry.get("size"),
+            entry.get("sha256", ""),
+        )
         name = _name(url)
         if not name.endswith(".zip"):
             raise SystemExit(f"{entry.get('id')}: its URL does not name a zip")
@@ -70,7 +78,9 @@ def collect(index: dict, zips: Path | None, download: bool) -> dict[str, bytes]:
 def build(index_path: Path, files: dict[str, bytes], out: Path, date: str) -> Path:
     sig = Path(f"{index_path}.sig")
     if not sig.is_file():
-        raise SystemExit(f"{sig} is missing: an unsigned index is never used by SAEngine")
+        raise SystemExit(
+            f"{sig} is missing: an unsigned index is never used by SAEngine"
+        )
     out.mkdir(parents=True, exist_ok=True)
     dest = out / f"saengine-packages-offline-{date}.zip"
     with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as zf:

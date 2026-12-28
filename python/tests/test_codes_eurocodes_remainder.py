@@ -124,8 +124,7 @@ def test_interface_shear(ec):
 
 def test_bar_shapes_and_compression_laps(ec):
     """EN 1992-1-1 8.3 Table 8.1N, 8.5 Figure 8.5, 8.7.3."""
-    from saengine.design import bar_rules
-    from saengine.drawings import detailing
+    from saengine.design import bar_rules, detailing
 
     assert detailing.bend_diameter(12).value == pytest.approx(48)
     assert detailing.bend_diameter(20).value == pytest.approx(140)
@@ -152,9 +151,9 @@ def test_slab_span_depth_row(ec):
 
 def test_wind_torsion_orography_cscd_and_local_pressures(ec):
     """EN 1991-1-4 7.1.2, Annex A.3, Annex B, 7.2."""
-    from saengine.fem import loads as fl
     from saengine.fem import local_pressures
-    from saengine.fem import peak_velocity_pressure as pvp
+    from saengine.structural import loads as fl
+    from saengine.structural import peak_velocity_pressure as pvp
 
     cases = fl.wind_design_cases()
     assert (cases.partial, cases.eccentricity, cases.simultaneous) == (1.0, 0.1, None)
@@ -180,7 +179,7 @@ def test_wind_torsion_orography_cscd_and_local_pressures(ec):
 
 def test_snow_drift_at_a_step_and_a_parapet(ec):
     """EN 1991-1-3 5.3.6, 6.2."""
-    from saengine.fem import snow_load
+    from saengine.structural import snow_load
 
     rule = code_context.table("snow").drift
     step = SimpleNamespace(upperLength=8, lowerLength=4, stepHeight=2, windParameter=None)
@@ -193,7 +192,7 @@ def test_snow_drift_at_a_step_and_a_parapet(ec):
 
 def test_modal_rule_vertical_component_and_foundation_capacity(ec):
     """EN 1998-1 4.3.3.3.2, 4.3.3.5.2, 4.4.2.6."""
-    from saengine.fem import seismic_design as sd
+    from saengine.structural import seismic_design as sd
     from saengine.substructure import foundation_capacity as fc
 
     close = [{"angular_frequency": 2 * math.pi / 1.0}, {"angular_frequency": 2 * math.pi / 0.95}]
@@ -228,8 +227,8 @@ def test_generated_building_regularity_and_torsional_wind(tmp_path):
     """A small regular frame under the pack: the regularity criteria (EN 1998-1 4.2.3) find it
     regular (q unchanged), the wind has its torsional cases (EN 1991-1-4 7.1.2) and the local
     pressures (7.2)."""
-    from saengine.pipeline.project import open_project
     from saengine.pipeline.run_all import DERIVATION_INPUTS, run_all
+    from saengine.project.folder import open_project
     from saengine.project.new_building import create_building
     from saengine.rpc import handlers
 

@@ -4,7 +4,7 @@
 
 Runs with SAEngine's Python and reads the results the way SAEngine does: OpenSees Studio's
 result store (:mod:`opensees_studio.services.result_store`) and SAEngine's own support-face
-forces (:func:`saengine.fem.end_zones.face_forces`). The output has the same layout as the
+forces (:func:`saengine.structural.end_zones.face_forces`). The output has the same layout as the
 other solvers' (``run_pynite.py``, ``run_ccx.py``). Units: N, m, kg, s.
 """
 
@@ -34,7 +34,7 @@ def saengine_results(model_path: Path, ir: dict[str, Any]) -> dict[str, Any]:
     import saengine
     from opensees_studio.services import result_store as rs
     from opensees_studio.services.results import StaticResults
-    from saengine.fem.end_zones import face_forces, section_at
+    from saengine.structural.end_zones import face_forces, section_at
 
     out_dir = results_dir(model_path)
     project = json.loads(model_path.read_text(encoding="utf-8"))
@@ -51,7 +51,11 @@ def saengine_results(model_path: Path, ir: dict[str, Any]) -> dict[str, Any]:
             if int(face["at"][0]) not in probe_frames:
                 probe_frames.append(int(face["at"][0]))
 
-    result: dict[str, Any] = {"solver": "SAEngine", "version": saengine.__version__, "cases": {}}
+    result: dict[str, Any] = {
+        "solver": "SAEngine",
+        "version": saengine.__version__,
+        "cases": {},
+    }
     for entry in manifest["cases"]:
         analysis = analyses.get(int(entry["case_id"]), {})
         code = str(entry["case_name"]).split(":")[0].strip()
@@ -116,7 +120,9 @@ def saengine_results(model_path: Path, ir: dict[str, Any]) -> dict[str, Any]:
             ev = np.asarray(r.eigenvalues, dtype=float)
             ids = [n["id"] for n in project["nodes"]]
             idx = {nid: i for i, nid in enumerate(ids)}
-            mass = np.array([n.get("mass") or [0.0] * 6 for n in project["nodes"]], dtype=float)
+            mass = np.array(
+                [n.get("mass") or [0.0] * 6 for n in project["nodes"]], dtype=float
+            )
             eff = []
             for mode in sorted(r.mode_shapes):
                 shape = np.zeros((len(ids), 6))

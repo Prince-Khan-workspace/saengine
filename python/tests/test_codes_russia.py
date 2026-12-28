@@ -109,7 +109,7 @@ def test_snow_and_wind_regions_of_the_cities(ru):
 
 
 def test_wind_profile_reference_height_and_pulsation(ru):
-    from saengine.fem import loads as fl
+    from saengine.structural import loads as fl
 
     w0 = 0.30  # region II
     v = math.sqrt(w0 * 1000 / 0.613)
@@ -133,7 +133,7 @@ def test_wind_profile_reference_height_and_pulsation(ru):
 
 
 def test_default_pack_wind_is_unchanged():
-    from saengine.fem import loads as fl
+    from saengine.structural import loads as fl
 
     with code_context.using(registry.load("bnbc2020")):
         wind = code_context.table("wind")
@@ -148,7 +148,7 @@ def test_default_pack_wind_is_unchanged():
 
 
 def test_dynamic_factor_by_soil_category(ru):
-    from saengine.fem import loads as fl
+    from saengine.structural import loads as fl
 
     # SP 14 5.6: β = 1 + 15 T to 0.1 s, 2.5 to 0.4 s (I-II) / 0.8 s (III-IV), 2.5 (Tc/T)^0.5,
     # at least 0.8.
@@ -167,7 +167,7 @@ def test_dynamic_factor_by_soil_category(ru):
 
 
 def test_design_load_k0_k1_and_a(ru):
-    from saengine.fem import loads as fl
+    from saengine.structural import loads as fl
 
     systems = ru.table("seismic").systems
     assert systems["rcFrame"].R == pytest.approx(1 / 0.35, rel=1e-5)  # Table 5: K1 0.35
@@ -183,7 +183,7 @@ def test_design_load_k0_k1_and_a(ru):
 
 
 def test_linear_mode_share_and_default_correction(ru):
-    from saengine.fem import loads as fl
+    from saengine.structural import loads as fl
 
     levels = [(3.0, 100.0), (6.0, 100.0), (9.0, 100.0)]
     # SP 14 5.5 ηk with X linear: (Σ W h)² / (Σ W Σ W h²) = 18² / (3 × 126).
@@ -346,7 +346,7 @@ def test_sp16_stability_coefficient(ru):
 
 
 def test_sp22_design_resistance(ru):
-    from saengine.soil import bearing
+    from saengine.ground import bearing
 
     rule = bearing._design_resistance_rules()
     assert rule is not None

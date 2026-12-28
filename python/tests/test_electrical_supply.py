@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from saengine.electrical import tables as T
 from saengine.electrical.supply import (
     capacitor_kvar,
     fuel_tank,
@@ -15,6 +14,7 @@ from saengine.electrical.supply import (
     typical_transformer,
     ups,
 )
+from saengine.services import electrical_tables as T
 from saengine.verification.cases.electrical import results
 
 

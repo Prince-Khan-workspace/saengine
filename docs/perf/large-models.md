@@ -105,7 +105,7 @@ the workbench asks for after a run, `fem/columnInteraction` and `design/required
 Run All excludes `generate` (the wizard's step, before Run All). For the flat plate and core
 buildings the gap between wall and CPU time in `analysis` and `design` is the solver, whose
 CPU time the sampler did not catch for these runs (see the limits): `design` includes a second
-solver run of every case, the response spectrum modal-force run (`saengine/fem/seismic_design.py:522`
+solver run of every case, the response spectrum modal-force run (`saengine/structural/seismic_design.py:522`
 `_run`). On `core-10` it waited 103 minutes for that run, with the machine at 15 % load and
 short of memory (four benchmarks were running): the solver was paging.
 
@@ -383,7 +383,7 @@ n × (2b + 1) numbers, reaches gigabytes at this size; the flat plate's failure 
 likely that allocation failing on a machine short of memory. A sparse solver does not fill the
 band: on the 10-storey frame, `UmfPack` and `BandGeneral` give the same displacements to 1e-14
 (cases D, WX, EX). This is fix 1 below. The response spectrum design re-runs every case in its
-own solver process with a 3,600 s timeout (`saengine/fem/seismic_design.py:531`), so with the
+own solver process with a 3,600 s timeout (`saengine/structural/seismic_design.py:531`), so with the
 band solver it would time out on these buildings too.
 
 ## Where the time goes
@@ -514,7 +514,7 @@ steps growing with the member count.
     frame's analysis, 17,612 for the flat plate's; 16,508 reads for one `results/tables`),
     which every reader pays again (`results/tables`, `results/view`, the design's demands,
     `fem/memberForces`). The design step also runs a **second solver process over every case**
-    for the response spectrum design (`saengine/fem/seismic_design.py:522` `_run`): on the
+    for the response spectrum design (`saengine/structural/seismic_design.py:522` `_run`): on the
     old mesh's core building that run took 103 of the design step's 138 minutes on a machine
     short of memory. And the payloads are built whole: on 10 storeys `results/tables` is 8–38
     MB of JSON, `results/view` 19–32 MB over 36 results, `fem/columnInteraction` 7–8 MB (27

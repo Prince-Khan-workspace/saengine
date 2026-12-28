@@ -521,7 +521,7 @@ the default pack (BNBC 2020) has none of them, so its results do not change.
 ## 2026-11-05: floor response spectra (alpha 9 track L5)
 
 - **Where it lives.** Project Settings, Analysis, Floor response spectra (off unless set):
-  `saengine.fem.floor_spectra` with the code pack's `floorSpectra` table; the results view's
+  `saengine.structural.floor_spectra` with the code pack's `floorSpectra` table; the results view's
   chart and Summary table, and the report. No code in the default pack gives floor spectra
   (BNBC 2020 Part 6 Sec 2.5.15 is by height only), so the method is SAEngine practice there.
 - **Methods by id.** `timeHistory`: the floors' absolute accelerations of the run's time-history
@@ -560,7 +560,7 @@ the default pack (BNBC 2020) has none of them, so its results do not change.
   and double-tee slab types, precast beams, columns with corbels, wall panels). The analysis
   takes the type as any other of its kind; the piece checks (`saengine.design.precast`), the
   piece shop drawings (`drawings/sheets/precast.py`) and the piece schedule
-  (`saengine.boq.precast`, `precastPieces` of the bill) follow from it. Corbels are designed by
+  (`saengine.design.precast_schedule`, `precastPieces` of the bill) follow from it. Corbels are designed by
   the existing corbel method and welds by the pack's fillet welds (no second copy).
 - **Code values (default pack).** BNBC 2020 Part 6 Sec 6.10: bearing ln/180, 50 mm slabs, 75 mm
   beams and stemmed members, pads 13 mm from unarmoured edges, bearing 0.85 f'c A1; dowels by

@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 
 from saengine.library.mep import MepModel
-from saengine.plumbing.building import Building
 from saengine.plumbing.rainwater import (
     catchments,
     gutter_size,
@@ -15,6 +14,7 @@ from saengine.plumbing.rainwater import (
     rainwater,
     storm_drain,
 )
+from saengine.services.building import Building
 from saengine.verification.cases.plumbing import six_storey, six_storey_plumbing
 
 

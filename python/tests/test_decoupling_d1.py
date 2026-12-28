@@ -134,7 +134,7 @@ def test_clause_helpers_read_the_pack() -> None:
 
 
 def test_tower_and_pattern_rules_come_from_the_pack() -> None:
-    from saengine.fem import pattern_live, towers
+    from saengine.structural import pattern_live, towers
 
     assert towers.setback_ratio() == 1.3
     assert towers.clauses()["scale"] == "BNBC 2020 Part 6 Sec 2.5.9.4 (p. 635)"
@@ -146,7 +146,7 @@ def test_tower_and_pattern_rules_come_from_the_pack() -> None:
 
 
 def test_settlement_clause_and_story_response_scale_read_the_pack() -> None:
-    from saengine.fem import settlement
+    from saengine.structural import settlement
 
     assert settlement.clause() == (
         "BNBC 2020 Part 6 Sec 2.7.3.1 (p. 685), T including differential settlement"

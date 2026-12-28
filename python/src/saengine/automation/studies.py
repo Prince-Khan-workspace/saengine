@@ -83,7 +83,7 @@ def _load(path: Path) -> Any:
 
 
 def _save(path: Path, value: Any) -> None:
-    from saengine.pipeline.project import write_text
+    from saengine.project.folder import write_text
 
     write_text(path, json.dumps(value, indent="\t", ensure_ascii=False) + "\n")
 
@@ -254,12 +254,12 @@ def drift_metric(root: Path) -> float | None:
 
 
 def boq_metrics(root: Path) -> dict[str, Any]:
-    from saengine.pipeline.project import read_text
+    from saengine.project.folder import read_text
 
     boq = read_text(root / "10 BOQ" / "boq.json")
     if not boq:
         return {}
-    from saengine.boq.costing import cost_texts
+    from saengine.library.costing import cost_texts
 
     answer = cost_texts(
         boq,

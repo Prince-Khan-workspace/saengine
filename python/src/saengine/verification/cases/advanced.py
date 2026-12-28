@@ -294,7 +294,12 @@ def cable(folder: Path) -> Outcome:
 
 
 def isolators(folder: Path) -> Outcome:
-    from saengine.fem.isolation import Curve, solve_displacement, system_damping, system_stiffness
+    from saengine.structural.isolation import (
+        Curve,
+        solve_displacement,
+        system_damping,
+        system_stiffness,
+    )
 
     # Four lead-rubber bearings under an 8000 kN building, site class SD, Dhaka (Z = 0.20).
     qd, kd, dy = 60e3, 0.8e6, 0.010  # N, N/m, m per unit

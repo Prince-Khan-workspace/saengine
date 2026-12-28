@@ -5,7 +5,7 @@ import math
 import pytest
 
 from saengine import features
-from saengine.fem import thermal
+from saengine.structural import thermal
 
 # ── settings_hazard (18) ────────────────────────────────────────────────────────────────────────────
 

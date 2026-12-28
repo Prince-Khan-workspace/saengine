@@ -20,11 +20,12 @@ from saengine.hvac import air, plant
 from saengine.hvac import openings as duct_openings
 from saengine.hvac import report as hvac_report
 from saengine.library.mep import Equipment, MepModel
-from saengine.mep import code_pack, loads
+from saengine.mep import loads
 from saengine.mep import openings as mep_openings
 from saengine.mep import report as mep_report
 from saengine.plumbing import hydraulics, tanks
 from saengine.plumbing import report as plumbing_report
+from saengine.services import code_pack
 
 
 @pytest.fixture(autouse=True)

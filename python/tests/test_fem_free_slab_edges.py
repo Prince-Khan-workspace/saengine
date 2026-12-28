@@ -12,11 +12,11 @@ from __future__ import annotations
 import pytest
 from test_line_loads import OBJECTS, _applied, plan
 
-from saengine.fem import slab_load_shapes as sls
 from saengine.fem.derive import derive_fem
 from saengine.library import default_material_library
 from saengine.library.bim import generate
 from saengine.library.settings import default_project_settings
+from saengine.structural import slab_load_shapes as sls
 
 #: The one-bay frame's 6 x 5 m panel less a 3 x 2.5 m corner (the stair void): 22.5 m².
 L_SHAPE = [(0, 0), (6000, 0), (6000, 2500), (3000, 2500), (3000, 5000), (0, 5000)]

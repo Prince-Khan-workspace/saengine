@@ -70,7 +70,9 @@ def check(
             name = quantity["name"]
             if quantity["pass"]:
                 if name in allowed:
-                    notices.append(f"{case_id}: '{name}' now passes; remove it from the list")
+                    notices.append(
+                        f"{case_id}: '{name}' now passes; remove it from the list"
+                    )
             elif name not in allowed:
                 errors.append(
                     f"{case_id}: '{name}' fails (SAEngine {quantity['saengine']}, reference "
@@ -78,7 +80,9 @@ def check(
                     f"{quantity['tolerance']})"
                 )
         for name in sorted(allowed - names):
-            errors.append(f"{case_id}: the listed quantity '{name}' is not in the result")
+            errors.append(
+                f"{case_id}: the listed quantity '{name}' is not in the result"
+            )
     # CI and the release always run the whole (fast) pack, so a listed case missing from the
     # result was dropped or renamed: the list is stale and must be fixed by hand.
     for case_id in sorted(set(expected) - set(cases)):
@@ -107,11 +111,19 @@ def summary_markdown(pack: dict, errors: list[str], notices: list[str]) -> str:
         "|---|---|---|",
     ]
     for record in pack.get("cases", []):
-        ratios = [q["ratio"] for q in record.get("quantities", []) if q.get("ratio") is not None]
+        ratios = [
+            q["ratio"]
+            for q in record.get("quantities", [])
+            if q.get("ratio") is not None
+        ]
         worst = max(ratios, key=lambda r: abs(r - 1.0)) if ratios else None
         shown = f"{worst:.4f}" if isinstance(worst, (int, float)) else "-"
-        lines.append(f"| {record['id']} | {'yes' if record['pass'] else 'no'} | {shown} |")
-    lines += [""] + [f"- error: {e}" for e in errors] + [f"- notice: {n}" for n in notices]
+        lines.append(
+            f"| {record['id']} | {'yes' if record['pass'] else 'no'} | {shown} |"
+        )
+    lines += (
+        [""] + [f"- error: {e}" for e in errors] + [f"- notice: {n}" for n in notices]
+    )
     return "\n".join(lines) + "\n"
 
 

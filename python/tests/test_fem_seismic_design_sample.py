@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from saengine.fem import seismic_design as sd
 from saengine.library.settings import ProjectSettings
 from saengine.pipeline.run_all import run_all
+from saengine.structural import seismic_design as sd
 
 pytestmark = pytest.mark.slow
 
@@ -106,7 +106,7 @@ def test_sample_design_with_the_response_spectrum(sample) -> None:
     """The design check of the sample with the static EX, EY combinations
     (``analysis.seismicDesign = "static"``) and with the scaled response spectrum ones (the
     default; :func:`saengine.design.check.design` calls
-    :func:`saengine.fem.seismic_design.design_demands`): the earthquake combinations are
+    :func:`saengine.structural.seismic_design.design_demands`): the earthquake combinations are
     replaced and the demands grow."""
     from saengine.design import check
 

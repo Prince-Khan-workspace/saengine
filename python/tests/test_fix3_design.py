@@ -49,7 +49,7 @@ def test_base_reaction_moments_are_about_the_supports_centroid() -> None:
 def test_reversed_combination_names_show_sd() -> None:
     """FD-9: "1.2D + 1.0(-EX) + 1.0L" (as fem.combinations.expand_rows names it) is a name of
     factors too: shown with SD, which its D factor applies to, as the +EX combination is."""
-    from saengine.fem.combinations import combination_label
+    from saengine.structural.combinations import combination_label
 
     present = {"D", "SD", "L", "EX", "WX"}
     label = combination_label(
@@ -247,8 +247,8 @@ def test_proposal_keeps_bars_that_hook_into_the_column() -> None:
     ldh = max(8 db, 150, fy db / (5.4 √f'c)) (Sec 8.3.7.4(a), Eq. 6.8.12): Ø25 367 mm, Ø20
     294 mm, against 400 - 40 - 12 = 348 mm. Bars passing through a joint need a column depth
     of 20 db (Sec 8.3.7.1(d)): 400 mm takes Ø20 at most."""
-    from saengine.design.proposal import BarRoom, BeamDesigner, BeamLoads
     from saengine.design.required import Options
+    from saengine.fem.proposal import BarRoom, BeamDesigner, BeamLoads
     from tests.test_design_proposal import FC, FY, _beam
 
     designer = BeamDesigner(_beam(300, 500), FC, FY, 200_000, None, Options())
@@ -274,7 +274,7 @@ def test_anchorage_rooms_from_the_frame() -> None:
     cover and tie; where beams meet from both sides the bars pass through."""
     from types import SimpleNamespace
 
-    from saengine.design.proposal import _anchorage_rooms, _type_anchorage
+    from saengine.fem.proposal import _anchorage_rooms, _type_anchorage
     from saengine.library.bim import BuildingModel
     from saengine.library.objects import ObjectLibrary
 
@@ -434,9 +434,9 @@ def test_deep_beam_proposal_gives_the_skin_bars_its_check_asks_for() -> None:
     1500 - 2 x 50 - (25 + 25) / 2 = 1375 mm needs ceil(1375 / 255) - 1 = 5 bars a face."""
     from saengine.design import bars as B
     from saengine.design import rc_detailing as RD
-    from saengine.design.proposal import BeamDesigner, BeamLoads
     from saengine.design.rc import section_of
     from saengine.design.required import Options
+    from saengine.fem.proposal import BeamDesigner, BeamLoads
     from saengine.library.objects import LinearReinforcement
     from tests.test_design_proposal import FC, FY, _beam
 

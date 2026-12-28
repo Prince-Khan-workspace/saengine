@@ -157,7 +157,7 @@ def test_bnbc_new_project_defaults_unchanged() -> None:
 
 def test_bar_schedule_uses_the_pack_standard_masses_and_laps() -> None:
     from saengine.codes.bars import bar_mass
-    from saengine.drawings import bbs
+    from saengine.design import bbs
     from saengine.units import Units
 
     with code_context.using(registry.load(US)):
@@ -222,7 +222,8 @@ def test_us_sheets_are_known() -> None:
 
 
 def test_bill_takes_the_pack_bag_mixes_and_rates() -> None:
-    from saengine.boq import costing, quantities
+    from saengine.boq import quantities
+    from saengine.library import costing
 
     assert quantities.estimating().cementBag == 50.0
     assert quantities.materials_conventions() == quantities.MATERIALS_CONVENTIONS

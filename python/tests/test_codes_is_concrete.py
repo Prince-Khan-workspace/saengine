@@ -205,7 +205,7 @@ def test_two_way_panel_coefficients(is_pack):
 
 def test_bearing_capacity_factors(is_pack):
     # IS 6403: φ 30°: Nq 18.40, Nc 30.14, Nγ 22.40; square 1.3, 1.2, 0.8; dq = 1 + 0.1 Df/B √Nφ.
-    from saengine.soil.bearing import ultimate
+    from saengine.ground.bearing import ultimate
 
     r = ultimate(0.0, 30.0, 36.0, 18.0, 2.0, 2.0, 2.0)
     assert (r["Nq"], r["Nc"], r["Ngamma"]) == pytest.approx((18.40, 30.14, 22.40), abs=0.01)

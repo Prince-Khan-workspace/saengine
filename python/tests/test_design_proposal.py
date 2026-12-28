@@ -9,7 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from saengine.design.proposal import (
+from saengine.design.rc import bars_per_row, flexure, section_of, shear
+from saengine.design.required import Options
+from saengine.fem.proposal import (
     BeamDesigner,
     BeamLoads,
     MemberPick,
@@ -20,8 +22,6 @@ from saengine.design.proposal import (
     _split,
     apply_proposal,
 )
-from saengine.design.rc import bars_per_row, flexure, section_of, shear
-from saengine.design.required import Options
 from saengine.library.bim import floor_plan_stamp, source_stamp
 from saengine.library.objects import Beam, LinearReinforcement, Slab
 
@@ -411,7 +411,7 @@ def test_unticked_split_keeps_the_type_on_bars_for_all_its_members() -> None:
 
 
 def _column_ties(count: int, dia: float):
-    from saengine.design.proposal import seismic_transverse
+    from saengine.fem.proposal import seismic_transverse
     from saengine.library.objects import Column
 
     column = Column.model_validate(
@@ -460,8 +460,8 @@ def test_seismic_ties_never_have_more_legs_than_bars_on_a_face() -> None:
 def test_column_pick_prefers_fewer_larger_bars() -> None:
     # N-X3: the lightest layout of a 1050 mm column was 56Ø16 (11 259 mm²); 24Ø25 (11 781 mm²,
     # 4.6 % more) is within FEWER_BARS_MARGIN and is taken instead.
-    from saengine.design.proposal import FEWER_BARS_MARGIN, _column_pick
     from saengine.design.required import ColumnSearch
+    from saengine.fem.proposal import FEWER_BARS_MARGIN, _column_pick
     from saengine.library.objects import Column
 
     column = Column.model_validate(
@@ -505,7 +505,7 @@ def _joint_frame(
     demands (sagging, hogging) of B2."""
     from types import SimpleNamespace
 
-    from saengine.design import proposal as P
+    from saengine.fem import proposal as P
     from saengine.library.bim import BuildingModel
     from saengine.library.objects import Column, RectangleProfile
 
@@ -678,8 +678,8 @@ def test_sample_byType_proposal_makes_the_design_pass(tmp_path: Path) -> None:
     from test_integration_e56 import _derive, _project, _run
 
     from saengine.design import design_report
-    from saengine.design.proposal import design_proposal
-    from saengine.design.required import design_required, gather
+    from saengine.fem.design_gathering import design_required, gather
+    from saengine.fem.proposal import design_proposal
 
     root = _project(tmp_path)
     model, out = _run(root, _derive(root))
@@ -796,7 +796,7 @@ def test_a_long_joint_list_reads_as_a_count() -> None:
     """N-X21 of usability walk 2: a column type too small for joint shear at 52 joints listed all
     52 ids in its row; now the count, the first three and how many more (all kept under
     ``tooSmall.joints``)."""
-    from saengine.design.proposal import _some_joints
+    from saengine.fem.proposal import _some_joints
 
     assert _some_joints(["C1@3000"]) == "C1@3000"
     assert _some_joints(["A", "B", "C", "D"]) == "A, B, C, D"

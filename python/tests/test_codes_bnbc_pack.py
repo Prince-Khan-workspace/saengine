@@ -243,16 +243,16 @@ OLD_SCALARS = {
 #: checked against the frozen copy.
 PACK_ONLY = {
     # B2: read from the pack in fem/seismic_design.py (no module constants left).
-    ("saengine.fem.seismic_design", "MINIMUM_FRACTION"),
-    ("saengine.fem.seismic_design", "ACCIDENTAL_ECCENTRICITY"),
-    ("saengine.fem.seismic_design", "ORTHOGONAL_SHARE"),
-    ("saengine.fem.seismic_design", "MASS_PARTICIPATION"),
-    ("saengine.fem.seismic_design", "TORSION_IRREGULAR"),
-    ("saengine.fem.seismic_design", "TORSION_EXTREME"),
-    ("saengine.fem.seismic_design", "AX_LIMIT"),
-    ("saengine.fem.seismic_design", "MOMENT_FRAMES"),
-    ("saengine.fem.seismic_design", "_SDC"),
-    ("saengine.fem.seismic_design", "ALLOWABLE_DRIFT"),
+    ("saengine.structural.seismic_design", "MINIMUM_FRACTION"),
+    ("saengine.structural.seismic_design", "ACCIDENTAL_ECCENTRICITY"),
+    ("saengine.structural.seismic_design", "ORTHOGONAL_SHARE"),
+    ("saengine.structural.seismic_design", "MASS_PARTICIPATION"),
+    ("saengine.structural.seismic_design", "TORSION_IRREGULAR"),
+    ("saengine.structural.seismic_design", "TORSION_EXTREME"),
+    ("saengine.structural.seismic_design", "AX_LIMIT"),
+    ("saengine.structural.seismic_design", "MOMENT_FRAMES"),
+    ("saengine.structural.seismic_design", "_SDC"),
+    ("saengine.structural.seismic_design", "ALLOWABLE_DRIFT"),
     ("saengine.design.seismic_rules", "REQUIRED_LEVEL"),
     ("saengine.design.seismic_rules", "FC_MIN"),
     ("saengine.design.seismic_rules", "FC_MAX_LIGHTWEIGHT"),
@@ -274,7 +274,7 @@ PACK_ONLY = {
     ("saengine.design.slender", "CRACKED_BEAM"),
     ("saengine.design.slender", "CRACKED_PLATE"),
     ("saengine.design.slender", "CRACKED_WALL"),
-    ("saengine.fem.second_order", "ACI_FACTORS"),
+    ("saengine.structural.second_order", "ACI_FACTORS"),
     ("saengine.substructure.piles", "TABLE_6_3_10A"),
     ("saengine.substructure.piles", "CONTROLS"),
     ("saengine.substructure.piles", "PARTIAL_SKIN"),
@@ -352,28 +352,28 @@ PACK_ONLY = {
 }
 
 OLD_MODULE_CONSTANTS = {
-    ("saengine.fem.seismic_design", "MINIMUM_FRACTION"): 0.85,
-    ("saengine.fem.seismic_design", "ACCIDENTAL_ECCENTRICITY"): 0.05,
-    ("saengine.fem.seismic_design", "ORTHOGONAL_SHARE"): 0.30,
-    ("saengine.fem.seismic_design", "MASS_PARTICIPATION"): 0.90,
-    ("saengine.fem.seismic_design", "TORSION_IRREGULAR"): 1.2,
-    ("saengine.fem.seismic_design", "TORSION_EXTREME"): 1.4,
-    ("saengine.fem.seismic_design", "AX_LIMIT"): 3.0,
-    ("saengine.fem.seismic_design", "_SDC"): {
+    ("saengine.structural.seismic_design", "MINIMUM_FRACTION"): 0.85,
+    ("saengine.structural.seismic_design", "ACCIDENTAL_ECCENTRICITY"): 0.05,
+    ("saengine.structural.seismic_design", "ORTHOGONAL_SHARE"): 0.30,
+    ("saengine.structural.seismic_design", "MASS_PARTICIPATION"): 0.90,
+    ("saengine.structural.seismic_design", "TORSION_IRREGULAR"): 1.2,
+    ("saengine.structural.seismic_design", "TORSION_EXTREME"): 1.4,
+    ("saengine.structural.seismic_design", "AX_LIMIT"): 3.0,
+    ("saengine.structural.seismic_design", "_SDC"): {
         "SA": ("BCCD", "CDDD"),
         "SB": ("BCDD", "CDDD"),
         "SC": ("BCDD", "CDDD"),
         "SD": ("CDDD", "DDDD"),
         "SE": ("DDDD", "DDDD"),
     },
-    ("saengine.fem.seismic_design", "ALLOWABLE_DRIFT"): {
+    ("saengine.structural.seismic_design", "ALLOWABLE_DRIFT"): {
         "I": 0.020,
         "II": 0.020,
         "III": 0.015,
         "IV": 0.010,
     },
     # B2: the pack's momentFrame flag, with the intermediate steel moment frame (C.2) added.
-    ("saengine.fem.seismic_design", "MOMENT_FRAMES"): frozenset(
+    ("saengine.structural.seismic_design", "MOMENT_FRAMES"): frozenset(
         {"rcSmf", "rcImf", "rcOmf", "steelSmf", "steelOmf", "steelImf"}
     ),
     ("saengine.design.seismic_rules", "REQUIRED_LEVEL"): {
@@ -468,7 +468,7 @@ OLD_MODULE_CONSTANTS = {
     ("saengine.design.slender", "CRACKED_BEAM"): 0.35,
     ("saengine.design.slender", "CRACKED_PLATE"): 0.25,
     ("saengine.design.slender", "CRACKED_WALL"): 0.35,
-    ("saengine.fem.second_order", "ACI_FACTORS"): {
+    ("saengine.structural.second_order", "ACI_FACTORS"): {
         "column": 0.70,
         "beam": 0.35,
         "wallUncracked": 0.70,
@@ -752,7 +752,7 @@ def test_library_bnbc_keeps_every_public_value_type_and_order():
 def test_combinations_table_matches_the_old_combinations():
     c = t("combinations")
     assert [(x.name, x.factors) for x in c.strength] == OLD_STRENGTH
-    from saengine.fem.thermal import strength_combinations_with_t
+    from saengine.structural.thermal import strength_combinations_with_t
 
     assert [(x.name, x.factors) for x in c.temperature] == strength_combinations_with_t()
     assert c.seismicDeadUpper == 1.2 and c.seismicDeadLower == 0.9

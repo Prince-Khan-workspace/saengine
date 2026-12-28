@@ -31,7 +31,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from saengine.pipeline.project import Project, write_text
+from saengine.project.folder import Project, write_text
 
 EXPORTS_FOLDER = "11 Exports"
 FORMATS = ("pdf", "docx", "ifc", "dxf", "csv", "xlsx", "drawings", "shop", "nc", "bvbs")
@@ -119,7 +119,7 @@ def _csv_field(value: Any) -> str:
     elif isinstance(value, bool):
         text = "true" if value else "false"
     elif isinstance(value, int | float):
-        from saengine.fem.derive import js_json
+        from saengine.structural.model_basics import js_json
 
         text = js_json(value)
     else:
@@ -144,7 +144,7 @@ def boq_csv(document: dict[str, Any]) -> str:
 
 
 def export_csv(project: Project, out: Path | None = None) -> list[Path]:
-    from saengine.pipeline.run_all import parse_boq
+    from saengine.library.costing import parse_boq
 
     document = parse_boq(project.text("boq"))
     if document is None:
@@ -156,14 +156,14 @@ def export_csv(project: Project, out: Path | None = None) -> list[Path]:
 
 def boq_folder_text(project: Project, name: str) -> str | None:
     """The text of a file of ``10 BOQ`` beside ``boq.json`` (``rates.json``, ...), or None."""
-    from saengine.pipeline.project import read_text
+    from saengine.project.folder import read_text
 
     return read_text(project.file("boq").parent / name)
 
 
 def export_xlsx(project: Project, out: Path | None = None) -> list[Path]:
-    from saengine.boq.costing import CARBON_FILE, RATES_FILE
     from saengine.boq.workbook import write_boq_xlsx_texts
+    from saengine.library.costing import CARBON_FILE, RATES_FILE
 
     target = out or _exports(project) / "boq.xlsx"
     result = write_boq_xlsx_texts(
@@ -444,7 +444,7 @@ def floor_plan_drawing(layout: Any, objects: Any, story_id: str) -> tuple[list[d
 
 
 def _js(value: float | None) -> str:
-    from saengine.fem.derive import js_json
+    from saengine.structural.model_basics import js_json
 
     return js_json(value)
 

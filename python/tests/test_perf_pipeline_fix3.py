@@ -18,7 +18,8 @@ from pathlib import Path
 
 from saengine.codes import registry
 from saengine.codes.overrides import restricted, table_of
-from saengine.fem.derive import code_tables_of, code_tables_text, settings_stamp
+from saengine.fem.derive import code_tables_of, code_tables_text
+from saengine.structural.model_basics import settings_stamp
 
 # ─────────────────────────────── code tables read ───────────────────────────────
 
@@ -247,7 +248,7 @@ def test_the_no_capacity_sentinel_is_never_a_utilisation() -> None:
 
 
 def test_jobs_say_what_each_request_does() -> None:
-    from saengine.rpc import jobs
+    from saengine import jobs
 
     jobs.note("outside any request")  # nothing to say it of: ignored
     job, token = jobs.start("design/report")
@@ -278,7 +279,7 @@ def test_the_server_answers_its_jobs() -> None:
 
 
 def test_the_same_proposal_asked_twice_at_once_is_worked_out_once(monkeypatch, tmp_path) -> None:
-    from saengine.design import proposal
+    from saengine.fem import proposal
     from saengine.pipeline import design_mode
 
     calls: list[int] = []

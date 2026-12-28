@@ -118,8 +118,8 @@ def submit(
 ) -> dict[str, Any]:
     """Sends the project to ``server`` and starts the job: ``{"jobId", "server", "steps"}`` (also
     kept in the project's :data:`JOB_FILE`)."""
-    from saengine.pipeline.project import open_project
     from saengine.project.archive import export_project
+    from saengine.project.folder import open_project
 
     project = open_project(project_root)
     root = project.root

@@ -13,13 +13,14 @@ import pytest
 from test_fem_derive import PLAN, SETTINGS
 from test_fem_pushover import MATERIALS, OBJECTS
 
-from saengine.fem import acceptance, isolation
+from saengine.fem import acceptance
 from saengine.fem.derive import FRAME_PUSHOVER_NOTE, derive_fem
 from saengine.fem.floor_vibration import response_factor
 from saengine.fem.nonlinear import NONLINEAR_SOLVER
-from saengine.fem.second_order import level_nodes, storey_drifts
 from saengine.library.bim import BeamElement, ColumnElement, SlabElement, generate
 from saengine.library.settings import Pushover
+from saengine.structural import isolation
+from saengine.structural.second_order import level_nodes, storey_drifts
 from saengine.substructure.excavation import missing_input
 
 

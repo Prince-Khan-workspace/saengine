@@ -8,6 +8,7 @@ import pytest
 from saengine.codes.tables import builtin_table
 from saengine.design import nonstructural as ns
 from saengine.design.nonstructural import Component, Ground
+from saengine.fem.nonstructural_report import report_section
 from saengine.library import default_project_settings
 from saengine.library.architecture import Architecture
 from saengine.library.mep import Equipment, MepModel, Plinth
@@ -247,4 +248,4 @@ def test_report_section_shape(tmp_path):
     (tmp_path / "02 Project Settings" / "project-settings.json").write_text(
         default_project_settings().model_dump_json(by_alias=True), encoding="utf-8"
     )
-    assert ns.report_section(tmp_path) is None  # nothing to design
+    assert report_section(tmp_path) is None  # nothing to design

@@ -30,7 +30,9 @@ C = load("compare")
 
 
 def q(saengine, reference, kind, **kw):
-    return C.judge(C.Quantity("g", "n", saengine, reference, kind, **kw), {kind: "a reason"})
+    return C.judge(
+        C.Quantity("g", "n", saengine, reference, kind, **kw), {kind: "a reason"}
+    )
 
 
 def test_tolerances_pass_and_flag():
@@ -99,9 +101,14 @@ def test_column_components_on_the_reference_axes():
     axes = {"y": [0.0, -1.0, 0.0], "z": [1.0, 0.0, 0.0]}
     bottom, top = [0.0, 0.0, 0.0], [0.0, 0.0, 3.0]
     # the reference at angle 0: local 2 = X, local 3 = Y
-    s = C.moment_components("column", [0, 0, 0, 0, 4.0, 3.0], axes, C.reference_axes(bottom, top))
+    s = C.moment_components(
+        "column", [0, 0, 0, 0, 4.0, 3.0], axes, C.reference_axes(bottom, top)
+    )
     assert s == {"M2": pytest.approx(3.0), "M3": pytest.approx(4.0)}
-    assert C.reference_components("column", {"M2": -3.0, "M3": 4.0}) == {"M2": 3.0, "M3": 4.0}
+    assert C.reference_components("column", {"M2": -3.0, "M3": 4.0}) == {
+        "M2": 3.0,
+        "M3": 4.0,
+    }
     # at 90° the reference's local 2 is Y: the components swap
     s90 = C.moment_components(
         "column", [0, 0, 0, 0, 4.0, 3.0], axes, C.reference_axes(bottom, top, 90.0)
@@ -115,10 +122,14 @@ def test_column_components_on_the_reference_axes():
 
 def test_reference_axes_follow_the_documented_defaults():
     beam = C.reference_axes([0, 0, 3], [6, 0, 3])
-    assert beam["e2"] == pytest.approx([0, 0, 1]) and beam["e3"] == pytest.approx([0, -1, 0])
+    assert beam["e2"] == pytest.approx([0, 0, 1]) and beam["e3"] == pytest.approx(
+        [0, -1, 0]
+    )
     col = C.reference_axes([0, 0, 0], [0, 0, 3], 135.0)
     r = math.sqrt(0.5)
-    assert col["e2"] == pytest.approx([-r, r, 0]) and col["e3"] == pytest.approx([-r, -r, 0])
+    assert col["e2"] == pytest.approx([-r, r, 0]) and col["e3"] == pytest.approx(
+        [-r, -r, 0]
+    )
 
 
 def test_mirror_angle_gives_the_reference_saengine_axes():
@@ -168,7 +179,10 @@ def test_rigid_end_offsets_start_the_statics_at_the_faces():
     assert abs(C.saengine_at(span, "D", 0.0)["f"][4]) == pytest.approx(50.0)
     assert abs(C.saengine_at(span, "D", 4.5)["f"][4]) == pytest.approx(5.0)
     # a reversed element (node i at the span's end) measures from its own face
-    rev = {"kind": "beam", "subs": [{**span["subs"][0], "na": 5.0, "nb": 0.0, "a": 4.5, "b": 0.5}]}
+    rev = {
+        "kind": "beam",
+        "subs": [{**span["subs"][0], "na": 5.0, "nb": 0.0, "a": 4.5, "b": 0.5}],
+    }
     assert abs(C.saengine_at(rev, "D", 4.5)["f"][4]) == pytest.approx(45.0)
 
 
@@ -195,7 +209,9 @@ def test_span_load_acts_on_the_flexible_length_only():
 
 def _synthetic(ref_scale: float = 1.0):
     csv_mass = "Story,UX,UY\nL1,80,80\nBase,5,5\n"
-    csv_forces = "Story,Output Case,Location,VX,VY\nL1,EX,Bottom,-44,0\nL1,EY,Bottom,0,-44\n"
+    csv_forces = (
+        "Story,Output Case,Location,VX,VY\nL1,EX,Bottom,-44,0\nL1,EY,Bottom,0,-44\n"
+    )
     csv_cm = "Story,Diaphragm,Output Case,UX,UY\nL1,D1,EX,0.0001,0\nL1,D1,EY,0,0.0003\n"
     sae = {
         "modal": {
@@ -325,7 +341,9 @@ def test_compare_end_to_end(tmp_path: Path):
 
 
 def test_mirror_beam_moment_flag_does_not_blame_the_mesh():
-    reasons = C.reasons_for("mirror", {"analysisSettings": {"slabs": "shells", "meshSize": 1000}})
+    reasons = C.reasons_for(
+        "mirror", {"analysisSettings": {"slabs": "shells", "meshSize": 1000}}
+    )
     assert "not the mesh" in reasons["faceMoment"]
 
 
@@ -430,22 +448,30 @@ def test_mirror_input_loads_the_flexible_length_and_turns_skewed_frames(tmp_path
         "analyses": [{"type": "Static", "name": "D", "pattern_ids": [1]}],
         "mp_constraints": [],
     }
-    (project / "08 FEM" / "model.osmodel").write_text(json.dumps(model), encoding="utf-8")
+    (project / "08 FEM" / "model.osmodel").write_text(
+        json.dumps(model), encoding="utf-8"
+    )
     out = X.mirror_input(project, [])
     frames = {f["member"]: f for f in out["frames"]}
     assert frames["C2"]["angle"] == pytest.approx(135.0)
     assert frames["B1"]["angle"] == 0.0
     span_load = out["elem_loads"]["D"][0]
-    assert span_load["d0"] == pytest.approx(0.05) and span_load["d1"] == pytest.approx(0.95)
+    assert span_load["d0"] == pytest.approx(0.05) and span_load["d1"] == pytest.approx(
+        0.95
+    )
     assert span_load["length"] == pytest.approx(5.4)
-    assert span_load["g"] == pytest.approx([0, 0, -10])  # local z of a beam along X is +Z
+    assert span_load["g"] == pytest.approx(
+        [0, 0, -10]
+    )  # local z of a beam along X is +Z
     assert X.flexible_ends(model["elements"][1]) == pytest.approx((0.3, 0.3))
     # native mode gives the reference's automatic end offsets SAEngine's rigid-zone factor
     from types import SimpleNamespace
 
     settings = SimpleNamespace(analysis=SimpleNamespace())
     assert X.rigid_zone_factor(project, model, settings) == 0.5
-    (project / "08 FEM" / "faces.json").write_text('{"rigidZoneFactor": 0.75}', encoding="utf-8")
+    (project / "08 FEM" / "faces.json").write_text(
+        '{"rigidZoneFactor": 0.75}', encoding="utf-8"
+    )
     assert X.rigid_zone_factor(project, model, settings) == 0.75
     plain = {"elements": [e for e in model["elements"] if "joint_offsets" not in e]}
     assert X.rigid_zone_factor(project, plain, settings) is None

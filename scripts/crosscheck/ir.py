@@ -3,8 +3,8 @@ the input both independent solvers (PyNite, CalculiX) are built from.
 
     python ir.py --model "<project>/08 FEM/model.osmodel" --out ir.json
 
-Runs with SAEngine's Python (it uses :func:`saengine.fem.derive.local_axes` for the element
-axes and :mod:`saengine.fem.end_zones` for the rigid end zones). The description is plain JSON,
+Runs with SAEngine's Python (it uses :func:`saengine.structural.model_basics.local_axes` for the element
+axes and :mod:`saengine.structural.end_zones` for the rigid end zones). The description is plain JSON,
 so the solver scripts need neither SAEngine nor OpenSees. Units: the model's (m, N, kg, s, Pa).
 
 What it keeps, element by element (no remeshing, no lumping, no change of the mesh):
@@ -54,11 +54,15 @@ def layers(e: float, h: float, membrane: float, bending: float) -> list[list[flo
     m, b = membrane * e * h, bending * e * h**3
     t1 = h / 20
     if b < m * t1 * t1:
-        raise ValueError(f"bending modifier {bending:g} too small to layer (membrane {membrane:g})")
+        raise ValueError(
+            f"bending modifier {bending:g} too small to layer (membrane {membrane:g})"
+        )
     e2 = (b - m * t1 * t1) / (h**3 - h * t1 * t1)
     e1 = (m - e2 * h) / t1
     if e1 < 0:
-        raise ValueError(f"bending modifier {bending:g} above the membrane one {membrane:g}")
+        raise ValueError(
+            f"bending modifier {bending:g} above the membrane one {membrane:g}"
+        )
     return [[e2, h], [e1, t1]]
 
 
@@ -81,10 +85,12 @@ def _shell_section(base: dict[str, Any], s: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def build_ir(project: dict[str, Any], faces: dict[str, Any] | None = None) -> dict[str, Any]:
+def build_ir(
+    project: dict[str, Any], faces: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """The solver-neutral description of an OpenSees Studio project derived by SAEngine."""
-    from saengine.fem.derive import local_axes
-    from saengine.fem.end_zones import element_offsets
+    from saengine.structural.end_zones import element_offsets
+    from saengine.structural.model_basics import local_axes
 
     notes: list[str] = []
     nodes = {n["id"]: n for n in project["nodes"]}
@@ -102,9 +108,13 @@ def build_ir(project: dict[str, Any], faces: dict[str, Any] | None = None) -> di
             offsets = e.get("joint_offsets")
             ri, rj = element_offsets(e)
             if e.get("rho"):
-                notes.append(f"{e['name']}: element mass rho = {e['rho']:g} kg/m is not rebuilt")
+                notes.append(
+                    f"{e['name']}: element mass rho = {e['rho']:g} kg/m is not rebuilt"
+                )
             if e.get("geom_transf", "Linear") != "Linear":
-                notes.append(f"{e['name']}: geomTransf {e['geom_transf']} analysed as Linear")
+                notes.append(
+                    f"{e['name']}: geomTransf {e['geom_transf']} analysed as Linear"
+                )
             frames.append(
                 {
                     "id": e["id"],
@@ -131,7 +141,9 @@ def build_ir(project: dict[str, Any], faces: dict[str, Any] | None = None) -> di
             )
             used.update(e["nodes"])
         elif kind == TWIN:
-            stiff = [float(materials.get(m, {}).get("E", 0.0)) for m in e["material_ids"]]
+            stiff = [
+                float(materials.get(m, {}).get("E", 0.0)) for m in e["material_ids"]
+            ]
             twins.append(
                 {
                     "main": e["nodes"][0],
@@ -142,7 +154,9 @@ def build_ir(project: dict[str, Any], faces: dict[str, Any] | None = None) -> di
             )
             used.update(e["nodes"])
         else:
-            notes.append(f"{e.get('name', e['id'])}: element type {kind} is not rebuilt")
+            notes.append(
+                f"{e.get('name', e['id'])}: element type {kind} is not rebuilt"
+            )
 
     diaphragms = []
     for c in project.get("mp_constraints", []):
@@ -160,7 +174,9 @@ def build_ir(project: dict[str, Any], faces: dict[str, Any] | None = None) -> di
         used.update(c["constrained_nodes"])
 
     loaded = {
-        x["node_id"] for p in project["load_patterns"] for x in p.get("nodal_loads", []) or []
+        x["node_id"]
+        for p in project["load_patterns"]
+        for x in p.get("nodal_loads", []) or []
     }
     out_nodes = [
         {
@@ -220,7 +236,9 @@ def build_ir(project: dict[str, Any], faces: dict[str, Any] | None = None) -> di
         for pid in pids:
             p = patterns[pid]
             if p.get("type") != "Plain":
-                notes.append(f"{a['name']}: pattern {p['name']} ({p.get('type')}) is not rebuilt")
+                notes.append(
+                    f"{a['name']}: pattern {p['name']} ({p.get('type')}) is not rebuilt"
+                )
                 continue
             for x in p.get("nodal_loads", []) or []:
                 nodal.setdefault(x["node_id"], np.zeros(6))
@@ -228,7 +246,9 @@ def build_ir(project: dict[str, Any], faces: dict[str, Any] | None = None) -> di
             for x in p.get("element_loads", []) or []:
                 f = frame_of.get(x["element_id"])
                 if f is None:
-                    notes.append(f"{a['name']}: load on element {x['element_id']} not rebuilt")
+                    notes.append(
+                        f"{a['name']}: load on element {x['element_id']} not rebuilt"
+                    )
                     continue
                 ax = f["axes"]
                 g = (
@@ -244,7 +264,9 @@ def build_ir(project: dict[str, Any], faces: dict[str, Any] | None = None) -> di
             "nodal": [[n, v.tolist()] for n, v in sorted(nodal.items())],
             "element": [[k, v.tolist()] for k, v in sorted(element.items())],
         }
-        analyses.append({"code": code, "id": a["id"], "type": "Static", "group": group["name"]})
+        analyses.append(
+            {"code": code, "id": a["id"], "type": "Static", "group": group["name"]}
+        )
 
     return {
         "schema": SCHEMA,
@@ -294,7 +316,9 @@ def default_probes(
     # and the free node nearest the middle of the free nodes (a plate's centre)
     centre = np.mean([n["xyz"] for n in free], axis=0) if free else None
     middle = (
-        min(free, key=lambda n: float(np.linalg.norm(np.asarray(n["xyz"]) - centre)))["id"]
+        min(free, key=lambda n: float(np.linalg.norm(np.asarray(n["xyz"]) - centre)))[
+            "id"
+        ]
         if free and not diaphragms
         else None
     )
@@ -310,7 +334,9 @@ def default_probes(
                 picks.append(fid)
     step = max(1, len(shells) // count)
     return {
-        "nodes": sorted({*masters, *([top] if top else []), *([middle] if middle else [])}),
+        "nodes": sorted(
+            {*masters, *([top] if top else []), *([middle] if middle else [])}
+        ),
         "frames": picks[: 2 * count],
         "shells": [s["id"] for s in shells[::step][:count]],
     }
@@ -322,7 +348,7 @@ def _z(nodes: list[dict[str, Any]], f: dict[str, Any]) -> list[float]:
 
 
 def load_model(model_path: Path) -> tuple[dict[str, Any], dict[str, Any] | None]:
-    from saengine.fem.end_zones import read_faces
+    from saengine.structural.end_zones import read_faces
 
     project = json.loads(model_path.read_text(encoding="utf-8"))
     return project, read_faces(model_path)
@@ -336,7 +362,9 @@ def main(argv: list[str] | None = None) -> int:
     project, faces = load_model(args.model)
     ir = build_ir(project, faces)
     args.out.write_text(json.dumps(ir), encoding="utf-8")
-    print(f"{len(ir['nodes'])} nodes, {len(ir['frames'])} frames, {len(ir['shells'])} shells")
+    print(
+        f"{len(ir['nodes'])} nodes, {len(ir['frames'])} frames, {len(ir['shells'])} shells"
+    )
     return 0
 
 

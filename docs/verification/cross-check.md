@@ -65,7 +65,7 @@ No FLAG points at a solver or translation error in SAEngine.
 ### Findings about SAEngine (for the next core round; not fixed here)
 
 1. **Accidental-eccentricity cases analysed on gross sections.**
-   `python/src/saengine/fem/second_order.py`: `LATERAL_CASES = ("WX", "WY", "EX", "EY")`
+   `python/src/saengine/structural/second_order.py`: `LATERAL_CASES = ("WX", "WY", "EX", "EY")`
    drives `is_lateral()` in `apply_second_order`, so with `crackedFor = "lateral"` the cases
    EXP, EXN, EYP, EYN (derive.py, `ECCENTRIC_CASES`) get no `section_overrides`: they are
    solved on the gross (uncracked) sections while EX and EY use the cracked ones. Expected: the
@@ -149,7 +149,7 @@ also solve it in both programs against Euler-Bernoulli beam theory.
 | Script | Runs with | Does |
 |---|---|---|
 | `corpus.py` | SAEngine | builds and analyses the corpus with SAEngine's own pipeline: the small models with the Verification Manual's builders (`saengine.verification.cases`), the sample and the generated buildings (`saengine.library.generator.generate_building`) with `saengine run-all --steps derive analysis` |
-| `ir.py` | SAEngine | writes the derived model as plain JSON (element axes from `saengine.fem.derive.local_axes`, rigid zones from `saengine.fem.end_zones`), one section table per analysis group (the cracked overrides of the lateral and modal cases) |
+| `ir.py` | SAEngine | writes the derived model as plain JSON (element axes from `saengine.structural.model_basics.local_axes`, rigid zones from `saengine.structural.end_zones`), one section table per analysis group (the cracked overrides of the lateral and modal cases) |
 | `saengine_side.py` | SAEngine | reads SAEngine's results (OpenSees Studio's result store, SAEngine's own support-face forces `end_zones.face_forces`) at the probes |
 | `run_pynite.py` | PyNite's venv, `-I` | rebuilds and solves the model in PyNite |
 | `run_ccx.py` | any Python with numpy, `-I` | writes CalculiX decks, runs `ccx`, reads its `.dat` |

@@ -13,9 +13,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from saengine.design import proposal as P
+from saengine.design.detailing import anchorage_rooms, hook_development
 from saengine.design.required import Options
-from saengine.drawings.detailing import anchorage_rooms, hook_development
+from saengine.fem import proposal as P
 from saengine.library.bim import BuildingModel
 from saengine.library.materials import MaterialLibrary
 from saengine.library.objects import ObjectLibrary

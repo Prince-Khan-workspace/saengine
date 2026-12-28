@@ -47,7 +47,7 @@ def test_pack_validates_and_the_default_pack_keeps_its_methods():
     found = registry.validate(registry.BUILTIN_DIR / PACK)
     assert not [p for p in found.problems if p.severity == "error"], found.problems
     from saengine.design import corbels, deep_beams, tabulated_shear
-    from saengine.fem import loads
+    from saengine.structural import loads
 
     with code_context.using(registry.load("bnbc2020")):
         assert tabulated_shear.rules() is None
@@ -193,7 +193,7 @@ def test_torsion_need_for_design_reinforcement(is_pack):
 
 def test_loads_damping_vertical_and_cyclonic_k4(is_pack):
     # IS 1893 (Part 1):2016 Table 4; 6.4.6 two-thirds; IS 875 (Part 3) 6.3.4 k4 1.30.
-    from saengine.fem import loads, wind_speed_factors
+    from saengine.structural import loads, wind_speed_factors
 
     assert loads.damping_correction(0.02) == pytest.approx(1.4)
     assert loads.damping_correction(0.035) == pytest.approx(1.2)

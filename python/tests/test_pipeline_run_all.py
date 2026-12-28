@@ -18,8 +18,8 @@ import pytest
 from saengine.cli.main import EXIT_CHECKS, JSON_SCHEMA, main
 from saengine.fem.derive import mep_stamp
 from saengine.library.bim import source_stamp
-from saengine.pipeline.project import open_project
 from saengine.pipeline.status import part_statuses, recorded_sources
+from saengine.project.folder import open_project
 
 pytestmark = pytest.mark.slow
 

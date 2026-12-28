@@ -118,7 +118,10 @@ def merge(repo_packages: list[dict], index_packages: list[dict]) -> list[dict]:
     for pkg in repo_packages:
         entry = by_id.pop(pkg["id"], None)
         if entry and str(entry.get("version")) == str(pkg.get("version")):
-            pkg = {**pkg, **{k: entry[k] for k in ("url", "size", "sha256") if k in entry}}
+            pkg = {
+                **pkg,
+                **{k: entry[k] for k in ("url", "size", "sha256") if k in entry},
+            }
         merged.append(pkg)
     return merged + list(by_id.values())
 
@@ -183,7 +186,9 @@ def package_page(pkg: dict, preview: str | None, site_title: str) -> str:
         for k, v in rows
         if v
     )
-    image = f"<img src='{_esc(preview)}' alt='' style='max-width:100%'>" if preview else ""
+    image = (
+        f"<img src='{_esc(preview)}' alt='' style='max-width:100%'>" if preview else ""
+    )
     download = (
         f"<p><a href='{_esc(pkg['url'])}'>Download the zip</a> (for Install from File... "
         "offline; check its SHA-256 above)</p>"
@@ -231,7 +236,9 @@ def index_page(packages: list[dict], previews: dict[str, str | None], site_title
                 f"<strong>{_esc(pkg.get('name') or pkg['id'])}</strong><br>{badges}"
                 f"<div class='muted'>{_esc(pkg.get('description') or '')}</div></a>"
             )
-        sections.append(f"<h2>{_esc(label)}s</h2><div class='grid'>{''.join(cards)}</div>")
+        sections.append(
+            f"<h2>{_esc(label)}s</h2><div class='grid'>{''.join(cards)}</div>"
+        )
     body = f"<h1>{_esc(site_title)}</h1><p class='muted'>{_esc(intro)}</p>" + (
         "".join(sections) or "<p>No packages are published yet.</p>"
     )
@@ -251,7 +258,9 @@ def build(packages: list[dict], out: Path, site_title: str, intro: str) -> list[
                                     encoding="utf-8")  # fmt: skip
     for pkg in packages:
         path = out / f"{pkg['id']}.html"
-        path.write_text(package_page(pkg, previews[pkg["id"]], site_title), encoding="utf-8")
+        path.write_text(
+            package_page(pkg, previews[pkg["id"]], site_title), encoding="utf-8"
+        )
         written.append(path)
     return written
 

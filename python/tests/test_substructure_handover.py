@@ -15,6 +15,7 @@ import pytest
 from test_design_footing import CORNERS, OBJECTS_WITH_FOOTINGS, footing, frame, with_footings
 from test_fem_derive import PLAN, SETTINGS
 
+from saengine.bim.ifc import export_ifc
 from saengine.boq import compute_boq
 from saengine.design.check import DESIGNED_IN_PART_9, design
 from saengine.library import default_material_library
@@ -25,18 +26,17 @@ from saengine.library.bim import (
     ground_level_stamp,
     source_stamp,
 )
-from saengine.library.ifc import export_ifc
 from saengine.library.objects import ObjectLibrary
 from saengine.library.settings import Foundation
 from saengine.library.substructure import SUBSTRUCTURE_FILE, Substructure, column_positions
-from saengine.rpc import handlers
-from saengine.substructure import substructure_report
-from saengine.substructure.handover import (
+from saengine.project.foundation_handover import (
     authoritative_substructure,
     ensure_migrated,
     needs_migration,
     substructure_text,
 )
+from saengine.rpc import handlers
+from saengine.substructure import substructure_report
 
 __all__ = ["frame"]  # the analysed one-bay frame of test_design_footing, used as a fixture
 
@@ -232,8 +232,8 @@ def test_bill_measures_the_substructure_with_its_earthwork() -> None:
     # The footings' bars are their detailed bars, those of the bar bending schedule (the
     # estimate, T12 at 200 both ways as 3 m² / 0.2 m per layer, is only for what is not
     # detailed: the tie beam here).
-    from saengine.drawings.bbs import bar_schedule
-    from saengine.drawings.detailing import detailing_model
+    from saengine.design.bbs import bar_schedule
+    from saengine.design.detailing import detailing_model
 
     schedule = bar_schedule(
         detailing_model(

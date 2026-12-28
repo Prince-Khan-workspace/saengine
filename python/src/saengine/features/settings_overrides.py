@@ -7,6 +7,7 @@ from typing import Any
 
 from saengine.codes import context as code_context
 from saengine.codes import overrides
+from saengine.codes.report_clauses import in_force
 from saengine.features import (
     FeatureContext,
     feature,
@@ -17,7 +18,6 @@ from saengine.features import (
     text,
 )
 from saengine.features.settings_common import active_pack, load_settings, safe_table
-from saengine.report.clauses import in_force
 
 
 @feature(

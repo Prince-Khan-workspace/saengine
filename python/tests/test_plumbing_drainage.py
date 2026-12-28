@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from saengine.plumbing.building import Building
 from saengine.plumbing.drainage import (
     branch_size,
     building_drains,
@@ -12,6 +11,7 @@ from saengine.plumbing.drainage import (
     vent_size,
     vent_stack,
 )
+from saengine.services.building import Building
 from saengine.verification.cases.plumbing import six_storey
 
 

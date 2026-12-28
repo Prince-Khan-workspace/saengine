@@ -113,7 +113,7 @@ sheets again without these changes.
 
 ## IFC export options, mappings and model diff
 
-`saengine.library.ifc.export_ifc` defaults to `schema="IFC4"` and supports `schema="IFC2X3"` (also
+`saengine.bim.ifc.export_ifc` defaults to `schema="IFC4"` and supports `schema="IFC2X3"` (also
 configurable via Project Settings `ifc`, the `export.ifc` action, and `saengine export --format ifc --schema`).
 
 ### IFC4 to IFC2X3 entity and PredefinedType mappings
@@ -144,7 +144,7 @@ configurable via Project Settings `ifc`, the `export.ifc` action, and `saengine 
   `IfcBoundaryNodeCondition` supports, `IfcStructuralLoadGroup` (`LOAD_CASE` / `LOAD_COMBINATION`),
   point/linear actions, and `IfcRelAssignsToProduct` links to physical members.
 - **Georeferencing** (`includeGeoreferencing`, `crs="BTM"\|"UTM"\|"EPSG:<code>"` / `--crs`): writes
-  `IfcMapConversion` + `IfcProjectedCRS` (or `ePSet_*` in IFC2X3) from `saengine.gis.crs.ifc_map_conversion`
+  `IfcMapConversion` + `IfcProjectedCRS` (or `ePSet_*` in IFC2X3) from `saengine.geo.crs.ifc_map_conversion`
   when `settings.site` is located, including eastings, northings, orthogonal height, and grid-north rotation.
 - **Steel connections** (`includeSteelConnections`): exports connection assemblies from
   `saengine.fabrication.model` grouped as `IfcElementAssembly` with plates (`IfcPlate`), bolts

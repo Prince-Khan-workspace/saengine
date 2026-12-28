@@ -10,10 +10,10 @@ import pytest
 from test_architecture_loads import FINISH, WALL_TYPES, architecture
 from test_line_loads import OBJECTS, plan
 
-from saengine.fem import architecture_loads as al
 from saengine.library import architecture as arch_lib
 from saengine.library import default_material_library
 from saengine.library.bim import generate
+from saengine.structural import architecture_loads as al
 
 CURTAIN = {"id": "CW1", "name": "Curtain wall"}
 #: 40 mm cement screed at 20.4 kN/m³ + 5 mm membrane at 12 kN/m³ = 0.816 + 0.060 = 0.876 kN/m².
@@ -432,7 +432,7 @@ def test_ceiling_void_and_boq_by_hand() -> None:
     from saengine.boq.quantities import bill_of_quantities
     from saengine.library import FloorPlan
     from saengine.library.mep import MepModel
-    from saengine.mep.rooms import check_ceiling_voids
+    from saengine.services.rooms import check_ceiling_voids
 
     fp_data = plan(1).model_dump(mode="json", by_alias=True)
     fp_data["stories"][1]["elevation"] = 3600

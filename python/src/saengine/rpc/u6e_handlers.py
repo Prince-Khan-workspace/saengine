@@ -34,7 +34,7 @@ import math
 from pathlib import Path
 from typing import Any
 
-from saengine.report.clauses import in_force
+from saengine.codes.report_clauses import in_force
 
 
 def _first_line(error: BaseException) -> str:
@@ -167,7 +167,7 @@ def _building_height_m(building: Any | None, fallback: float = 12.0) -> float:
 
 
 def _site_params(settings: Any) -> tuple[str, float, float, float]:
-    from saengine.fem import seismic_design
+    from saengine.structural import seismic_design
 
     site = getattr(settings, "site", None)
     occ = getattr(settings, "occupancy", None)
@@ -221,7 +221,7 @@ def fem_notional_loads(
     height_m: float = 12.0,
 ) -> dict[str, Any]:
     """Compute notional lateral load coefficients and level gravity notional loads."""
-    from saengine.fem import notional_loads
+    from saengine.structural import notional_loads
 
     root = Path(project_root)
     notes: list[str] = []
@@ -284,7 +284,7 @@ def fem_pattern_live(
     alternate: bool = True,
 ) -> dict[str, Any]:
     """Evaluate code live load patterning requirements and checkerboard patterns."""
-    from saengine.fem import pattern_live
+    from saengine.structural import pattern_live
 
     root = Path(project_root)
     notes: list[str] = []
@@ -344,7 +344,8 @@ def fem_pattern_live(
 
 def fem_snow_rain_loads(project_root: str) -> dict[str, Any]:
     """Compute code roof snow load and ponding/rain load summary from Project Settings."""
-    from saengine.fem import snow_load, special_loads
+    from saengine.fem import special_loads
+    from saengine.structural import snow_load
 
     root = Path(project_root)
     notes: list[str] = []
@@ -385,7 +386,7 @@ def fem_thermal_loads(
     alpha: float = 1e-5,
 ) -> dict[str, Any]:
     """Evaluate thermal resultants, cached model corrections, and thermal combinations."""
-    from saengine.fem import thermal
+    from saengine.structural import thermal
 
     root = Path(project_root)
     notes: list[str] = []
@@ -432,7 +433,7 @@ def fem_flood_loads(
     velocity_m_s: float = 2.0,
 ) -> dict[str, Any]:
     """Compute coastal/flood wave, pile, wall, debris impact, and breakaway loads."""
-    from saengine.fem import flood
+    from saengine.structural import flood
 
     root = Path(project_root)
     notes: list[str] = []
@@ -533,7 +534,7 @@ def fem_stair_crane_loads(project_root: str) -> dict[str, Any]:
 
 def fem_load_combinations(project_root: str) -> dict[str, Any]:
     """List code strength, service, allowable, and configured load combinations."""
-    from saengine.fem import combinations
+    from saengine.structural import combinations
 
     root = Path(project_root)
     notes: list[str] = []
@@ -585,7 +586,7 @@ def fem_load_combinations(project_root: str) -> dict[str, Any]:
 
 def fem_spectral_hazard(project_root: str, *, damping: float = 0.05) -> dict[str, Any]:
     """Compute site spectral hazard curve (mapped or zone-based) under the active code pack."""
-    from saengine.fem import loads, spectral_hazard
+    from saengine.structural import loads, spectral_hazard
 
     root = Path(project_root)
     notes: list[str] = []
@@ -632,7 +633,7 @@ def fem_spectral_hazard(project_root: str, *, damping: float = 0.05) -> dict[str
 
 def fem_seismic_summary(project_root: str) -> dict[str, Any]:
     """Summarize Seismic Design Category, drift limits, PGA, and analyzed seismic response."""
-    from saengine.fem import seismic_design
+    from saengine.structural import seismic_design
 
     root = Path(project_root)
     notes: list[str] = []
@@ -690,7 +691,7 @@ def fem_seismic_summary(project_root: str) -> dict[str, Any]:
 
 def fem_ground_motions(project_root: str, *, procedure: str = "linear") -> dict[str, Any]:
     """Inspect ground-motion scaling rules, suite requirements, and configured records."""
-    from saengine.fem import records
+    from saengine.structural import records
 
     root = Path(project_root)
     notes: list[str] = []
@@ -728,7 +729,7 @@ def fem_ground_motions(project_root: str, *, procedure: str = "linear") -> dict[
 
 def fem_linear_time_history(project_root: str) -> dict[str, Any]:
     """List linear time-history transient load cases and response summaries if analyzed."""
-    from saengine.fem import linear_time_history
+    from saengine.structural import linear_time_history
 
     root = Path(project_root)
     notes: list[str] = []
@@ -759,7 +760,7 @@ def fem_linear_time_history(project_root: str) -> dict[str, Any]:
 
 def fem_irregularities(project_root: str) -> dict[str, Any]:
     """Run pre-analysis plan/vertical regularity check and post-analysis irregularity checks."""
-    from saengine.fem import irregularity, seismic_regularity
+    from saengine.structural import irregularity, seismic_regularity
 
     root = Path(project_root)
     notes: list[str] = []
@@ -813,7 +814,7 @@ def fem_irregularities(project_root: str) -> dict[str, Any]:
 
 def fem_torsional_effects(project_root: str) -> dict[str, Any]:
     """Evaluate code torsional amplification rules and accidental eccentricity diaphragm groups."""
-    from saengine.fem import combinations, torsional_effects
+    from saengine.structural import combinations, torsional_effects
 
     root = Path(project_root)
     notes: list[str] = []
@@ -846,7 +847,7 @@ def fem_torsional_effects(project_root: str) -> dict[str, Any]:
 
 def fem_two_level_seismic(project_root: str) -> dict[str, Any]:
     """Compute code two-level seismic performance grade and rare-earthquake drift criteria."""
-    from saengine.fem import seismic_design, two_level_seismic
+    from saengine.structural import seismic_design, two_level_seismic
 
     root = Path(project_root)
     notes: list[str] = []
@@ -882,7 +883,7 @@ def fem_two_level_seismic(project_root: str) -> dict[str, Any]:
 
 def fem_floor_spectra(project_root: str) -> dict[str, Any]:
     """Compute nonstructural floor acceleration response spectra ordinates."""
-    from saengine.fem import floor_spectra
+    from saengine.structural import floor_spectra
 
     root = Path(project_root)
     notes: list[str] = []
@@ -906,7 +907,8 @@ def fem_floor_spectra(project_root: str) -> dict[str, Any]:
 
 def fem_isolation_dampers(project_root: str) -> dict[str, Any]:
     """Inspect base isolation bearings, supplemental damper braces, and design summaries."""
-    from saengine.fem import dampers, isolation
+    from saengine.fem import dampers
+    from saengine.structural import isolation
 
     root = Path(project_root)
     notes: list[str] = []
@@ -952,7 +954,7 @@ def fem_isolation_dampers(project_root: str) -> dict[str, Any]:
 
 def fem_wind_speed_factors(project_root: str, *, height_m: float = 0.0) -> dict[str, Any]:
     """Compute height-wise basic/design wind speed factors and velocity pressures."""
-    from saengine.fem import loads, wind_speed_factors
+    from saengine.structural import loads, wind_speed_factors
 
     root = Path(project_root)
     notes: list[str] = []
@@ -1011,7 +1013,8 @@ def fem_gust_response(
     project_root: str, *, frequency_hz: float = 1.0, damping: float = 0.02
 ) -> dict[str, Any]:
     """Compute rigid vs. flexible gust response factor and dynamic wind applicability."""
-    from saengine.fem import gust_response, loads
+    from saengine.fem import gust_response
+    from saengine.structural import loads
 
     root = Path(project_root)
     notes: list[str] = []
@@ -1062,7 +1065,7 @@ def fem_gust_response(
 
 def fem_peak_velocity_pressure(project_root: str) -> dict[str, Any]:
     """Compute terrain roughness terms, peak velocity pressure q_p(z), and structural factor."""
-    from saengine.fem import peak_velocity_pressure
+    from saengine.structural import peak_velocity_pressure
 
     root = Path(project_root)
     notes: list[str] = []
@@ -1099,7 +1102,8 @@ def fem_local_pressures(
     project_root: str, *, tributary_area_m2: float = 10.0, parapet_m: float = 1.0
 ) -> dict[str, Any]:
     """Compute local cladding and components (C&C) net wind pressures across roof and wall zones."""
-    from saengine.fem import loads, local_pressures
+    from saengine.fem import local_pressures
+    from saengine.structural import loads
 
     root = Path(project_root)
     notes: list[str] = []
@@ -1179,7 +1183,7 @@ def fem_open_structures(
     height_m: float = 15.0,
 ) -> dict[str, Any]:
     """Compute wind force coefficients for open lattice towers, free roofs, and solid signs."""
-    from saengine.fem import loads, open_wind
+    from saengine.structural import loads, open_wind
 
     root = Path(project_root)
     notes: list[str] = []
@@ -1282,8 +1286,9 @@ def fem_nonlinear_history(project_root: str) -> dict[str, Any]:
 
 def fem_p_delta_buckling(project_root: str) -> dict[str, Any]:
     """Inspect P-Delta / Direct Analysis options and elastic/inelastic buckling factors."""
-    from saengine.fem import buckling, second_order
+    from saengine.fem import buckling
     from saengine.rpc import handlers
+    from saengine.structural import second_order
 
     root = Path(project_root)
     notes: list[str] = []
@@ -1381,7 +1386,7 @@ def fem_creep_shrinkage(
     fck_mpa: float = 28.0,
 ) -> dict[str, Any]:
     """Compute time-dependent creep coefficient phi, free shrinkage strain, and E/f_c growth."""
-    from saengine.fem import concrete_time
+    from saengine.structural import concrete_time
 
     root = Path(project_root)
     notes: list[str] = []
@@ -1498,7 +1503,7 @@ def fem_ssi_springs(
 
 def fem_sway_drift(project_root: str) -> dict[str, Any]:
     """Inspect code wind sway criteria, storey drift limits, and foundation overturning."""
-    from saengine.fem import serviceability
+    from saengine.structural import serviceability
 
     root = Path(project_root)
     notes: list[str] = []
@@ -1575,7 +1580,7 @@ def fem_floor_vibration(
 
 def fem_differential_settlement(project_root: str, *, thermal: bool = False) -> dict[str, Any]:
     """List support differential settlement load combinations and code clause references."""
-    from saengine.fem import settlement
+    from saengine.structural import settlement
 
     root = Path(project_root)
     notes: list[str] = []
@@ -1849,7 +1854,8 @@ def fem_fire_steel_connections(
     height_m: float = 12.0,
 ) -> dict[str, Any]:
     """Compute code fire-resistance ratings and bolt/weld capacities plus FE joint checks."""
-    from saengine.design import connection_fe, fire_resistance, steel_connections
+    from saengine.design import fire_resistance, steel_connections
+    from saengine.fem import connection_fe
 
     root = Path(project_root)
     notes: list[str] = []
@@ -1933,7 +1939,7 @@ def bim_sync_stamps(project_root: str) -> dict[str, Any]:
 
 def bim_detailing_model(project_root: str) -> dict[str, Any]:
     """Build or inspect the concrete detailing model (bar marks, cutoffs, development lengths)."""
-    from saengine.drawings import detailing
+    from saengine.design import detailing
 
     root = Path(project_root)
     notes: list[str] = []
@@ -1960,7 +1966,8 @@ def bim_detailing_model(project_root: str) -> dict[str, Any]:
 
 def bim_rebar_cages(project_root: str) -> dict[str, Any]:
     """Generate 3D reinforcement cages and run bar congestion / layer-spacing checks."""
-    from saengine.drawings import cages, detailing
+    from saengine.design import detailing
+    from saengine.drawings import cages
 
     root = Path(project_root)
     notes: list[str] = []
@@ -1992,7 +1999,7 @@ def bim_rebar_cages(project_root: str) -> dict[str, Any]:
 
 def bim_bar_bending_schedule(project_root: str) -> dict[str, Any]:
     """Generate BS 8666 / ACI / BNBC bar bending schedule (BBS) and shape key summary."""
-    from saengine.drawings import bbs, detailing
+    from saengine.design import bbs, detailing
 
     root = Path(project_root)
     notes: list[str] = []
@@ -2055,7 +2062,8 @@ def _load_arch(root: Path, notes: list[str]) -> Any:
 
 def architecture_rooms_check(project_root: str) -> dict[str, Any]:
     """Audit architectural rooms, enclosures, areas, doors/windows, and floor-plan alignment."""
-    from saengine.library import architecture, architecture_ifc
+    from saengine.bim import architecture_ifc
+    from saengine.library import architecture
 
     root = Path(project_root)
     notes: list[str] = []
@@ -2385,7 +2393,12 @@ def documents_calculation_package(project_root: str) -> dict[str, Any]:
 def documents_clause_traceability(project_root: str) -> dict[str, Any]:
     """Collect active code pack clause references across seismic, wind, concrete, and detailing."""
     from saengine.design import crack_control, punching
-    from saengine.fem import notional_loads, pattern_live, seismic_design, wind_speed_factors
+    from saengine.structural import (
+        notional_loads,
+        pattern_live,
+        seismic_design,
+        wind_speed_factors,
+    )
 
     root = Path(project_root)
     notes: list[str] = []
@@ -2517,7 +2530,7 @@ def studies_noise_study(project_root: str) -> dict[str, Any]:
 
 def studies_phasing_summary(project_root: str) -> dict[str, Any]:
     """Inspect construction phases, design option sets, and phased BOQ split if available."""
-    from saengine.project import phasing
+    from saengine.boq import phasing
 
     root = Path(project_root)
     notes: list[str] = []
@@ -2553,7 +2566,7 @@ def studies_phasing_summary(project_root: str) -> dict[str, Any]:
 
 def studies_plot_planning(project_root: str) -> dict[str, Any]:
     """Check site plot geometry, municipal setbacks, FAR/GC coverage, and encroachments."""
-    from saengine.gis import planning, plot
+    from saengine.geo import planning, plot
 
     root = Path(project_root)
     notes: list[str] = []
@@ -2830,7 +2843,7 @@ def exports_archive_inspection(project_root: str) -> dict[str, Any]:
 
 def exports_bbs_reconciliation(project_root: str, *, tolerance: float = 0.5) -> dict[str, Any]:
     """Reconcile bar bending schedule (BBS) steel tonnage against 10 BOQ bill quantities."""
-    from saengine.drawings import bbs, detailing
+    from saengine.design import bbs, detailing
 
     root = Path(project_root)
     notes: list[str] = []

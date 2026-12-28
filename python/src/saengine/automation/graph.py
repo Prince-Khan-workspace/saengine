@@ -185,7 +185,7 @@ def _read_json(path: Path) -> Any:
 
 
 def _write_json(path: Path, value: Any) -> None:
-    from saengine.pipeline.project import write_text
+    from saengine.project.folder import write_text
 
     write_text(path, json.dumps(value, indent="\t", ensure_ascii=False) + "\n")
 
@@ -194,7 +194,7 @@ def _project(inputs: dict[str, Any], context: dict[str, Any]) -> str:
     root = inputs.get("project") or context.get("projectRoot")
     if not root:
         raise GraphError("no project: wire a project or run the graph in one")
-    from saengine.pipeline.project import ProjectError, open_project
+    from saengine.project.folder import ProjectError, open_project
 
     try:
         return str(open_project(root).root)
@@ -338,7 +338,7 @@ def _shape(i: dict[str, Any], c: dict[str, Any]) -> dict[str, Any]:
 def _insert(i: dict[str, Any], c: dict[str, Any]) -> dict[str, Any]:
     from saengine.library.shapes import insert, shape_geometry
     from saengine.library.structure import StructuralModel
-    from saengine.pipeline.project import STRUCTURE_PART, write_text
+    from saengine.project.folder import STRUCTURE_PART, write_text
 
     root = _project(i, c)
     path = Path(root) / STRUCTURE_PART.folder / str(STRUCTURE_PART.main_file)

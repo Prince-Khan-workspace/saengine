@@ -1,4 +1,4 @@
-"""The plot of the soil report's site (:mod:`saengine.gis.plot`): its area in m², katha and
+"""The plot of the soil report's site (:mod:`saengine.geo.plot`): its area in m², katha and
 decimal, its sides, the buildable envelope the setbacks leave, the floor plan's members outside
 them, the grid frame a new building takes, and the plot through the schema and the GIS files."""
 
@@ -11,10 +11,10 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from saengine.gis import plot
+from saengine.geo import plot
 from saengine.gis.site import gis_export, gis_import, soil_location
+from saengine.ground.report import dumps, parse
 from saengine.library.soil import Site, SoilReport
-from saengine.soil.report import dumps, parse
 
 #: A 12 m × 20 m plot at the project point, the road on its first side (along +X, at y = 0).
 RECTANGLE = [[0, 0], [12000, 0], [12000, 20000], [0, 20000]]
@@ -173,7 +173,7 @@ def test_fit_frame_of_a_plot_on_its_side() -> None:
 
 
 def test_aligned_site_keeps_the_place_on_the_earth() -> None:
-    from saengine.gis.crs import Grid
+    from saengine.geo.crs import Grid
 
     turned = site(plot={"points": RECTANGLE, "road": 1, **SETBACKS})
     aligned = Site.model_validate(plot.aligned_site(turned))
@@ -280,9 +280,9 @@ def test_no_plot_no_warnings() -> None:
 
 
 def test_validation_and_run_all_report_them(tmp_path: Path) -> None:
-    from saengine.pipeline.project import open_project
     from saengine.pipeline.run_all import _plot_checks
     from saengine.pipeline.validate import validate_part
+    from saengine.project.folder import open_project
 
     for folder, name, data in (
         ("01 Soil Report", "soil-report.json", json.loads(dumps(SoilReport(site=site())))),

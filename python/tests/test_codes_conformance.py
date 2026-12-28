@@ -150,7 +150,7 @@ def test_bar_names_and_masses_resolve(pack_id: str):
 
 @pytest.mark.parametrize("pack_id", ALL)
 def test_seismic_and_wind_combinations_or_not_covered(pack_id: str):
-    from saengine.fem import seismic_design
+    from saengine.structural import seismic_design
 
     pack = registry.load(pack_id)
     declared = {a for f in pack._chain for a in (f.manifest.notCovered or [])}

@@ -113,7 +113,10 @@ def test_shear_alpha_cc_and_nu_cap():
 
 
 def test_de_velocity_pressure_profiles():
-    from saengine.fem.peak_velocity_pressure import peak_velocity_pressure, simplified_pressure
+    from saengine.structural.peak_velocity_pressure import (
+        peak_velocity_pressure,
+        simplified_pressure,
+    )
 
     with code_context.using(registry.load("eurocodes-de")):
         qb = 0.5 * 1.25 * 25.0**2 / 1000
@@ -133,7 +136,7 @@ def test_de_velocity_pressure_profiles():
 def test_ground_snow_by_zone_and_altitude():
     from types import SimpleNamespace
 
-    from saengine.fem.snow_load import ground_snow
+    from saengine.structural.snow_load import ground_snow
 
     def settings(zone, altitude):
         return SimpleNamespace(
@@ -155,8 +158,8 @@ def test_ground_snow_by_zone_and_altitude():
 
 
 def _derive(tmp_path, spec, site=None):
-    from saengine.pipeline.project import open_project
     from saengine.pipeline.run_all import DERIVATION_INPUTS
+    from saengine.project.folder import open_project
     from saengine.project.new_building import create_building
     from saengine.rpc import handlers
 

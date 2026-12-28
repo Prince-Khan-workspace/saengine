@@ -50,7 +50,16 @@ def cantilever() -> dict:
         ],
         "materials": [{"id": 1, "type": "Elastic", "E": 1e13}],
         "sections": [
-            {"id": 1, "type": "ElasticSection", "E": E, "A": A, "Iy": IY, "Iz": IZ, "G": G, "J": J}
+            {
+                "id": 1,
+                "type": "ElasticSection",
+                "E": E,
+                "A": A,
+                "Iy": IY,
+                "Iz": IZ,
+                "G": G,
+                "J": J,
+            }
         ],
         "elements": [
             {
@@ -161,10 +170,14 @@ def test_parse_dat() -> None:
 
 def test_translation(ir: dict, tmp_path: Path) -> None:
     assert [f["rigid"] for f in ir["frames"]] == [[0.2, 0.0], [0.0, 0.0]]
-    assert ir["twins"] == [{"main": 2, "twin": 3, "dofs": [1, 2, 3, 4, 5, 6], "penalty": 1e13}]
+    assert ir["twins"] == [
+        {"main": 2, "twin": 3, "dofs": [1, 2, 3, 4, 5, 6], "penalty": 1e13}
+    ]
     assert ir["cases"]["D"]["element"] == [[2, pytest.approx([0.0, 0.0, -W])]]
     groups = {a["code"]: a["group"] for a in ir["analyses"]}
-    assert groups["D"] != groups["Modal"]  # the modal case has its own (cracked) sections
+    assert (
+        groups["D"] != groups["Modal"]
+    )  # the modal case has its own (cracked) sections
     modal = next(g for g in ir["groups"] if g["name"] == groups["Modal"])
     assert modal["frameSections"]["1"]["Iy"] == pytest.approx(IY * 0.5)
     group = next(g for g in ir["groups"] if g["name"] == groups["D"])
@@ -192,13 +205,17 @@ def _tip_deflection() -> float:
 @pytest.mark.skipif(not os.environ.get("CROSSCHECK_CCX"), reason="CalculiX not set up")
 def test_ccx_cantilever(ir: dict, tmp_path: Path) -> None:
     (tmp_path / "ir.json").write_text(json.dumps(ir))
-    res = run_ccx.run(ir, Path(os.environ["CROSSCHECK_CCX"]), tmp_path / "ccx", threads=1)
+    res = run_ccx.run(
+        ir, Path(os.environ["CROSSCHECK_CCX"]), tmp_path / "ccx", threads=1
+    )
     tip = res["cases"]["D"]["disp"].get("4") or [0, 0, 0]
     assert -tip[2] == pytest.approx(_tip_deflection(), rel=1e-3)
     assert res["cases"]["D"]["reactions"][2] == pytest.approx(P + W * 2.0, rel=1e-5)
 
 
-@pytest.mark.skipif(not os.environ.get("CROSSCHECK_PYNITE_PYTHON"), reason="PyNite not set up")
+@pytest.mark.skipif(
+    not os.environ.get("CROSSCHECK_PYNITE_PYTHON"), reason="PyNite not set up"
+)
 def test_pynite_cantilever(ir: dict, tmp_path: Path) -> None:
     (tmp_path / "ir.json").write_text(json.dumps(ir))
     out = tmp_path / "pynite.json"

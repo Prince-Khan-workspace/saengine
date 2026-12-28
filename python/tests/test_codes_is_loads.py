@@ -95,14 +95,14 @@ def test_response_reduction_factors(pack):
     ],
 )
 def test_spectrum_sa_g(pack, site, period, static, rs):
-    from saengine.fem import loads as fl
+    from saengine.structural import loads as fl
 
     assert fl.normalized_spectrum(period, site, static=True) == pytest.approx(static, abs=1e-4)
     assert fl.normalized_spectrum(period, site) == pytest.approx(rs, abs=1e-4)
 
 
 def test_design_horizontal_acceleration(pack):
-    from saengine.fem import loads as fl
+    from saengine.structural import loads as fl
 
     # Ah = (Z/2)(I/R)(Sa/g): zone IV, I 1.2, R 5, soil II, T 1.0 s: 0.12 × 0.24 × 1.36.
     assert fl.design_acceleration(1.0, "II", 0.24, 1.2, 5.0, static=True) == pytest.approx(
@@ -111,7 +111,7 @@ def test_design_horizontal_acceleration(pack):
 
 
 def test_approximate_period(pack):
-    from saengine.fem import loads as fl
+    from saengine.structural import loads as fl
 
     # Clause 7.6.2 (a) bare RC frame 0.075 h^0.75, steel 0.085 h^0.75; (c) 0.09 h / √d.
     assert fl.approximate_period(20.0, "rcSmf") == pytest.approx(0.075 * 20**0.75)
@@ -120,7 +120,7 @@ def test_approximate_period(pack):
 
 
 def test_base_shear_rules(pack):
-    from saengine.fem import loads as fl
+    from saengine.structural import loads as fl
 
     # Clause 7.2.2 Table 7: least VB / W by zone.
     assert [fl.minimum_base_share(z) for z in (2, 3, 4, 5)] == [0.007, 0.011, 0.016, 0.024]
@@ -138,15 +138,15 @@ def test_base_shear_rules(pack):
 
 
 def test_seismic_categories_follow_the_zones(pack):
-    from saengine.fem.seismic_design import seismic_design_category
+    from saengine.structural.seismic_design import seismic_design_category
 
     assert seismic_design_category(2, "II", "II") == "B"
     assert [seismic_design_category(z, "III", "IV") for z in (3, 4, 5)] == ["C", "C", "C"]
 
 
 def test_wind_speed_factors(pack):
-    from saengine.fem import loads as fl
-    from saengine.fem import wind_speed_factors as wsf
+    from saengine.structural import loads as fl
+    from saengine.structural import wind_speed_factors as wsf
 
     # IS 875 (Part 3):2015 Table 2 (k2), Table 1 (k1), Clauses 6.4 and 7.2.
     assert wsf.height_factor(10, "2") == 1.00

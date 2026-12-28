@@ -9,8 +9,8 @@ import pytest
 from saengine.codes import context as code_context
 from saengine.design.steel import fatigue
 from saengine.fem import cranes
-from saengine.fem.combinations import crane_combinations
 from saengine.library.settings import CraneRunway, LoadCombination
+from saengine.structural.combinations import crane_combinations
 
 
 def _crane(**changes: object) -> CraneRunway:

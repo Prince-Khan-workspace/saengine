@@ -8,6 +8,7 @@ from typing import Any
 
 from saengine.codes import conformance
 from saengine.codes import context as code_context
+from saengine.codes.report_clauses import in_force
 from saengine.features import (
     FeatureContext,
     FeatureInputError,
@@ -31,7 +32,6 @@ from saengine.features.settings_common import (
 )
 from saengine.library.settings import default_project_settings
 from saengine.library.settings import problems as settings_problems
-from saengine.report.clauses import in_force
 
 
 @feature(

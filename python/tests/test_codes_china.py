@@ -76,7 +76,7 @@ def test_combinations_live_loads_and_reduction(cn):
 
 
 def test_wind_pressure_height_coefficient_and_snow(cn):
-    from saengine.fem import wind_speed_factors as wsf
+    from saengine.structural import wind_speed_factors as wsf
 
     # GB 50009 Table 8.2.1: μz terrain B 1.00 at 10 m, 1.39 at 30 m (1.000 (z/10)^0.30).
     assert wsf.height_factor(10.0, "B") ** 2 == pytest.approx(1.0, abs=1e-3)
@@ -96,7 +96,7 @@ def test_wind_pressure_height_coefficient_and_snow(cn):
 
 
 def test_influence_coefficient_spectrum_at_five_percent(cn):
-    from saengine.fem import loads as fl
+    from saengine.structural import loads as fl
 
     # Pack default group 3, class II: Tg 0.45 s (Table 5.1.4-2).
     tg = cn.table("seismic").siteClasses["II"].TC
@@ -114,8 +114,8 @@ def test_influence_coefficient_spectrum_at_five_percent(cn):
 
 
 def test_damping_adjustment_eta1_eta2_gamma(cn):
-    from saengine.fem import loads as fl
-    from saengine.fem import spectra
+    from saengine.structural import loads as fl
+    from saengine.structural import spectra
 
     rule = cn.table("seismic").designSpectrum.influence
     t = spectra.influence_terms(0.02, rule)  # GB 50011 Eqs 5.1.5-1 to -3
@@ -129,8 +129,8 @@ def test_damping_adjustment_eta1_eta2_gamma(cn):
 
 
 def test_rare_earthquake_ratio_and_minimum_shear(cn):
-    from saengine.fem import loads as fl
-    from saengine.fem import spectra
+    from saengine.structural import loads as fl
+    from saengine.structural import spectra
 
     rule = cn.table("seismic").designSpectrum.influence
     # 8 degree 0.20g (zone 4): rare αmax 0.90, Tg + 0.05 s.
@@ -164,7 +164,7 @@ def test_city_sets_the_design_earthquake_group():
 
 
 def test_drift_limits_by_structure_type(cn):
-    from saengine.fem.seismic_design import drift_limit
+    from saengine.structural.seismic_design import drift_limit
 
     assert drift_limit("II", system="rcFrame")["ratio"] == pytest.approx(1 / 550)
     assert drift_limit("II", system="rcFrameWall")["ratio"] == pytest.approx(1 / 800)
@@ -173,7 +173,7 @@ def test_drift_limits_by_structure_type(cn):
 
 
 def test_seismic_grades_and_their_factors(cn):
-    from saengine.fem.two_level_seismic import seismic_grade
+    from saengine.structural.two_level_seismic import seismic_grade
 
     # Table 6.1.2: frame, 8 degree: <= 24 m grade 2, above grade 1.
     low = seismic_grade("rcFrame", 20.0, 4, "II")
@@ -189,8 +189,8 @@ def test_seismic_grades_and_their_factors(cn):
 
 
 def test_rare_earthquake_elasto_plastic_drift(cn):
-    from saengine.fem import two_level_seismic as tl
     from saengine.library.settings import default_project_settings
+    from saengine.structural import two_level_seismic as tl
 
     settings = default_project_settings("Project", code_pack=CN)
     period = 0.8
@@ -201,7 +201,7 @@ def test_rare_earthquake_elasto_plastic_drift(cn):
     found = tl.rare_drift(drift, spectra, settings, 4, 0.16, 3)
     rule = cn.table("seismic").designSpectrum.influence
     tg = cn.table("seismic").siteClasses[settings.site.siteClass].TC
-    from saengine.fem.spectra import rare_ratio
+    from saengine.structural.spectra import rare_ratio
 
     ratio = rare_ratio(period, tg, 4, 0.16, None, rule)
     row = found["rows"][0]
@@ -214,7 +214,7 @@ def test_rare_earthquake_elasto_plastic_drift(cn):
 
 
 def test_default_pack_has_no_two_level_design():
-    from saengine.fem import two_level_seismic as tl
+    from saengine.structural import two_level_seismic as tl
 
     with code_context.using(registry.load("bnbc2020")):
         seismic = code_context.table("seismic")

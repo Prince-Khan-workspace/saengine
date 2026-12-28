@@ -6,9 +6,9 @@ from __future__ import annotations
 import pytest
 
 from saengine.library.mep import Fixtures, MepModel
-from saengine.plumbing import tables as T
-from saengine.plumbing.building import Building
-from saengine.plumbing.demand import (
+from saengine.services import plumbing_tables as T
+from saengine.services.building import Building
+from saengine.services.plumbing_demand import (
     daily_demand,
     drainage_units,
     hunter_flow,

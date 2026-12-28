@@ -61,8 +61,10 @@ def _fem(folder: Path) -> Path:
     return folder / "08 FEM"
 
 
-def _store(folder: Path, project: dict[str, Any], cases: list[int], faces: Any = None) -> Path:
-    from saengine.fem.end_zones import FACES_FILE
+def _store(
+    folder: Path, project: dict[str, Any], cases: list[int], faces: Any = None
+) -> Path:
+    from saengine.structural.end_zones import FACES_FILE
     from saengine.verification.cases.common import run_model
 
     fem = _fem(folder)
@@ -95,13 +97,22 @@ def cantilever(folder: Path) -> Path:
     )
 
     model = structure(
-        members=[{"id": "M1", "type": "BM", "start": point(0, 0, 0), "end": point(4000, 0, 0)}],
+        members=[
+            {
+                "id": "M1",
+                "type": "BM",
+                "start": point(0, 0, 0),
+                "end": point(4000, 0, 0),
+            }
+        ],
         supports=[{"id": "S1", "at": point(0, 0, 0)}],
     )
     project = derive(building(model), objects(BEAM), MATERIALS, settings()).project
     tip = node_at(project, (4.0, 0, 0))
     only_pattern(
-        project, nodal=[{"node_id": tip, "forces": [0, 0, -20e3, 0, 0, 0]}], keep_dead=True
+        project,
+        nodal=[{"node_id": tip, "forces": [0, 0, -20e3, 0, 0, 0]}],
+        keep_dead=True,
     )
     _lateral(project, tip, [0, 5e3, 0, 0, 0, 0])
     return _store(folder, project, _all_cases(project))
@@ -111,7 +122,9 @@ def _lateral(project: dict[str, Any], node: int, forces: list[float]) -> None:
     """Put ``forces`` on ``node`` as the only load of the second static case (keeping its
     name), so every model has one gravity and one lateral case."""
     statics = [a for a in project["analyses"] if a["type"] == "Static"]
-    pattern = next(p for p in project["load_patterns"] if p["id"] == statics[1]["pattern_ids"][0])
+    pattern = next(
+        p for p in project["load_patterns"] if p["id"] == statics[1]["pattern_ids"][0]
+    )
     pattern["nodal_loads"] = [{"node_id": node, "forces": forces}]
     pattern["element_loads"] = []
 
@@ -132,13 +145,33 @@ def portal(folder: Path) -> Path:
 
     model = structure(
         members=[
-            {"id": "C1", "type": "COL", "start": point(0, 0, 0), "end": point(0, 0, 3200)},
-            {"id": "C2", "type": "COL", "start": point(6000, 0, 0), "end": point(6000, 0, 3200)},
-            {"id": "B1", "type": "BM", "start": point(0, 0, 3200), "end": point(6000, 0, 3200)},
+            {
+                "id": "C1",
+                "type": "COL",
+                "start": point(0, 0, 0),
+                "end": point(0, 0, 3200),
+            },
+            {
+                "id": "C2",
+                "type": "COL",
+                "start": point(6000, 0, 0),
+                "end": point(6000, 0, 3200),
+            },
+            {
+                "id": "B1",
+                "type": "BM",
+                "start": point(0, 0, 3200),
+                "end": point(6000, 0, 3200),
+            },
         ],
-        supports=[{"id": "S1", "at": point(0, 0, 0)}, {"id": "S2", "at": point(6000, 0, 0)}],
+        supports=[
+            {"id": "S1", "at": point(0, 0, 0)},
+            {"id": "S2", "at": point(6000, 0, 0)},
+        ],
     )
-    project = derive(building(model), objects(BEAM, COLUMN), MATERIALS, settings()).project
+    project = derive(
+        building(model), objects(BEAM, COLUMN), MATERIALS, settings()
+    ).project
     _lateral(project, node_at(project, (0, 0, 3.2)), [10e3, 0, 0, 0, 0, 0])
     return _store(folder, project, _all_cases(project))
 
@@ -166,7 +199,9 @@ def offsets_beam(folder: Path) -> Path:
         settings(endOffsets=True, rigidZoneFactor=0.5, diaphragm="flexible"),
     )
     project = d.project
-    (element,) = [e for e in project["elements"] if str(e.get("name", "")).startswith("B11")]
+    (element,) = [
+        e for e in project["elements"] if str(e.get("name", "")).startswith("B11")
+    ]
     held = set(element["nodes"][:2]) | {
         n["id"] for n in project["nodes"] if abs(n["coords"][2]) < 1e-9
     }
@@ -175,11 +210,17 @@ def offsets_beam(folder: Path) -> Path:
         node["mass"] = [0.0] * 6
     project["mp_constraints"] = []
     first = project["load_patterns"][0]
-    self_weight = [x for x in first.get("element_loads", []) if x["element_id"] == element["id"]]
+    self_weight = [
+        x for x in first.get("element_loads", []) if x["element_id"] == element["id"]
+    ]
     first["nodal_loads"] = []
-    first["element_loads"] = [{"element_id": element["id"], "wx": 0.0, "wy": 0.0, "wz": -10e3}]
+    first["element_loads"] = [
+        {"element_id": element["id"], "wx": 0.0, "wy": 0.0, "wz": -10e3}
+    ]
     statics = [a for a in project["analyses"] if a["type"] == "Static"]
-    second = next(p for p in project["load_patterns"] if p["id"] == statics[1]["pattern_ids"][0])
+    second = next(
+        p for p in project["load_patterns"] if p["id"] == statics[1]["pattern_ids"][0]
+    )
     second["nodal_loads"], second["element_loads"] = [], self_weight
     project["analyses"] = statics[:2]
     return _store(folder, project, [a["id"] for a in project["analyses"]], d.faces)
@@ -225,7 +266,9 @@ def plate(folder: Path) -> Path:
     project = derive(
         building(model), objects(plate_type), MATERIALS, settings(meshSize=100)
     ).project
-    edge = set(nodes_at(project, lambda c: min(c[0], c[1], 2.0 - c[0], 2.0 - c[1]) < 1e-9))
+    edge = set(
+        nodes_at(project, lambda c: min(c[0], c[1], 2.0 - c[0], 2.0 - c[1]) < 1e-9)
+    )
     for node in project["nodes"]:
         if node["id"] in edge:
             node["restraint"] = [True, True, True, False, False, False]
@@ -301,7 +344,9 @@ MODELS: dict[str, Callable[[Path], Path]] = {
 def build(name: str, work: Path) -> Path:
     started = time.perf_counter()
     model = MODELS[name](work / name)
-    print(f"{name}: built and analysed by SAEngine in {time.perf_counter() - started:.0f} s")
+    print(
+        f"{name}: built and analysed by SAEngine in {time.perf_counter() - started:.0f} s"
+    )
     return model
 
 

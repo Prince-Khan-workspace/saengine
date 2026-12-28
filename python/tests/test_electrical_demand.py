@@ -7,11 +7,11 @@ import math
 
 import pytest
 
-from saengine.electrical import tables as T
 from saengine.electrical.demand import demand, hvac_loads
 from saengine.electrical.supply import substation_area, substation_required, transformers
 from saengine.library.mep import MepModel
-from saengine.plumbing.building import Building
+from saengine.services import electrical_tables as T
+from saengine.services.building import Building
 from saengine.verification.cases.electrical import (
     eight_storey,
     eight_storey_bim,

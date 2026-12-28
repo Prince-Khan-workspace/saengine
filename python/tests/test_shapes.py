@@ -10,9 +10,9 @@ import pytest
 from pydantic import ValidationError
 from test_structure import CANOPY, OBJECTS
 
+from saengine.bim.ifc import export_ifc
 from saengine.library import default_material_library
 from saengine.library.bim import generate_from_structure, source_stamp
-from saengine.library.ifc import export_ifc
 from saengine.library.importers import ImportOptions, import_geometry
 from saengine.library.script import TEMPLATE, run_script
 from saengine.library.shapes import (

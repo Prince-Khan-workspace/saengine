@@ -148,7 +148,7 @@ def test_joints_by_en1993_1_8(ec):
 
 
 def test_sway_imperfection(ec):
-    from saengine.fem import notional_loads as nl
+    from saengine.structural import notional_loads as nl
 
     # 5.3.2(3): φ = φ0 αh αm, φ0 = 1/200, αh = 2/√h >= 2/3 (h = 12 m: 0.577 -> 2/3)
     assert nl.sway_coefficient(12.0) == pytest.approx(0.005 * 0.6667)

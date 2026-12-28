@@ -7,7 +7,6 @@ from pathlib import Path
 
 from test_fem_derive import OBJECTS, PLAN, SETTINGS
 
-from saengine.fem.derive import stamp
 from saengine.library import default_material_library
 from saengine.library.bim import generate
 from saengine.library.settings import (
@@ -16,6 +15,7 @@ from saengine.library.settings import (
     soil_site_class,
 )
 from saengine.rpc import handlers
+from saengine.structural.model_basics import stamp
 
 PLACEHOLDER = '{"schema": 1, "part": "soil"}'
 

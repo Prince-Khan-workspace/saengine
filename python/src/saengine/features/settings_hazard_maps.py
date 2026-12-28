@@ -7,6 +7,7 @@ import math
 from typing import Any
 
 from saengine.codes import context as code_context
+from saengine.codes.report_clauses import in_force
 from saengine.features import (
     FeatureContext,
     FeatureInputError,
@@ -24,10 +25,9 @@ from saengine.features.settings_common import (
     project_derived,
     safe_table,
 )
-from saengine.gis import hazard_lookup
-from saengine.gis import towns as gis_towns
-from saengine.gis.crs import haversine_km
-from saengine.report.clauses import in_force
+from saengine.geo import hazard_lookup
+from saengine.geo import towns as gis_towns
+from saengine.geo.crs import haversine_km
 
 
 @feature(

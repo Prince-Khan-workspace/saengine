@@ -53,7 +53,8 @@ for _source in reversed(SOURCES):
         sys.path.insert(0, str(_source))
 # The solver runs in a child Python: it must import the same checkout.
 os.environ["PYTHONPATH"] = os.pathsep.join(
-    [str(s) for s in SOURCES] + [p for p in os.environ.get("PYTHONPATH", "").split(os.pathsep) if p]
+    [str(s) for s in SOURCES]
+    + [p for p in os.environ.get("PYTHONPATH", "").split(os.pathsep) if p]
 )
 
 try:
@@ -125,7 +126,9 @@ class MemorySampler:
 
     def _sample(self) -> None:
         me = psutil.Process()
-        processes: dict[int, list[Any]] = {}  # started pid -> it and its launcher's child
+        processes: dict[
+            int, list[Any]
+        ] = {}  # started pid -> it and its launcher's child
         looks: dict[int, int] = {}
         while True:
             own = me.memory_info().rss
@@ -134,7 +137,10 @@ class MemorySampler:
                 try:
                     if pid not in processes:
                         processes[pid] = [psutil.Process(pid)]
-                    if looks.get(pid, 0) < self.LAUNCHER_LOOKS and len(processes[pid]) == 1:
+                    if (
+                        looks.get(pid, 0) < self.LAUNCHER_LOOKS
+                        and len(processes[pid]) == 1
+                    ):
                         looks[pid] = looks.get(pid, 0) + 1
                         processes[pid] += processes[pid][0].children()
                 except psutil.Error:
@@ -185,7 +191,9 @@ def snapshot(root: Path) -> dict[str, tuple[int, int]]:
     return files
 
 
-def written(before: dict[str, tuple[int, int]], after: dict[str, tuple[int, int]]) -> dict:
+def written(
+    before: dict[str, tuple[int, int]], after: dict[str, tuple[int, int]]
+) -> dict:
     """The files a step wrote: their count, total size and the ten largest."""
     changed = {p: s for p, (s, t) in after.items() if before.get(p) != (s, t)}
     largest = sorted(changed.items(), key=lambda item: -item[1])[:10]
@@ -223,7 +231,12 @@ def tracked_children(prefix: Path | None):
                 args = list(args)
                 if "opensees_studio.run" in args and "-m" in args:
                     at = args.index("-m")
-                    args[at:at] = ["-m", "cProfile", "-o", f"{prefix}-{len(started) + 1}.prof"]
+                    args[at:at] = [
+                        "-m",
+                        "cProfile",
+                        "-o",
+                        f"{prefix}-{len(started) + 1}.prof",
+                    ]
             super().__init__(args, *rest, **kwargs)
             started.append(self.pid)
 
@@ -345,7 +358,9 @@ def measure(
 # ─────────────────────────────── the benchmark ───────────────────────────────
 
 
-def generate(case: str, folder: Path, profiles: Path | None, trace: bool) -> tuple[Path, dict]:
+def generate(
+    case: str, folder: Path, profiles: Path | None, trace: bool
+) -> tuple[Path, dict]:
     from saengine.project.new_building import create_building
 
     if folder.exists():
@@ -355,7 +370,9 @@ def generate(case: str, folder: Path, profiles: Path | None, trace: bool) -> tup
         "generate", lambda: create_building(CASES[case], folder), profiles, trace
     )
     if result is None:
-        raise SystemExit(f"{case}: the building could not be generated: {record.get('error')}")
+        raise SystemExit(
+            f"{case}: the building could not be generated: {record.get('error')}"
+        )
     record["counts"] = (result.get("summary") or {}).get("counts") or {}
     record["notes"] = len(result.get("notes") or [])
     return Path(result["root"]), record
@@ -370,12 +387,12 @@ def propose_bars(
     save: Any,
 ) -> None:
     """Design Reinforcement before the design step (#409), as an engineer does on a new
-    building: the bars proposed from the analysis (``saengine.design.design_proposal``, its
-    default "keep shared types") applied to the part files (``saengine.design.apply_proposal``,
+    building: the bars proposed from the analysis (``saengine.fem.proposal.design_proposal``, its
+    default "keep shared types") applied to the part files (``saengine.fem.proposal.apply_proposal``,
     pure), measured as the record ``propose``. Run All itself never writes bars; this is the
     engineer's Apply. Skipped when the analysis has not run."""
     from saengine.codes import context as code_context
-    from saengine.design import apply_proposal, design_proposal
+    from saengine.fem.proposal import apply_proposal, design_proposal
 
     model = root / "08 FEM" / "model.osmodel"
     out = model.parent / "model.results"
@@ -420,14 +437,16 @@ def run_steps(
     """Runs and measures the ``steps`` into ``records``, calling ``save()`` after each one (a
     long run stopped half-way keeps what it measured)."""
     from saengine.codes import context as code_context
-    from saengine.pipeline.project import open_project
     from saengine.pipeline.run_all import run_all
+    from saengine.project.folder import open_project
 
     for step in steps:
         if step == "design":
             propose_bars(root, profiles, trace, log, records, save)
         log(f"  step {step} ...")
-        project = open_project(root)  # each step reads the files afresh, as a new run would
+        project = open_project(
+            root
+        )  # each step reads the files afresh, as a new run would
 
         def call(step: str = step, project: Any = project) -> Any:
             with code_context.project(project.root):
@@ -460,7 +479,9 @@ def _plain(value: Any) -> Any:
     return json.loads(json.dumps(value, default=str))
 
 
-def payloads(root: Path, profiles: Path | None, trace: bool, log: Any) -> list[dict[str, Any]]:
+def payloads(
+    root: Path, profiles: Path | None, trace: bool, log: Any
+) -> list[dict[str, Any]]:
     """The backend calls the workbench makes to show a finished run, each timed with the size of
     its JSON answer (and the time ``json.dumps`` takes, as the RPC server serialises it)."""
     from saengine.fem import result_tables
@@ -480,7 +501,9 @@ def payloads(root: Path, profiles: Path | None, trace: bool, log: Any) -> list[d
         index = result_tables.table_index(folder, project)
         for item in index.get("results", []):
             for table in item.get("tables", []):
-                return result_tables.result_table(folder, project, item["key"], table["id"])
+                return result_tables.result_table(
+                    folder, project, item["key"], table["id"]
+                )
         return None
 
     calls: list[tuple[str, Any]] = [
@@ -491,7 +514,10 @@ def payloads(root: Path, profiles: Path | None, trace: bool, log: Any) -> list[d
         ("fem/seismicDesign", lambda: H.seismic_design(folder, project)),
         ("fem/secondOrder", lambda: H.second_order_summary(folder, project)),
         # The member window asks for its own column only (#408).
-        ("fem/columnInteraction", lambda: H.column_interaction(folder, project, member)),
+        (
+            "fem/columnInteraction",
+            lambda: H.column_interaction(folder, project, member),
+        ),
         ("design/required", lambda: H.design_required(folder, project)),
         ("drawings/list", lambda: H.drawings_list(str(root))),
     ]
@@ -509,7 +535,9 @@ def payloads(root: Path, profiles: Path | None, trace: bool, log: Any) -> list[d
         modes = [m["number"] for m in item.get("modes", [])][:3] or [None]
         for mode in modes:
             key = item["key"]
-            label = f"results-view-{key.replace(':', '-')}" + (f"-m{mode}" if mode else "")
+            label = f"results-view-{key.replace(':', '-')}" + (
+                f"-m{mode}" if mode else ""
+            )
             _, record = _payload(
                 label, lambda key=key, mode=mode: H.result_view(folder, project, key, mode),
                 profiles if not views else None, trace,
@@ -532,7 +560,10 @@ def payloads(root: Path, profiles: Path | None, trace: bool, log: Any) -> list[d
     # A member's detail window: the first column of the model.
     if member:
         _, record = _payload(
-            "fem/memberForces", lambda: H.member_forces(folder, project, member), profiles, trace
+            "fem/memberForces",
+            lambda: H.member_forces(folder, project, member),
+            profiles,
+            trace,
         )
         record["member"] = member
         records.append(record)
@@ -549,7 +580,9 @@ def payloads(root: Path, profiles: Path | None, trace: bool, log: Any) -> list[d
     return records
 
 
-def _payload(name: str, call: Any, profiles: Path | None, trace: bool) -> tuple[Any, dict]:
+def _payload(
+    name: str, call: Any, profiles: Path | None, trace: bool
+) -> tuple[Any, dict]:
     label = name.replace("/", "-")
     value, record = measure(label, call, profiles, trace)
     record["call"] = name
@@ -609,7 +642,12 @@ def bench(case: str, out: Path, args: argparse.Namespace) -> dict[str, Any]:
             # The analysis model and its results go, so that every step has its work to do (the
             # bill is measured again only if it was never measured: it is current otherwise).
             fem = root / "08 FEM"
-            for name in ("model.osmodel", "pushover.osmodel", "thermal.json", "ssi.json"):
+            for name in (
+                "model.osmodel",
+                "pushover.osmodel",
+                "thermal.json",
+                "ssi.json",
+            ):
                 (fem / name).unlink(missing_ok=True)
             shutil.rmtree(fem / "model.results", ignore_errors=True)
     else:
@@ -617,7 +655,9 @@ def bench(case: str, out: Path, args: argparse.Namespace) -> dict[str, Any]:
         root, record["generate"] = generate(case, folder, profiles, args.tracemalloc)
     record["root"] = str(root)
     steps = args.steps or list(STEP_IDS)
-    target = folder / ("bench.json" if not args.payloads_only else "bench-payloads.json")
+    target = folder / (
+        "bench.json" if not args.payloads_only else "bench-payloads.json"
+    )
 
     def save() -> None:
         target.write_text(json.dumps(record, indent=1, default=str), encoding="utf-8")
@@ -666,7 +706,9 @@ def summary(out: Path) -> str:
     for record in records:
         model = record.get("model") or {}
         total = sum(s["seconds"] for s in record.get("steps", []))
-        types = ", ".join(f"{k} {v:,}" for k, v in (model.get("elementTypes") or {}).items())
+        types = ", ".join(
+            f"{k} {v:,}" for k, v in (model.get("elementTypes") or {}).items()
+        )
         lines += [
             (
                 f"### {record['case']} ({record['spec']['system']}, "
@@ -687,15 +729,19 @@ def summary(out: Path) -> str:
             "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
         ]
         generated = record.get("generate")
-        steps = ([{"step": "generate", "status": "ok", **generated}] if generated else []) + list(
-            record.get("steps", [])
-        )
+        steps = (
+            [{"step": "generate", "status": "ok", **generated}] if generated else []
+        ) + list(record.get("steps", []))
         for step in steps:
             load = step.get("machineCpuPercent")
             # The process keeps what an earlier step allocated: the step's own need is its
             # peak above the memory it started with.
             peak, before = step.get("peakRssMB"), step.get("rssBeforeMB")
-            growth = round(peak - before, 1) if peak is not None and before is not None else None
+            growth = (
+                round(peak - before, 1)
+                if peak is not None and before is not None
+                else None
+            )
             lines.append(
                 f"| {step['step']} | {step.get('status', 'error')} | {_fmt(step['seconds'])} | "
                 f"{_fmt(step['cpuSeconds'])} | {_fmt(step.get('childCpuSeconds'))} | "
@@ -716,10 +762,14 @@ def summary(out: Path) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("cases", nargs="*", help="the buildings (see --list)")
-    parser.add_argument("--out", type=Path, help="the scratch folder (outside the repository)")
+    parser.add_argument(
+        "--out", type=Path, help="the scratch folder (outside the repository)"
+    )
     parser.add_argument("--list", action="store_true", help="list the buildings")
     parser.add_argument("--steps", nargs="+", help="some Run All steps only")
-    parser.add_argument("--no-profile", action="store_true", help="time without cProfile")
+    parser.add_argument(
+        "--no-profile", action="store_true", help="time without cProfile"
+    )
     parser.add_argument("--tracemalloc", action="store_true",
                         help="also the peak of Python allocations (slows the run down)")  # fmt: skip
     parser.add_argument("--keep", action="store_true",
@@ -730,8 +780,12 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="only the workbench's payloads, on a finished run (implies --keep)",
     )
-    parser.add_argument("--no-payloads", action="store_true", help="the Run All steps only")
-    parser.add_argument("--summary", action="store_true", help="print the tables of --out")
+    parser.add_argument(
+        "--no-payloads", action="store_true", help="the Run All steps only"
+    )
+    parser.add_argument(
+        "--summary", action="store_true", help="print the tables of --out"
+    )
     args = parser.parse_args(argv)
     if args.list:
         for name, item in CASES.items():
@@ -740,14 +794,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.out is None:
         parser.error("--out is required")
     if args.summary:
-        sys.stdout.reconfigure(encoding="utf-8")  # the tables' dashes, on a Windows console too
+        sys.stdout.reconfigure(
+            encoding="utf-8"
+        )  # the tables' dashes, on a Windows console too
         print(summary(args.out))
         return 0
     if args.payloads_only:
         args.keep = True
     unknown = [c for c in args.cases if c not in CASES]
     if unknown or not args.cases:
-        parser.error(f"give buildings of --list (unknown: {', '.join(unknown) or 'none given'})")
+        parser.error(
+            f"give buildings of --list (unknown: {', '.join(unknown) or 'none given'})"
+        )
     import opensees_studio
     import saengine
 

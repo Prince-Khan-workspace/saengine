@@ -25,10 +25,10 @@ from saengine.boq.construction_schedule import (
     to_csv,
     to_mspdi,
 )
-from saengine.boq.quantities import GROUPS
 from saengine.boq.takeoff import Takeoff, bill_items, calibrate, measure, scale_of
 from saengine.gis.terrain import cut_fill, elevation_at, read_xyz, triangulate
 from saengine.library.bim import BuildingModel
+from saengine.library.quantity_rules import GROUPS
 
 
 def _building() -> BuildingModel:
@@ -215,7 +215,7 @@ def test_takeoff_uses_the_drawing_scale_without_calibration() -> None:
 
 
 def test_phase_status_and_bill() -> None:
-    from saengine.project.phasing import Phasing, phase_bill, status_in, visible_in
+    from saengine.boq.phasing import Phasing, phase_bill, status_in, visible_in
 
     ph = Phasing.model_validate(
         {"elements": {"C1": {"created": "existing", "demolished": "new"},
@@ -238,7 +238,7 @@ def test_phase_status_and_bill() -> None:
 
 
 def test_phasing_rejects_demolition_before_creation() -> None:
-    from saengine.project.phasing import Phasing
+    from saengine.boq.phasing import Phasing
 
     with pytest.raises(ValueError, match="demolished before"):
         Phasing.model_validate({"elements": {"C1": {"created": "new", "demolished": "existing"}}})
@@ -343,8 +343,8 @@ def test_road_noise_crtn_form() -> None:
 def test_pricer_and_bar_mass() -> None:
     """Unit prices come from the schedule of rates as the costing finds them (a rate per cft
     prices m³ x 35.3147); bars weigh π d²/4 x 7850 kg/m³ along the member."""
-    from saengine.boq.costing import RateSchedule
-    from saengine.design.cost_optimisation import Pricer, bar_kg
+    from saengine.fem.cost_optimisation import Pricer, bar_kg
+    from saengine.library.costing import RateSchedule
 
     schedule = RateSchedule.model_validate(
         {"items": [{"code": "1", "description": "Concrete", "unit": "cft", "rate": 10,
@@ -359,7 +359,7 @@ def test_pricer_and_bar_mass() -> None:
 
 
 def test_apply_optimisation_changes_only_cheaper_accepted_groups() -> None:
-    from saengine.design.cost_optimisation import apply_optimisation
+    from saengine.fem.cost_optimisation import apply_optimisation
 
     objects = {"objects": [
         {"id": "B1", "kind": "beam", "material": "C25",

@@ -54,7 +54,7 @@ def test_zones_sites_and_importance(pack):
 
 
 def test_base_shear_coefficient_and_top_force(pack):
-    from saengine.fem import loads as fl
+    from saengine.structural import loads as fl
 
     # V/W = Z I C / R, C = 1.25 S / T^(2/3) <= 2.75 (Sec 2.5.6), C/R >= 0.075.
     for site, s in (("SA", 1.0), ("SC", 1.2), ("SD", 1.5), ("SE", 2.0)):
@@ -79,7 +79,7 @@ def test_base_shear_coefficient_and_top_force(pack):
 
 
 def test_wind_pressure_by_cz_and_cg(pack):
-    from saengine.fem import wind_speed_factors as wsf
+    from saengine.structural import wind_speed_factors as wsf
 
     # qz = 47.2e-6 CI Cz Vb² (km/h), pz = CG Cp qz: exposure B at 10 m.
     z, alpha, zg, d0 = 10.0, 7.0, 274.32, 0.005
@@ -107,7 +107,7 @@ def test_combinations_and_phi(pack):
 
 
 def test_default_pack_is_unchanged():
-    from saengine.fem import loads as fl
+    from saengine.structural import loads as fl
 
     with code_context.using(registry.load("bnbc2020")):
         rule = code_context.table("seismic").designSpectrum
@@ -150,8 +150,8 @@ def test_generated_building_derives_under_the_pack():
     # Dhaka: zone 2, Z 0.15; T = Ct hn^(3/4).
     system = settings.seismic.system
     with code_context.using(registry.load(PACK)):
-        from saengine.fem import loads as fl
         from saengine.library.settings import derived
+        from saengine.structural import loads as fl
 
         values = derived(settings)
         assert values["Z"] == 0.15

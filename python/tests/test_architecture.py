@@ -9,6 +9,8 @@ import ifcopenshell
 import pytest
 from pydantic import ValidationError
 
+from saengine.bim.architecture_ifc import import_architecture
+from saengine.bim.ifc import export_ifc
 from saengine.library import FloorPlan, default_floor_plan
 from saengine.library.architecture import (
     Architecture,
@@ -18,10 +20,8 @@ from saengine.library.architecture import (
     parse,
     room_boundary,
 )
-from saengine.library.architecture_ifc import import_architecture
 from saengine.library.bim import generate
 from saengine.library.export import library_json
-from saengine.library.ifc import export_ifc
 from saengine.library.objects import ObjectLibrary
 from saengine.rpc.handlers import architecture_check, architecture_import_ifc, building_ifc
 

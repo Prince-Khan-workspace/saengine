@@ -12,11 +12,11 @@ import numpy as np
 import pytest
 
 from saengine.codes import context as code_context
-from saengine.fem import loads as fl
-from saengine.fem.combinations import wind_case_combinations
-from saengine.fem.open_wind import CladPoint, clad_structure_wind
 from saengine.library.settings import LoadCombination
 from saengine.library.shapes import PortalFrame, shape_geometry
+from saengine.structural import loads as fl
+from saengine.structural.combinations import wind_case_combinations
+from saengine.structural.open_wind import CladPoint, clad_structure_wind
 
 
 def _wind():

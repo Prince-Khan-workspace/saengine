@@ -7,6 +7,7 @@ import math
 from typing import Any
 
 from saengine.codes import context as code_context
+from saengine.codes.report_clauses import in_force
 from saengine.features import (
     FeatureContext,
     FeatureInputError,
@@ -29,7 +30,6 @@ from saengine.features.settings_common import (
     safe_table,
 )
 from saengine.library.defaults import default_material_library
-from saengine.report.clauses import in_force
 
 
 @feature(

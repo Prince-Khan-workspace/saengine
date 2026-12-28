@@ -55,10 +55,10 @@ def _last(values: Any) -> list[float]:
 def local_axes(
     a: list[float], b: list[float], vecxz: list[float] | None = None
 ) -> tuple[list[float], list[float], list[float]]:
-    """The element axes SAEngine's analysis model uses (saengine.fem.derive.local_axes), from
+    """The element axes SAEngine's analysis model uses (saengine.structural.model_basics.local_axes), from
     the element's own ``vecxz`` when it has one (a column at a skew angle)."""
     import numpy as np
-    from saengine.fem.derive import local_axes as derive_axes
+    from saengine.structural.model_basics import local_axes as derive_axes
 
     a_, b_ = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
     if vecxz is None:
@@ -94,7 +94,9 @@ def run_saengine(project: Path) -> dict[str, Any]:
         "--json",
         "-q",
     ]
-    done = subprocess.run(cmd, check=False, capture_output=True, text=True, encoding="utf-8")
+    done = subprocess.run(
+        cmd, check=False, capture_output=True, text=True, encoding="utf-8"
+    )
     try:
         doc = json.loads(done.stdout)
     except json.JSONDecodeError:
@@ -102,7 +104,9 @@ def run_saengine(project: Path) -> dict[str, Any]:
             f"saengine run-all failed (exit {done.returncode}):\n{done.stdout}\n{done.stderr}"
         ) from None
     if done.returncode not in (0, 1) or doc.get("stoppedAt"):
-        raise SystemExit(f"saengine run-all stopped: {json.dumps(doc.get('steps'), indent=1)}")
+        raise SystemExit(
+            f"saengine run-all stopped: {json.dumps(doc.get('steps'), indent=1)}"
+        )
     return doc
 
 
@@ -139,7 +143,9 @@ def _project_on(p: list[float], a: list[float], axis: list[float]) -> float:
     return sum((p[k] - a[k]) * axis[k] for k in range(3))
 
 
-def _off_line(p: list[float], a: list[float], axis: list[float], length: float) -> float:
+def _off_line(
+    p: list[float], a: list[float], axis: list[float], length: float
+) -> float:
     t = _project_on(p, a, axis)
     closest = [a[k] + axis[k] * t for k in range(3)]
     return math.dist(p, closest) if -1e-6 <= t <= length + 1e-6 else math.inf
@@ -154,11 +160,19 @@ def member_spans(bim: dict[str, Any], name: str) -> list[dict[str, Any]]:
             continue
         if e["kind"] == "column":
             x, y = e["position"]
-            stops = [e["bottom"], *[lv for lv in levels if e["bottom"] < lv < e["top"]], e["top"]]
+            stops = [
+                e["bottom"],
+                *[lv for lv in levels if e["bottom"] < lv < e["top"]],
+                e["top"],
+            ]
             story_of = {s["elevation"]: s["id"] for s in bim.get("stories", [])}
             spans = []
             for k in range(len(stops) - 1):
-                label = name if len(stops) == 2 else f"{name}@{story_of.get(stops[k + 1], k + 1)}"
+                label = (
+                    name
+                    if len(stops) == 2
+                    else f"{name}@{story_of.get(stops[k + 1], k + 1)}"
+                )
                 spans.append(
                     {
                         "label": label,
@@ -214,7 +228,9 @@ def default_members(bim: dict[str, Any]) -> list[str]:
     base = stories[0]["elevation"] if stories else 0.0
     first = stories[1]["elevation"] if len(stories) > 1 else None
     cols = sorted(
-        e["id"] for e in bim.get("elements", []) if e["kind"] == "column" and e["bottom"] == base
+        e["id"]
+        for e in bim.get("elements", [])
+        if e["kind"] == "column" and e["bottom"] == base
     )
     beams = sorted(
         e["id"]
@@ -236,10 +252,15 @@ def saengine_results(
     fem = project / "08 FEM"
     model = json.loads((fem / "model.osmodel").read_text(encoding="utf-8"))
     bim = json.loads(_read(project, "06 BIM/bim.json"))
-    settings = json.loads(_read(project, "02 Project Settings/project-settings.json") or "{}")
+    settings = json.loads(
+        _read(project, "02 Project Settings/project-settings.json") or "{}"
+    )
     out_dir = fem / "model.results"
     manifest = rs.load_manifest(out_dir)
-    results = {_case_key(e["case_name"]): rs.load_results(e, out_dir) for e in manifest["cases"]}
+    results = {
+        _case_key(e["case_name"]): rs.load_results(e, out_dir)
+        for e in manifest["cases"]
+    }
     nodes = {n["id"]: n for n in model["nodes"]}
     patterns = {p["name"]: p for p in model["load_patterns"]}
     res: dict[str, Any] = {
@@ -279,7 +300,9 @@ def saengine_results(
         "massTotal_t": sum(masses) / 1e3,
     }
     period = summary.get("period_s") or 0.0
-    res["seismic"]["k"] = 1.0 if period <= 0.5 else 2.0 if period >= 2.5 else 1 + (period - 0.5) / 2
+    res["seismic"]["k"] = (
+        1.0 if period <= 0.5 else 2.0 if period >= 2.5 else 1 + (period - 0.5) / 2
+    )
 
     # modal: periods and effective modal masses (t)
     if "Modal" in results:
@@ -298,7 +321,11 @@ def saengine_results(
             lx = float((mass[:, 0] * shape[:, 0]).sum())
             ly = float((mass[:, 1] * shape[:, 1]).sum())
             eff.append([lx * lx / mm / 1e3, ly * ly / mm / 1e3] if mm else [0.0, 0.0])
-        res["modal"] = {"periods": periods, "effMass_t": eff, "massTotal_t": mass[:, 0].sum() / 1e3}
+        res["modal"] = {
+            "periods": periods,
+            "effMass_t": eff,
+            "massTotal_t": mass[:, 0].sum() / 1e3,
+        }
 
     # storeys: centre-of-mass displacements (the diaphragms' retained nodes) and storey shears
     stories = sorted(bim.get("stories", []), key=lambda s: s["elevation"])
@@ -368,7 +395,10 @@ def saengine_results(
             subs = []
             for e in parts:
                 pi, pj = (nodes[n]["coords"] for n in e["nodes"])
-                if _off_line(pi, a, axis, length) > 1e-3 or _off_line(pj, a, axis, length) > 1e-3:
+                if (
+                    _off_line(pi, a, axis, length) > 1e-3
+                    or _off_line(pj, a, axis, length) > 1e-3
+                ):
                     continue
                 ti, tj = _project_on(pi, a, axis), _project_on(pj, a, axis)
                 lo, hi = min(ti, tj), max(ti, tj)
@@ -452,7 +482,9 @@ def _face_forces(out_dir: Path) -> dict[str, Any] | None:
 
 def mirror_input(project: Path, spans: list[dict[str, Any]]) -> dict[str, Any]:
     """The derived analysis model, flattened for the mirror build (kN, m, t)."""
-    model = json.loads((project / "08 FEM" / "model.osmodel").read_text(encoding="utf-8"))
+    model = json.loads(
+        (project / "08 FEM" / "model.osmodel").read_text(encoding="utf-8")
+    )
     bim = json.loads(_read(project, "06 BIM/bim.json"))
     nodes = {n["id"]: n for n in model["nodes"]}
     elements = {e["id"]: e for e in model["elements"]}
@@ -490,8 +522,12 @@ def mirror_input(project: Path, spans: list[dict[str, Any]]) -> dict[str, Any]:
     ]
     # A diaphragm's master node carries the story's lumped mass and loads (the seismic mass
     # lumped at the story levels, the story forces): it is kept as a joint of its diaphragm.
-    loaded = {x["node_id"] for p in model["load_patterns"] for x in p.get("nodal_loads", [])}
-    carrying = {n["id"] for n in model["nodes"] if any(n.get("mass") or []) or n["id"] in loaded}
+    loaded = {
+        x["node_id"] for p in model["load_patterns"] for x in p.get("nodal_loads", [])
+    }
+    carrying = {
+        n["id"] for n in model["nodes"] if any(n.get("mass") or []) or n["id"] in loaded
+    }
     kept = used | (retained & carrying)
     for n in model["nodes"]:
         if n["id"] in alias:
@@ -500,7 +536,12 @@ def mirror_input(project: Path, spans: list[dict[str, Any]]) -> dict[str, Any]:
             continue  # the diaphragm's master node: the other program makes its own
         mass = [v / 1e3 for v in n.get("mass", [0.0] * 6)]
         out["nodes"].append(
-            {"id": n["id"], "xyz": n["coords"], "mass": mass, "restraint": n["restraint"]}
+            {
+                "id": n["id"],
+                "xyz": n["coords"],
+                "mass": mass,
+                "restraint": n["restraint"],
+            }
         )
     # sections and the cracked overrides of each analysis
     secs = {s["id"]: s for s in model["sections"]}
@@ -557,7 +598,18 @@ def mirror_input(project: Path, spans: list[dict[str, Any]]) -> dict[str, Any]:
             elif s["type"] == "ElasticMembranePlateSection":
                 memb = o.get("E", s["E"]) / s["E"] * (o.get("h", s["h"]) / s["h"])
                 bend = o.get("E", s["E"]) / s["E"] * o.get("Ep_mod", 1.0)
-                mods[f"SH{o['id']}"] = [memb, memb, memb, bend, bend, bend, memb, memb, 1.0, 1.0]
+                mods[f"SH{o['id']}"] = [
+                    memb,
+                    memb,
+                    memb,
+                    bend,
+                    bend,
+                    bend,
+                    memb,
+                    memb,
+                    1.0,
+                    1.0,
+                ]
         return mods
 
     # load patterns analysed together with the same section overrides form one run
@@ -566,17 +618,24 @@ def mirror_input(project: Path, spans: list[dict[str, Any]]) -> dict[str, Any]:
     for a in model["analyses"]:
         mods = modifiers(a.get("section_overrides"))
         key = json.dumps(mods, sort_keys=True)
-        group = groups.setdefault(key, {"modifiers": mods, "patterns": [], "modal": False})
+        group = groups.setdefault(
+            key, {"modifiers": mods, "patterns": [], "modal": False}
+        )
         if a["type"] == "Static":
             for pid in a.get("pattern_ids", []):
                 name = by_pattern[pid]["name"]
-                if name not in group["patterns"] and by_pattern[pid].get("type") == "Plain":
+                if (
+                    name not in group["patterns"]
+                    and by_pattern[pid].get("type") == "Plain"
+                ):
                     group["patterns"].append(name)
         elif a["type"] == "Modal":
             group["modal"] = True
             out["modal"] = int(a.get("n_modes", 12))
         elif a["type"] == "Staged":
-            notes.append(f"{a['name']}: a construction sequence is not mirrored (D at once)")
+            notes.append(
+                f"{a['name']}: a construction sequence is not mirrored (D at once)"
+            )
     out["groups"] = [g for g in groups.values() if g["patterns"] or g["modal"]]
 
     def main(n: int) -> int:
@@ -626,7 +685,9 @@ def mirror_input(project: Path, spans: list[dict[str, Any]]) -> dict[str, Any]:
                         4 * s["E"] * s["Iz"] / length / 1e3,
                     ]
                 )
-                out["links"].append({**frame, "name": f"LK{e['id']}", "k": k, "pinned": pinned})
+                out["links"].append(
+                    {**frame, "name": f"LK{e['id']}", "k": k, "pinned": pinned}
+                )
                 notes.append(
                     f"{e['name']}: shares its joints with {elements[seen_pairs[pair]]['name']}; "
                     f"modelled as a {'pinned axial' if pinned else 'linear'} link"
@@ -658,13 +719,18 @@ def mirror_input(project: Path, spans: list[dict[str, Any]]) -> dict[str, Any]:
             e = elements[x["element_id"]]
             pi, pj = (nodes[k]["coords"] for k in e["nodes"])
             ax, ay, az = local_axes(pi, pj, e.get("vecxz"))
-            g = [(x["wx"] * ax[k] + x["wy"] * ay[k] + x["wz"] * az[k]) / 1e3 for k in range(3)]
+            g = [
+                (x["wx"] * ax[k] + x["wy"] * ay[k] + x["wz"] * az[k]) / 1e3
+                for k in range(3)
+            ]
             # SAEngine's element carries its span load over its flexible length only (the
             # load on a rigid zone is already a nodal load at the joint): load the same part
             ri, rj = flexible_ends(e)
             full = math.dist(pi, pj)
             target = (
-                f"F{e['id']}" if any(f["id"] == e["id"] for f in out["frames"]) else f"LK{e['id']}"
+                f"F{e['id']}"
+                if any(f["id"] == e["id"] for f in out["frames"])
+                else f"LK{e['id']}"
             )
             els.append(
                 {
@@ -751,12 +817,18 @@ def native_input(
     from saengine.library.settings import ProjectSettings
 
     building = BuildingModel.model_validate_json(_read(project, "06 BIM/bim.json"))
-    objects = ObjectLibrary.model_validate_json(_read(project, "04 Objects/objects.json"))
-    materials = MaterialLibrary.model_validate_json(_read(project, "03 Materials/materials.json"))
+    objects = ObjectLibrary.model_validate_json(
+        _read(project, "04 Objects/objects.json")
+    )
+    materials = MaterialLibrary.model_validate_json(
+        _read(project, "03 Materials/materials.json")
+    )
     settings = ProjectSettings.model_validate_json(
         _read(project, "02 Project Settings/project-settings.json")
     )
-    model = json.loads((project / "08 FEM" / "model.osmodel").read_text(encoding="utf-8"))
+    model = json.loads(
+        (project / "08 FEM" / "model.osmodel").read_text(encoding="utf-8")
+    )
     types = {o.id: o for o in objects.objects}
     mats = {m.id: m for m in materials.materials}
     notes: list[str] = []
@@ -885,7 +957,11 @@ def native_input(
             stops = [e.bottom, *[lv for lv in levels if e.bottom < lv < e.top], e.top]
             story_of = {s.elevation: s.id for s in stories}
             for k in range(len(stops) - 1):
-                label = e.id if len(stops) == 2 else f"{e.id}@{story_of.get(stops[k + 1], k + 1)}"
+                label = (
+                    e.id
+                    if len(stops) == 2
+                    else f"{e.id}@{story_of.get(stops[k + 1], k + 1)}"
+                )
                 frames.append(
                     {
                         "name": label,
@@ -960,15 +1036,21 @@ def native_input(
     kept = []
     for f in frames:
         key = tuple(
-            sorted((tuple(round(v, 4) for v in f["i"]), tuple(round(v, 4) for v in f["j"])))
+            sorted(
+                (tuple(round(v, 4) for v in f["i"]), tuple(round(v, 4) for v in f["j"]))
+            )
         )
         if key in seen:
             s = frame_secs[f["sec"]]
             mat = used_mats[s["mat"]]
             area = s["A"] if s["shape"] == "general" else s["t3"] * s["t2"]
             length = math.dist(f["i"], f["j"])
-            links.append({**f, "k": [mat["E"] * area / length, 0, 0, 0, 0, 0], "pinned": True})
-            notes.append(f"{f['name']}: on the same line as {seen[key]}; modelled as an axial link")
+            links.append(
+                {**f, "k": [mat["E"] * area / length, 0, 0, 0, 0, 0], "pinned": True}
+            )
+            notes.append(
+                f"{f['name']}: on the same line as {seen[key]}; modelled as an axial link"
+            )
             continue
         seen[key] = f["name"]
         kept.append(f)
@@ -996,7 +1078,12 @@ def native_input(
         ux, uy = (ex - sx) / length, (ey - sy) / length
 
         def corner(
-            s: float, z: float, sx: float = sx, sy: float = sy, ux: float = ux, uy: float = uy
+            s: float,
+            z: float,
+            sx: float = sx,
+            sy: float = sy,
+            ux: float = ux,
+            uy: float = uy,
         ):
             return [(sx + s * ux) * MM, (sy + s * uy) * MM, z * MM]
 
@@ -1008,9 +1095,13 @@ def native_input(
                 continue
             placed = _on_beams(beams, corner(0, e.bottom), corner(length, e.bottom))
             if not placed:
-                notes.append(f"{e.id}: partition with no beam under it; its load is left out")
+                notes.append(
+                    f"{e.id}: partition with no beam under it; its load is left out"
+                )
             for frame, d0, d1 in placed:
-                frame_loads.append({"frame": frame, "case": "DW", "w": w, "d0": d0, "d1": d1})
+                frame_loads.append(
+                    {"frame": frame, "case": "DW", "w": w, "d0": d0, "d1": d1}
+                )
             continue
         sec = area_section(e.type)
         if sec is None:
@@ -1069,7 +1160,9 @@ def native_input(
                     "kind": "slab",
                     "pts": [[x * MM, y * MM, z] for x, y in e.boundary],
                     "sec": sec,
-                    "openings": [_rect_opening(o, z) for o in slab_openings.get(e.id, [])],
+                    "openings": [
+                        _rect_opening(o, z) for o in slab_openings.get(e.id, [])
+                    ],
                     "loads": loads,
                     "diaphragm": rigid,
                 }
@@ -1101,7 +1194,8 @@ def native_input(
         fix(*s.at, [True, True, True, not pinned, not pinned, not pinned])
     out["areas"] = areas
     out["restraints"] = [
-        {"xyz": [k[0] * MM, k[1] * MM, k[2] * MM], "r": r} for k, r in restraints.items()
+        {"xyz": [k[0] * MM, k[1] * MM, k[2] * MM], "r": r}
+        for k, r in restraints.items()
     ]
 
     # MEP equipment: SAEngine's own parts (empty weight, contents, impact, plinth) at its
@@ -1111,8 +1205,12 @@ def native_input(
     if mep_text:
         try:
             from saengine.library.mep import MepModel
-            from saengine.mep.geometry import footprint_points
-            from saengine.mep.loads import _points, equipment_parts, with_services_equipment
+            from saengine.mep.loads import (
+                _points,
+                equipment_parts,
+                with_services_equipment,
+            )
+            from saengine.services.geometry import footprint_points
 
             mep = MepModel.model_validate_json(mep_text)
             mep, _ = with_services_equipment(mep, materials)
@@ -1145,7 +1243,9 @@ def native_input(
                                 "massShare": part.weight_share,
                             }
                         )
-                notes.append(f"{item.id}: equipment as {len(pts)} point loads on the slab")
+                notes.append(
+                    f"{item.id}: equipment as {len(pts)} point loads on the slab"
+                )
         except Exception as exc:  # noqa: BLE001 - the equipment is a detail of the comparison, never a stop
             notes.append(f"MEP equipment left out of the native model: {exc}")
     out["frame_loads"] = frame_loads
@@ -1170,7 +1270,9 @@ def native_input(
                 "in SAEngine)"
             )
     except Exception as exc:  # noqa: BLE001 - a fallback, noted
-        notes.append(f"code pack: live share of the seismic weight taken as 0.25 ({exc})")
+        notes.append(
+            f"code pack: live share of the seismic weight taken as 0.25 ({exc})"
+        )
     # Self mass comes from the elements; a Dead pattern in the mass source would count the
     # self-weight twice, so the partitions on the beams have their own Dead pattern DW.
     mass_patterns = {"SD": 1.0, "L": live_share}
@@ -1187,9 +1289,9 @@ def native_input(
 
     # cracked modifiers by object type, from the analysis model's overrides
     secs = {s["id"]: s for s in model["sections"]}
-    lateral = next((a for a in model["analyses"] if a["type"] == "Modal"), None) or next(
-        (a for a in model["analyses"] if a.get("section_overrides")), {}
-    )
+    lateral = next(
+        (a for a in model["analyses"] if a["type"] == "Modal"), None
+    ) or next((a for a in model["analyses"] if a.get("section_overrides")), {})
     frame_mods: dict[str, list[float]] = {}
     area_mods: dict[str, list[float]] = {}
     for o in lateral.get("section_overrides", []) or []:
@@ -1214,7 +1316,18 @@ def native_input(
         else:
             memb = o.get("E", s["E"]) / s["E"]
             bend = memb * o.get("Ep_mod", 1.0)
-            area_mods[type_id] = [memb, memb, memb, bend, bend, bend, memb, memb, 1.0, 1.0]
+            area_mods[type_id] = [
+                memb,
+                memb,
+                memb,
+                bend,
+                bend,
+                bend,
+                memb,
+                memb,
+                1.0,
+                1.0,
+            ]
     out["modifiers"] = {"frames": frame_mods, "areas": area_mods}
     lateral_cases = sorted(
         {
@@ -1225,11 +1338,17 @@ def native_input(
             if p["id"] in a.get("pattern_ids", [])
         }
     )
-    gravity_cases = [c for c in ("D", "DW", "SD", "L", "Lr", "F") if c not in lateral_cases]
+    gravity_cases = [
+        c for c in ("D", "DW", "SD", "L", "Lr", "F") if c not in lateral_cases
+    ]
     lateral_cases = [c for c in ("EX", "EY") if c in lateral_cases] or ["EX", "EY"]
     cracked_modal = bool(
         next(
-            (a for a in model["analyses"] if a["type"] == "Modal" and a.get("section_overrides")),
+            (
+                a
+                for a in model["analyses"]
+                if a["type"] == "Modal" and a.get("section_overrides")
+            ),
             None,
         )
     )
@@ -1238,7 +1357,8 @@ def native_input(
         {"cracked": False, "patterns": gravity_cases, "modal": not cracked_modal},
     ]
     out["modal"] = next(
-        (int(a.get("n_modes", 12)) for a in model["analyses"] if a["type"] == "Modal"), 12
+        (int(a.get("n_modes", 12)) for a in model["analyses"] if a["type"] == "Modal"),
+        12,
     )
     out["rigidZoneFactor"] = rigid_zone_factor(project, model, settings)
     if out["rigidZoneFactor"] is not None:
@@ -1262,11 +1382,15 @@ def native_input(
     return out
 
 
-def rigid_zone_factor(project: Path, model: dict[str, Any], settings: Any) -> float | None:
+def rigid_zone_factor(
+    project: Path, model: dict[str, Any], settings: Any
+) -> float | None:
     """The rigid-zone factor of SAEngine's end offsets (D3), when its analysis model has rigid
     end zones: from ``08 FEM/faces.json``, else the analysis settings, else 0.5 (the D3
     default). None when no element has joint offsets."""
-    if not any(_joint_offsets(e) for e in model["elements"] if e["type"] == "ElasticBeamColumn"):
+    if not any(
+        _joint_offsets(e) for e in model["elements"] if e["type"] == "ElasticBeamColumn"
+    ):
         return None
     try:
         faces = json.loads(_read(project, "08 FEM/faces.json") or "{}")
@@ -1298,7 +1422,10 @@ def _on_beams(
         if length < 1e-6 or abs(a[2] - p0[2]) > 1e-3:
             continue
         axis = [(b[k] - a[k]) / length for k in range(3)]
-        if _off_line(p0, a, axis, math.inf) > 1e-3 or _off_line(p1, a, axis, math.inf) > 1e-3:
+        if (
+            _off_line(p0, a, axis, math.inf) > 1e-3
+            or _off_line(p1, a, axis, math.inf) > 1e-3
+        ):
             continue
         t0, t1 = sorted((_project_on(p0, a, axis), _project_on(p1, a, axis)))
         lo, hi = max(t0, 0.0), min(t1, length)
@@ -1309,10 +1436,14 @@ def _on_beams(
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--project", required=True, type=Path, help="a COPY of the project folder")
+    ap.add_argument(
+        "--project", required=True, type=Path, help="a COPY of the project folder"
+    )
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--members", default="", help="building-model ids, comma separated")
-    ap.add_argument("--skip-run", action="store_true", help="use the copy's existing results")
+    ap.add_argument(
+        "--skip-run", action="store_true", help="use the copy's existing results"
+    )
     args = ap.parse_args(argv)
     project: Path = args.project.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
@@ -1322,12 +1453,17 @@ def main(argv: list[str] | None = None) -> int:
         run = run_saengine(project)
     derived = derive_summary(project)
     bim = json.loads(_read(project, "06 BIM/bim.json"))
-    members = [m.strip() for m in args.members.split(",") if m.strip()] or default_members(bim)
-    sae, extra = saengine_results(project, members, derived["summary"], derived["notes"])
+    members = [
+        m.strip() for m in args.members.split(",") if m.strip()
+    ] or default_members(bim)
+    sae, extra = saengine_results(
+        project, members, derived["summary"], derived["notes"]
+    )
     sae["members_requested"] = members
     if run is not None:
         sae["run"] = [
-            {k: s.get(k) for k in ("id", "status", "message")} for s in run.get("steps", [])
+            {k: s.get(k) for k in ("id", "status", "message")}
+            for s in run.get("steps", [])
         ]
         sae["version"] = run.get("saengine")
     (args.out / "saengine.json").write_text(json.dumps(sae, indent=1), encoding="utf-8")

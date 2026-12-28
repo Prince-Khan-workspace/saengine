@@ -14,9 +14,9 @@ import math
 from pathlib import Path
 from typing import Any
 
+from saengine.ground import bearing, liquefaction, settlement, site_class
+from saengine.ground.profile import Profile
 from saengine.library.soil import SoilReport
-from saengine.soil import bearing, liquefaction, settlement, site_class
-from saengine.soil.profile import Profile
 from saengine.verification.cases.common import Case, Outcome, Quantity, Reference, fmt
 
 #: Tolerance of a hand calculation the code reproduces in closed form.
@@ -625,7 +625,7 @@ def bnbc_liquefaction_case(_: Path) -> Outcome:
 
 
 def investigation_case(_: Path) -> Outcome:
-    from saengine.soil import chemistry, investigation
+    from saengine.ground import chemistry, investigation
 
     report = SoilReport.model_validate(
         {

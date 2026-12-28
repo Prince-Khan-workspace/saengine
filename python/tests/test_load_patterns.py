@@ -18,7 +18,6 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from saengine.fem.combinations import DesignCombination, combination_factors, evaluate, model_cases
 from saengine.library import line_loads as ll
 from saengine.library import load_patterns as lp
 from saengine.library.settings import (
@@ -28,6 +27,12 @@ from saengine.library.settings import (
     ProjectSettings,
     default_project_settings,
     project_strength_combinations,
+)
+from saengine.structural.combinations import (
+    DesignCombination,
+    combination_factors,
+    evaluate,
+    model_cases,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -317,8 +322,8 @@ def test_live_pattern_loads_are_arranged_with_l() -> None:
     import numpy as np
 
     from saengine.fem.derive import derive_fem
-    from saengine.fem.end_zones import element_offsets
     from saengine.library import default_material_library
+    from saengine.structural.end_zones import element_offsets
     from tests.test_correctness_wiring import _three_bays_two_storeys
     from tests.test_line_loads import loads
 
@@ -366,7 +371,7 @@ def test_live_pattern_loads_are_arranged_with_l() -> None:
 def test_arrangement_combinations_replace_live_patterns() -> None:
     """The arrangement combinations replace L and the Live-type patterns by LPk at L's factor;
     a combination giving such a pattern another factor is not arranged and is reported."""
-    from saengine.fem.combinations import pattern_live_combinations
+    from saengine.structural.combinations import pattern_live_combinations
 
     present = {"D", "L", "EQL", "LP1", "LP2"}
     same = LoadCombination(name="1.2D + 1.6L", D=1.2, L=1.6, patterns={"EQL": 1.6})

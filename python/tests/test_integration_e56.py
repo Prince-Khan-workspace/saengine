@@ -19,11 +19,16 @@ import numpy as np
 import pytest
 
 from saengine.fem import ssi_compare
-from saengine.fem.combinations import combination_results
-from saengine.fem.display import _elements, element_section_forces, result_view
-from saengine.fem.thermal import end_force_corrections, load_corrections, write_corrections
+from saengine.fem.display import result_view
 from saengine.library.settings import strength_combinations
 from saengine.rpc import handlers
+from saengine.structural.combinations import combination_results
+from saengine.structural.results import _elements, element_section_forces
+from saengine.structural.thermal import (
+    end_force_corrections,
+    load_corrections,
+    write_corrections,
+)
 from saengine.verification.cases.common import run_model
 
 SAMPLE = Path(__file__).resolve().parents[2] / "workbench/resources/saengine/samples/Sample Frame"
@@ -171,7 +176,7 @@ def test_temperature_case_through_combinations_views_and_design(tmp_path: Path) 
     # The combination with +T is formed with T's fixed-end forces added back.
     from opensees_studio.services.result_store import load_manifest, load_results
 
-    from saengine.fem.combinations import settings_beside
+    from saengine.structural.combinations import settings_beside
 
     settings = settings_beside(model)
     entries = {e["caseName"]: e for e in combination_results(out, project, settings, corrections)}
@@ -389,7 +394,8 @@ def test_mep_stamp_matches_the_workbench(tmp_path: Path) -> None:
     """The analysis model records the stamp of what it takes from 7 MEP: an IFC model's entry
     or a label does not make it stale; moving equipment does. The same text and stamp are in
     femDerivationBar.test.ts (the workbench's mepModelStamp)."""
-    from saengine.fem.derive import mep_stamp, stamp
+    from saengine.fem.derive import mep_stamp
+    from saengine.structural.model_basics import stamp
 
     text = (
         '{"schema": "saengine.mep/1", "contentsAs": "fluid", "equipment": [{"id": "EQ1", '
@@ -454,7 +460,7 @@ def test_every_roof_is_heated_not_only_the_highest() -> None:
     """A 10 m main-roof beam at 10 m and a 3 m stair-room roof beam at 13 m (the reviewer's
     case): both are roofs. Of the main roof slab, the panel under the stair room's roof slab is
     not; nor the floor below, nor the beam under the stair room's edge beam."""
-    from saengine.fem.thermal import (
+    from saengine.structural.thermal import (
         ThermalOptions,
         ThermalSection,
         add_thermal_case,

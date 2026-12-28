@@ -144,7 +144,7 @@ def test_precast_warnings_before_run_all():
 
 
 def test_cbfem_texts_are_not_double_encoded():
-    import saengine.design.connection_fe as cfe
+    import saengine.fem.connection_fe as cfe
     from saengine.fem import cables
 
     for module in (cfe, cables):

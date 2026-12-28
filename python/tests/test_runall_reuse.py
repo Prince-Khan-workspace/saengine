@@ -146,7 +146,6 @@ class _Gathered:
 def counted(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Any]]:
     """Fake gather, design_report and design_required counting their calls."""
     import saengine.design
-    from saengine.design import required
 
     calls: dict[str, list[Any]] = {"gather": [], "report": [], "required": []}
     assumed: set[str] = set()
@@ -167,9 +166,9 @@ def counted(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Any]]:
 
     design_mode.forget()
     monkeypatch.setattr(design_mode, "_ensure_seismic_design", lambda *_: None)
-    monkeypatch.setattr(required, "gather", gather)
+    monkeypatch.setattr("saengine.fem.design_gathering.gather", gather)
     monkeypatch.setattr(saengine.design, "design_report", design_report)
-    monkeypatch.setattr(saengine.design, "design_required", design_required)
+    monkeypatch.setattr("saengine.fem.design_gathering.design_required", design_required)
     calls["assumed"] = assumed  # type: ignore[assignment]
     yield calls
     design_mode.forget()
@@ -270,8 +269,8 @@ def test_has_assumed_bars_leaves_slabs_out(tmp_path: Path) -> None:
 def test_files_written_after_the_stamp_do_not_make_the_kept_answers_stale(
     tmp_path: Path,
 ) -> None:
-    from saengine.fem.end_zones import FACE_FORCES_FILE
     from saengine.fem.member_detail import CACHE_FILE
+    from saengine.structural.end_zones import FACE_FORCES_FILE
 
     out, model = _project(tmp_path)
     stamp = design_mode.inputs_stamp(out, model)

@@ -6,9 +6,9 @@ import ifcopenshell
 import ifcopenshell.geom
 import numpy as np
 
+from saengine.bim.ifc import export_ifc, global_id
 from saengine.library import BuildingModel, FloorPlan, ObjectLibrary, default_floor_plan
 from saengine.library.bim import Additions, generate
-from saengine.library.ifc import export_ifc, global_id
 from saengine.rpc.handlers import building_ifc
 
 OBJECTS = ObjectLibrary.model_validate(

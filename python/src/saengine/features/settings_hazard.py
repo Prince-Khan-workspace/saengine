@@ -6,6 +6,7 @@ import math
 from typing import Any
 
 from saengine.codes import context as code_context
+from saengine.codes.report_clauses import in_force
 from saengine.features import (
     FeatureContext,
     FeatureInputError,
@@ -22,15 +23,14 @@ from saengine.features.settings_common import (
     project_derived,
     safe_table,
 )
-from saengine.fem import loads as fem_loads
-from saengine.fem import peak_velocity_pressure, snow_load, thermal, wind_speed_factors
 from saengine.library.settings import (
     category_site_class,
     design_category,
     site_specific_warning,
     system_values,
 )
-from saengine.report.clauses import in_force
+from saengine.structural import loads as fem_loads
+from saengine.structural import peak_velocity_pressure, snow_load, thermal, wind_speed_factors
 
 
 @feature(
@@ -452,7 +452,7 @@ def thermal_actions(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, An
             )
         ],
         notes=[
-            "Free strain εT = α ΔTu; restrained stress σT = E α ΔTu (saengine.fem.thermal.DEFAULT_ALPHA)."
+            "Free strain εT = α ΔTu; restrained stress σT = E α ΔTu (saengine.structural.thermal.DEFAULT_ALPHA)."
         ],
     )
 
@@ -611,7 +611,7 @@ def spectral_acceleration(ctx: FeatureContext, values: dict[str, Any]) -> dict[s
             )
         ],
         notes=[
-            "Ordinates evaluated directly via saengine.fem.loads.normalized_spectrum and design_acceleration."
+            "Ordinates evaluated directly via saengine.structural.loads.normalized_spectrum and design_acceleration."
         ],
     )
 

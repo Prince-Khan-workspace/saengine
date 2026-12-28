@@ -21,8 +21,8 @@ def test_column_bar_sizes_that_anchor_are_offered_to_the_proposal(sample) -> Non
     """R3 misc: Ø20 needs ldh 0.24 fy db / √f'c = 411 mm in F1 (500 - 75 - 2 x 12 = 401 mm);
     the proposal tries the column bar sizes that anchor (concrete.barDiameters.column),
     keeping them when the type still passes, else the note says what to do."""
-    from saengine.design import proposal as P
     from saengine.design.required import Options
+    from saengine.fem import proposal as P
 
     entry = {
         "type": "C400x600",

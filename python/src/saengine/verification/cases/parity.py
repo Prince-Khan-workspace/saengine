@@ -19,11 +19,11 @@ from typing import Any
 
 import numpy as np
 
-from saengine.fem.derive import pinned_twins
 from saengine.library import FloorPlan, default_floor_plan
 from saengine.library import line_loads as ll
 from saengine.library.bim import generate
 from saengine.library.settings import default_project_settings
+from saengine.structural.model_basics import pinned_twins
 from saengine.verification.cases.common import (
     BY_ID,
     MATERIALS,
@@ -242,7 +242,7 @@ def rigid_end_zone_beam(folder: Path) -> Outcome:
     """Beam B11 of a one-storey bay with end offsets, its two joints held fixed (so it is a
     fixed-ended beam with rigid zones), under 10 kN/m: the face moment and shear against the
     fixed-ended flexible length."""
-    from saengine.fem import end_zones
+    from saengine.structural import end_zones
 
     plan = _plan(stories=1, slabs=False, only="B11")
     d = derive(
@@ -311,7 +311,7 @@ def line_load_beam(folder: Path) -> Outcome:
     """A 125 mm brick wall 2.7 m high on a steel beam with fin plates (pinned ends) between two
     column joints held fixed, in the live load case L (the bay has no slab): reactions wL/2 and
     the mid-span moment wL²/8."""
-    from saengine.fem.display import _elements, element_section_forces
+    from saengine.structural.results import _elements, element_section_forces
 
     wall = next(t for t in ll.default_wall_types() if t.id == "BW125")
     loads = ll.MemberLoads.model_validate(

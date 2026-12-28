@@ -73,7 +73,7 @@ def test_mnbc_values():
 
 
 def test_site_coefficients_from_the_town():
-    from saengine.fem import spectral_hazard as sh
+    from saengine.structural import spectral_hazard as sh
 
     pack = registry.load("myanmar-mnbc")
     yangon = pack.table("locations").locations["yangon"]
@@ -114,8 +114,8 @@ def test_bhutan_and_qatar_values():
 
 
 def test_hk_wind_reference_pressures():
-    from saengine.fem import loads
-    from saengine.fem import wind_speed_factors as wsf
+    from saengine.structural import loads
+    from saengine.structural import wind_speed_factors as wsf
 
     pack = registry.load("hongkong-cop")
     with code_context.using(pack):
@@ -155,8 +155,8 @@ def test_hk_concrete():
 
 
 def _derive(tmp_path, spec):
-    from saengine.pipeline.project import open_project
     from saengine.pipeline.run_all import DERIVATION_INPUTS
+    from saengine.project.folder import open_project
     from saengine.project.new_building import create_building
     from saengine.rpc import handlers
 

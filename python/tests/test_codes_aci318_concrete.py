@@ -20,9 +20,9 @@ from saengine.codes import context as code_context
 from saengine.codes import registry
 from saengine.design import clauses
 from saengine.design import deflection as D
+from saengine.design import detailing as DT
 from saengine.design import ductile_joints as dj
 from saengine.design import walls as W
-from saengine.drawings import detailing as DT
 
 PACK_ID = "aci318-asce7-22"
 

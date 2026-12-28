@@ -183,8 +183,8 @@ def results_tables(out_dir: str, project_path: str | None = None) -> dict[str, A
     ):
         import json as _json
 
-        from saengine.fem.combinations import combination_results, settings_beside
-        from saengine.fem.thermal import load_corrections
+        from saengine.structural.combinations import combination_results, settings_beside
+        from saengine.structural.thermal import load_corrections
 
         settings = settings_beside(project_file)
         if settings is not None:
@@ -192,7 +192,7 @@ def results_tables(out_dir: str, project_path: str | None = None) -> dict[str, A
             thermal = load_corrections(project_file)
             # The response spectrum design combinations (E = the scaled spectrum), when the
             # project designs from it and its modal-force run is there (fem/seismicDesign).
-            from saengine.fem import seismic_design as rs
+            from saengine.structural import seismic_design as rs
 
             seismic = rs.load_summary(out_dir) if rs.design_uses_spectrum(settings) else None
             cases.extend(combination_results(out_dir, payload, settings, thermal, seismic=seismic))
@@ -355,8 +355,8 @@ def building_ifc(
     """
     from pydantic import ValidationError
 
+    from saengine.bim.ifc import export_ifc
     from saengine.library.bim import BuildingModel
-    from saengine.library.ifc import export_ifc
     from saengine.library.materials import MaterialLibrary
     from saengine.library.objects import ObjectLibrary
 
@@ -539,8 +539,8 @@ def architecture_import_ifc(
     """
     from pydantic import ValidationError
 
+    from saengine.bim.architecture_ifc import import_architecture
     from saengine.library.architecture import parse as parse_architecture
-    from saengine.library.architecture_ifc import import_architecture
     from saengine.library.export import library_json
     from saengine.library.floorplan import FloorPlan
 
@@ -686,7 +686,7 @@ def _substructure_inputs(
     from pydantic import ValidationError
 
     from saengine.library.settings import ProjectSettings
-    from saengine.substructure.handover import authoritative_substructure
+    from saengine.project.foundation_handover import authoritative_substructure
 
     try:
         substructure = authoritative_substructure(substructure_text, building)
@@ -735,10 +735,10 @@ def derive_fem(
     beside ``model_folder`` when not given): the line and point loads on members; its stamp is
     recorded (key ``loads``) once it has a load. With end offsets the result also has
     ``"facesText"``, the support face offsets for ``08 FEM/faces.json``
-    (:mod:`saengine.fem.end_zones`).
+    (:mod:`saengine.structural.end_zones`).
 
     ``architecture_text`` (``05 Floor Plan/architecture.json``, read beside ``model_folder``
-    when not given): its walls and rooms load the model (:mod:`saengine.fem.architecture_loads`);
+    when not given): its walls and rooms load the model (:mod:`saengine.structural.architecture_loads`);
     its stamp is recorded (key ``architecture``) once it has a wall or a room.
 
     The site class is resolved here (``saengine.library.settings.resolve_site_class``): with
@@ -753,11 +753,12 @@ def derive_fem(
     from pydantic import ValidationError
 
     from saengine.fem.derive import derive_fem as derive
-    from saengine.fem.derive import mep_stamp, model_text, objects_stamp, settings_stamp, stamp
+    from saengine.fem.derive import mep_stamp, model_text, objects_stamp
     from saengine.library.bim import BuildingModel
     from saengine.library.materials import MaterialLibrary
     from saengine.library.objects import ObjectLibrary
     from saengine.library.settings import ProjectSettings, read_soil_text, resolve_site_class
+    from saengine.structural.model_basics import settings_stamp, stamp
 
     inputs = {
         "bim": (BuildingModel, bim_text, "Building model"),
@@ -823,8 +824,8 @@ def derive_fem(
         return {"problems": [f"Line loads: {_first_line(exc)}"]}
     if member_loads.loads:
         stamps["loads"] = stamp(loads_text or "")
-    from saengine.fem.architecture_loads import has_loads
     from saengine.library import architecture as arch_lib
+    from saengine.structural.architecture_loads import has_loads
 
     if architecture_text is None and root is not None:
         architecture_text = _read(root / arch_lib.ARCHITECTURE_FILE)
@@ -905,7 +906,7 @@ def derive_fem(
         result["ssiText"] = json.dumps(derivation.ssi, indent="\t", ensure_ascii=False) + "\n"
     if derivation.faces is not None:
         result["facesText"] = json.dumps(derivation.faces, ensure_ascii=False)
-    # B37: the isolation design for ``08 FEM/isolation.json`` (saengine.fem.isolation).
+    # B37: the isolation design for ``08 FEM/isolation.json`` (saengine.structural.isolation).
     if derivation.isolation is not None:
         result["isolationText"] = json.dumps(derivation.isolation, indent=1, ensure_ascii=False)
     # Alpha 9 P6: the damper design for ``08 FEM/dampers.json`` (saengine.fem.dampers).
@@ -1139,8 +1140,8 @@ def hazard_offers(
     longitude: Any = None,
 ) -> dict[str, Any]:
     """Alpha 9 C22: the hazard services of the project's code pack and the exact query each
-    would be sent for the site (no network; ``saengine.gis.hazard_lookup.offers``)."""
-    from saengine.gis.hazard_lookup import offers
+    would be sent for the site (no network; ``saengine.geo.hazard_lookup.offers``)."""
+    from saengine.geo.hazard_lookup import offers
 
     return offers(settings_text, soil_text, root, _coordinate(latitude), _coordinate(longitude))
 
@@ -1156,8 +1157,8 @@ def hazard_lookup(
 ) -> dict[str, Any]:
     """Alpha 9 C22: asks the provider for the site's hazard values (only the coordinates and
     the code parameters are sent; refused without ``consent`` true). The answer's values and
-    the record to keep (``saengine.gis.hazard_lookup.lookup``); nothing is written."""
-    from saengine.gis.hazard_lookup import lookup
+    the record to keep (``saengine.geo.hazard_lookup.lookup``); nothing is written."""
+    from saengine.geo.hazard_lookup import lookup
 
     return lookup(
         settings_text,
@@ -1303,13 +1304,13 @@ def _project_settings(project_path: str) -> Any:
 
 
 def seismic_design(out_dir: str, project_path: str) -> dict[str, Any] | None:
-    """The response spectrum design of a run (``saengine.fem.seismic_design.seismic_design``,
+    """The response spectrum design of a run (``saengine.structural.seismic_design.seismic_design``,
     run=True: the modal-force run is made once per analysis run): its scaling, orthogonal rule,
     accidental torsion, drifts and combinations; None when the project designs for earthquake
     from the static cases (``analysis.seismicDesign``)."""
     from saengine.design.check import ensure_seismic_design
-    from saengine.fem import seismic_design as rs
     from saengine.pipeline.design_mode import _plain
+    from saengine.structural import seismic_design as rs
 
     settings = _project_settings(project_path)
     if settings is None or not rs.design_uses_spectrum(settings):
@@ -1321,14 +1322,14 @@ def seismic_design(out_dir: str, project_path: str) -> dict[str, Any] | None:
 
 
 def second_order_summary(out_dir: str, project_path: str) -> dict[str, Any] | None:
-    """What the P-Delta analysis of a run changed (``saengine.fem.second_order.
+    """What the P-Delta analysis of a run changed (``saengine.structural.second_order.
     drift_amplification`` with the stories, I and Cd): ``{"method": "pDelta", "stiffness",
     "cases", "notes"}``; ``{"method": "none", "stiffness"}`` for a first-order model."""
     import json
 
-    from saengine.fem import second_order
     from saengine.library.settings import derived
     from saengine.pipeline.design_mode import _plain
+    from saengine.structural import second_order
 
     settings = _project_settings(project_path)
     stiffness = getattr(getattr(settings, "analysis", None), "stiffness", None)
@@ -1361,7 +1362,7 @@ def nonlinear_stability(out_dir: str, project_path: str, run: bool) -> dict[str,
         found = ns.load_summary(out_dir)
         if found:
             return _plain({**found, "configured": True})
-        from saengine.fem.combinations import settings_beside
+        from saengine.structural.combinations import settings_beside
 
         settings = settings_beside(project_path)
         configured = getattr(getattr(settings, "analysis", None), "nonlinearStability", None)
@@ -1391,9 +1392,9 @@ def special_structures(project_path: str, run: bool) -> dict[str, Any]:
 
 def connection_fe(out_dir: str, project_path: str, member: str | None) -> dict[str, Any]:
     """Alpha 9 L6: the CBFEM check of ``member``'s end connection
-    (``saengine.design.connection_fe.check_member_joint``); without a member, the checks made
+    (``saengine.fem.connection_fe.check_member_joint``); without a member, the checks made
     on this run (``{"checks": {member: check}}``). ``{"error"}`` when it cannot be made."""
-    from saengine.design import connection_fe as cfe
+    from saengine.fem import connection_fe as cfe
     from saengine.pipeline.design_mode import _plain
 
     if not member:
@@ -1425,12 +1426,12 @@ def pt_propose_layout(
     """Propose banded and distributed PT tendon groups for ``slab_id`` from the building model."""
     from pydantic import ValidationError
 
+    from saengine.codes.report_clauses import in_force
     from saengine.design import check as design_check
     from saengine.library.bim import BuildingModel
     from saengine.library.materials import MaterialLibrary
     from saengine.library.objects import ObjectLibrary
     from saengine.pipeline.design_mode import _plain
-    from saengine.report.clauses import in_force
 
     root = _pt_project_root(project_path)
     settings = _project_settings(str(root / "08 FEM/model.osmodel"))
@@ -1587,8 +1588,8 @@ def cost_boq(
     boq_text: str, rates_text: str | None = None, carbon_text: str | None = None
 ) -> dict[str, Any]:
     """The bill priced by the schedule of rates, with its embodied carbon
-    (``saengine.boq.costing``): ``{"costing", "sampleRates"}`` or ``{"problems"}``."""
-    from saengine.boq.costing import cost_texts
+    (``saengine.library.costing``): ``{"costing", "sampleRates"}`` or ``{"problems"}``."""
+    from saengine.library.costing import cost_texts
 
     return cost_texts(boq_text, rates_text, carbon_text)
 
@@ -1596,7 +1597,7 @@ def cost_boq(
 def boq_templates() -> dict[str, str]:
     """The texts a project's ``10 BOQ/rates.json`` and ``carbon-factors.json`` start from: the
     sample schedule (made-up rates) and the carbon factors shipped."""
-    from saengine.boq.costing import default_carbon_text, sample_rates_text
+    from saengine.library.costing import default_carbon_text, sample_rates_text
 
     return {"rates": sample_rates_text(), "carbon": default_carbon_text()}
 
@@ -1818,7 +1819,7 @@ def soil_sources(soil_text: str | None, settings_text: str | None = None) -> dic
 def _ground_levels(soil_text: str | None, finished: float) -> str | None:
     """A note when Project Settings → Foundation's ground level differs (by more than 100 mm)
     from the ground of a borehole: qa is net of the overburden below the borehole's ground."""
-    from saengine.soil.report import parse
+    from saengine.ground.report import parse
 
     report = parse(soil_text or "")
     if isinstance(report, list):
@@ -2254,7 +2255,7 @@ def hvac_tables() -> dict[str, Any]:
     and Table 8.2.3's occupancies: ``{cities: [{key, label, db, wb, range}], uses: [{key,
     label, perPerson, perArea, density, source}]}``."""
     from saengine.codes import context as code_context
-    from saengine.hvac import tables as T
+    from saengine.services import hvac_tables as T
 
     cities = [
         {
@@ -2284,7 +2285,7 @@ def hvac_constructions() -> dict[str, Any]:
     """The envelope constructions SAEngine knows (typical Bangladeshi walls and roofs, glazing
     from EnergyPlus version 26.2.0's data sets) with their U-values: ``{wall, roof, glazing}``
     lists of ``{key, label, u, shgc?}``."""
-    from saengine.hvac import constructions as C
+    from saengine.services import constructions as C
 
     return {
         "wall": [
@@ -2336,7 +2337,7 @@ def electrical_uses() -> dict[str, Any]:
     in the default pack):
     ``{uses: [{key, label, nonAc, ac, source}]}``."""
     from saengine.codes import context as code_context
-    from saengine.electrical.tables import USES
+    from saengine.services.electrical_tables import USES
 
     return {
         "uses": [
@@ -2468,8 +2469,8 @@ def mesh_check(project_root: str) -> dict[str, Any]:
 
 def substructure_ensure(project_root: str) -> dict[str, Any]:
     """Writes the building model's footings into ``substructure.json`` while it is still the
-    placeholder (``saengine.substructure.handover.ensure_migrated``)."""
-    from saengine.substructure.handover import ensure_migrated
+    placeholder (``saengine.project.foundation_handover.ensure_migrated``)."""
+    from saengine.project.foundation_handover import ensure_migrated
 
     return ensure_migrated(project_root)
 
@@ -2491,8 +2492,8 @@ def _refusal(error: Exception) -> dict[str, Any]:
 
 def _part_statuses(project_root: str) -> dict[str, Any] | None:
     """The sidebar's status of each part, recorded in an archive's manifest (as the CLI does)."""
-    from saengine.pipeline.project import ProjectError, open_project
     from saengine.pipeline.status import part_statuses
+    from saengine.project.folder import ProjectError, open_project
 
     try:
         project = open_project(project_root)
@@ -2740,7 +2741,7 @@ def actions_run(
 def design_required(
     out_dir: str, project_path: str, options: dict[str, Any] | None = None
 ) -> dict[str, Any]:
-    """The reinforcement every designed element requires (``saengine.design.design_required``),
+    """The reinforcement every designed element requires (``saengine.fem.design_gathering.design_required``),
     kept beside the results while the project does not change
     (:mod:`saengine.pipeline.design_mode`)."""
     from saengine.pipeline.design_mode import required
@@ -2749,9 +2750,9 @@ def design_required(
 
 
 def steel_sizing(project_root: str, options: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Size Steel Members (issue #286, ``saengine.design.steel_sizing.size_project``): the
+    """Size Steel Members (issue #286, ``saengine.fem.steel_sizing.size_project``): the
     lightest catalogue section per group, analysis and design iterated; nothing is written."""
-    from saengine.design.steel_sizing import size_project
+    from saengine.fem.steel_sizing import size_project
     from saengine.pipeline.design_mode import _plain
 
     return _plain(size_project(project_root, options))
@@ -2761,8 +2762,8 @@ def design_proposal(
     out_dir: str, project_path: str, options: dict[str, Any] | None = None
 ) -> dict[str, Any]:
     """The bars SAEngine proposes per object type and foundation
-    (``saengine.design.design_proposal``); an unknown mode is a ValueError."""
-    from saengine.design import design_proposal as propose
+    (``saengine.fem.proposal.design_proposal``); an unknown mode is a ValueError."""
+    from saengine.fem.proposal import design_proposal as propose
     from saengine.pipeline.design_mode import _plain
 
     return _plain(propose(out_dir, project_path, options))
@@ -2775,9 +2776,9 @@ def design_apply_proposal(
     floor_plan_text: str | None = None,
     substructure_text: str | None = None,
 ) -> dict[str, Any]:
-    """The part files with a proposal applied, as new texts (``saengine.design.apply_proposal``,
+    """The part files with a proposal applied, as new texts (``saengine.fem.proposal.apply_proposal``,
     pure). A project without a building model sends no ``bimText``: an empty one is used."""
-    from saengine.design import apply_proposal
+    from saengine.fem.proposal import apply_proposal
 
     return apply_proposal(
         objects_text, bim_text or "{}", proposal, floor_plan_text, substructure_text
@@ -2796,10 +2797,10 @@ def design_analysis_changed(
     import json
 
     from saengine.codes import context as code_context
-    from saengine.fem.derive import model_stamp
+    from saengine.design.kept_checks import ANALYSIS_INPUTS_FILE
     from saengine.library.bim import source_stamp
-    from saengine.pipeline.design_mode import ANALYSIS_INPUTS_FILE
     from saengine.pipeline.run_all import FACES_FILE, SSI_FILE, THERMAL_FILE
+    from saengine.structural.model_basics import model_stamp
 
     root = Path(project_root)
     folder = root / "08 FEM"
@@ -2906,9 +2907,9 @@ def plot_check(
     soil_text: str | None, floor_plan_text: str | None, objects_text: str | None = None
 ) -> dict[str, Any]:
     """The plot and its buildable envelope in project mm, and the floor plan's members outside
-    them (``saengine.gis.plot.encroachments``): ``{plot, envelope, warnings, problems}``."""
-    from saengine.gis.plot import encroachments
-    from saengine.soil.report import parse
+    them (``saengine.geo.plot.encroachments``): ``{plot, envelope, warnings, problems}``."""
+    from saengine.geo.plot import encroachments
+    from saengine.ground.report import parse
 
     report = parse(soil_text or "")
     if isinstance(report, list):
@@ -3098,8 +3099,8 @@ def column_interaction(out_dir: str, project_path: str, member: str | None) -> d
 
 
 def export_xlsx(path: str, sheets: list[dict[str, Any]]) -> dict[str, Any]:
-    """Result tables written to an Excel workbook (``saengine.fem.table_export``)."""
-    from saengine.fem.table_export import write_xlsx
+    """Result tables written to an Excel workbook (``saengine.structural.table_export``)."""
+    from saengine.structural.table_export import write_xlsx
 
     return write_xlsx(path, sheets)
 
@@ -3480,8 +3481,8 @@ def codes_trust(
 
 
 def worksheet_kinds() -> dict[str, Any]:
-    """The calculation worksheet kinds and their inputs (``saengine.report.worksheets``)."""
-    from saengine.report.worksheets import kinds
+    """The calculation worksheet kinds and their inputs (``saengine.design.worksheets``)."""
+    from saengine.design.worksheets import kinds
 
     return {"kinds": kinds()}
 
@@ -3490,7 +3491,7 @@ def worksheet_calculate(
     kind: str, inputs: dict[str, Any], project_root: str | None = None
 ) -> dict[str, Any]:
     """The calculation of a worksheet ``kind`` for ``inputs``, with the project's code pack."""
-    from saengine.report.worksheets import calculate, displayed, project_pack
+    from saengine.design.worksheets import calculate, displayed, project_pack
     from saengine.units import units_at
 
     # C13b: in the project's display units (SI: as it was)
@@ -3504,7 +3505,7 @@ def worksheet_calculate(
 
 def worksheet_list(project_root: str) -> dict[str, Any]:
     """The project's worksheets with their result (``{worksheets, problems}``)."""
-    from saengine.report.worksheets import list_worksheets
+    from saengine.design.worksheets import list_worksheets
 
     return list_worksheets(project_root)
 
@@ -3513,7 +3514,7 @@ def worksheet_create(
     project_root: str, kind: str, worksheet_id: str, title: str | None = None
 ) -> dict[str, Any]:
     """Writes a new worksheet of ``kind`` into the project: ``{path}`` or ``{problems}``."""
-    from saengine.report.worksheets import create_worksheet
+    from saengine.design.worksheets import create_worksheet
 
     return create_worksheet(project_root, kind, worksheet_id, title)
 

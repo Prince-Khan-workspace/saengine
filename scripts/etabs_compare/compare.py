@@ -34,7 +34,10 @@ TOLERANCES: dict[str, dict[str, float]] = {
     "weight": {"rel": 0.02, "abs": 0.5},
     "storyShear": {"rel": 0.02, "abs": 0.05},
     "drift": {"rel": 0.05, "abs": 1e-6},
-    "faceMoment": {"rel": 0.05, "abs": 0.05},  # raised to 2 % of the member's largest moment
+    "faceMoment": {
+        "rel": 0.05,
+        "abs": 0.05,
+    },  # raised to 2 % of the member's largest moment
 }
 GRAVITY = ("D", "SD", "L", "Lr", "F")
 LATERAL = {"EX": "FX", "EY": "FY", "WX": "FX", "WY": "FY"}
@@ -63,7 +66,9 @@ def judge(q: Quantity, reasons: dict[str, str], floor: float | None = None) -> Q
     tol = TOLERANCES.get(q.kind)
     if q.saengine is None or q.reference is None:
         q.status = "MISSING"
-        q.reason = "not available from " + ("SAEngine" if q.saengine is None else "the reference")
+        q.reason = "not available from " + (
+            "SAEngine" if q.saengine is None else "the reference"
+        )
         return q
     a, b = abs(q.saengine), abs(q.reference)
     diff = b - a
@@ -122,7 +127,9 @@ def _node_range(sub: dict[str, Any]) -> tuple[float, float]:
     return sub.get("na", sub["a"]), sub.get("nb", sub["b"])
 
 
-def saengine_at(span: dict[str, Any], case: str, station: float) -> dict[str, Any] | None:
+def saengine_at(
+    span: dict[str, Any], case: str, station: float
+) -> dict[str, Any] | None:
     """SAEngine's internal forces of a span at ``station`` (m from its start): from the
     sub-element whose nodes enclose it, by statics from that sub-element's end i. ``a`` and
     ``b`` are the stations of its flexible ends (its nodes, or its faces when it has rigid
@@ -151,14 +158,20 @@ def _unit(v: list[float]) -> list[float]:
 
 
 def _cross(a: list[float], b: list[float]) -> list[float]:
-    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    return [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 
 
 def _dot(a: list[float], b: list[float]) -> float:
     return sum(x * y for x, y in zip(a, b, strict=True))
 
 
-def reference_axes(pi: list[float], pj: list[float], angle_deg: float = 0.0) -> dict[str, Any]:
+def reference_axes(
+    pi: list[float], pj: list[float], angle_deg: float = 0.0
+) -> dict[str, Any]:
     """The reference program's frame axes (its documented default): local 1 from i to j; a
     vertical frame has local 2 along +X; any other frame has its 1-2 plane vertical (local 2
     upward, local 3 horizontal); then both turn by ``angle_deg`` about local 1."""
@@ -330,7 +343,9 @@ def ref_story_shear(ref: dict[str, Any], case: str) -> dict[str, float]:
 def reasons_for(mode: str, sae: dict[str, Any]) -> dict[str, str]:
     """Short reasons for a FLAG, by quantity kind and mode: the known modelling conventions."""
     settings = sae.get("analysisSettings") or {}
-    lumping = settings.get("massLumping", "every node's weight to the level above (pre-D1)")
+    lumping = settings.get(
+        "massLumping", "every node's weight to the level above (pre-D1)"
+    )
     mesh = settings.get("meshSize", 1000)
     shells = settings.get("slabs", "shells") == "shells"
     slab_note = (
@@ -417,12 +432,31 @@ def compare(sae: dict[str, Any], ref: dict[str, Any], mode: str) -> list[Quantit
     for k in range(3):
         s_t = s_modal["periods"][k] if k < len(s_modal.get("periods", [])) else None
         r_t = r_modal[k]["T"] if k < len(r_modal) else None
-        out.append(judge(Quantity("modal", f"T{k + 1}", s_t, r_t, "period", "s", "Modal"), reasons))
+        out.append(
+            judge(
+                Quantity("modal", f"T{k + 1}", s_t, r_t, "period", "s", "Modal"),
+                reasons,
+            )
+        )
         for comp, idx in (("UX", 0), ("UY", 1)):
-            s_m = s_modal["effMass_t"][k][idx] if k < len(s_modal.get("effMass_t", [])) else None
-            r_m = r_modal[k][comp] * m_ref if (k < len(r_modal) and m_ref is not None) else None
+            s_m = (
+                s_modal["effMass_t"][k][idx]
+                if k < len(s_modal.get("effMass_t", []))
+                else None
+            )
+            r_m = (
+                r_modal[k][comp] * m_ref
+                if (k < len(r_modal) and m_ref is not None)
+                else None
+            )
             q = Quantity(
-                "modal", f"mode {k + 1} effective mass {comp}", s_m, r_m, "modalMass", "t", "Modal"
+                "modal",
+                f"mode {k + 1} effective mass {comp}",
+                s_m,
+                r_m,
+                "modalMass",
+                "t",
+                "Modal",
             )
             q.detail = {
                 "saengineRatio": (s_m / m_sae) if (s_m is not None and m_sae) else None,
@@ -437,7 +471,8 @@ def compare(sae: dict[str, Any], ref: dict[str, Any], mode: str) -> list[Quantit
         r = ref_base(ref, case)
         if (s is None or not any(abs(v) > 1e-9 for v in s[:3])) and (
             r is None
-            or abs(r.get("FZ", 0.0)) + abs(r.get("FX", 0.0)) + abs(r.get("FY", 0.0)) < 1e-9
+            or abs(r.get("FZ", 0.0)) + abs(r.get("FX", 0.0)) + abs(r.get("FY", 0.0))
+            < 1e-9
         ):
             continue
         comp = LATERAL.get(case, "FZ")
@@ -452,7 +487,12 @@ def compare(sae: dict[str, Any], ref: dict[str, Any], mode: str) -> list[Quantit
             "kN",
             case,
         )
-        if s is not None and r is not None and s[idx] * r[comp] < 0 and abs(s[idx]) > 1e-6:
+        if (
+            s is not None
+            and r is not None
+            and s[idx] * r[comp] < 0
+            and abs(s[idx]) > 1e-6
+        ):
             q.detail["signs"] = "opposite"
         out.append(judge(q, reasons))
 
@@ -494,7 +534,13 @@ def compare(sae: dict[str, Any], ref: dict[str, Any], mode: str) -> list[Quantit
             out.append(
                 judge(
                     Quantity(
-                        "stories", f"storey shear {lv['name']}", s_v, r_v, "storyShear", "kN", case
+                        "stories",
+                        f"storey shear {lv['name']}",
+                        s_v,
+                        r_v,
+                        "storyShear",
+                        "kN",
+                        case,
                     ),
                     reasons,
                 )
@@ -519,7 +565,13 @@ def compare(sae: dict[str, Any], ref: dict[str, Any], mode: str) -> list[Quantit
             s_d = (s_u - below_s) / lv["h"]
             r_d = (r_u - below_r) / lv["h"]
             q = Quantity(
-                "stories", f"storey drift {name} (centre of mass)", s_d, r_d, "drift", "", case
+                "stories",
+                f"storey drift {name} (centre of mass)",
+                s_d,
+                r_d,
+                "drift",
+                "",
+                case,
             )
             out.append(judge(q, reasons))
             below_s, below_r = s_u, r_u
@@ -700,7 +752,9 @@ def report_markdown(
                 else ("inf" if math.isinf(q.diff_pct) else f"{q.diff_pct:+.1f} %")
             )
             tol = "-" if q.tol_pct is None else f"{q.tol_pct:.0f} %"
-            name = q.name + (f" @ {q.detail['station_m']:.3f} m" if "station_m" in q.detail else "")
+            name = q.name + (
+                f" @ {q.detail['station_m']:.3f} m" if "station_m" in q.detail else ""
+            )
             unit = f" {q.unit}" if q.unit else ""
             lines.append(
                 f"| {name} | {q.case} | {_fmt(q.saengine, q.unit)}{unit} | {_fmt(q.reference, q.unit)}{unit} | {diff} | {tol} | {q.status} | {q.reason} |"
@@ -713,7 +767,10 @@ def report_markdown(
 
 
 def write_outputs(
-    out_dir: Path, meta: dict[str, Any], quantities: list[Quantity], notes: dict[str, list[str]]
+    out_dir: Path,
+    meta: dict[str, Any],
+    quantities: list[Quantity],
+    notes: dict[str, list[str]],
 ) -> dict[str, Any]:
     out_dir.mkdir(parents=True, exist_ok=True)
     doc = {
@@ -727,7 +784,9 @@ def write_outputs(
     (out_dir / "results.json").write_text(
         json.dumps(doc, indent=1, default=_json_default), encoding="utf-8"
     )
-    (out_dir / "report.md").write_text(report_markdown(meta, quantities, notes), encoding="utf-8")
+    (out_dir / "report.md").write_text(
+        report_markdown(meta, quantities, notes), encoding="utf-8"
+    )
     return doc
 
 
@@ -742,10 +801,14 @@ def load_json(path: Path) -> Any:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Compare SAEngine with the reference program's run.")
+    ap = argparse.ArgumentParser(
+        description="Compare SAEngine with the reference program's run."
+    )
     ap.add_argument("--saengine", required=True, type=Path)
     ap.add_argument("--reference", required=True, type=Path)
-    ap.add_argument("--input", type=Path, help="the model input the reference was built from")
+    ap.add_argument(
+        "--input", type=Path, help="the model input the reference was built from"
+    )
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--project", default="")
     ap.add_argument("--date", default="")

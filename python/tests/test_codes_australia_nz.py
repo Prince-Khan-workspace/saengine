@@ -84,7 +84,7 @@ def test_combinations_and_imposed_actions(au):
 
 
 def test_wind_by_region_speed_and_multipliers(au):
-    from saengine.fem import wind_speed_factors as wsf
+    from saengine.structural import wind_speed_factors as wsf
 
     # Region A, IL2 (1/500): VR = V500 = 45 m/s; TC3 Mz,cat at 10 m 0.83, 30 m 1.00.
     f = wsf.factors(10.0, 45.0, "TC3", 1.0)
@@ -97,7 +97,7 @@ def test_wind_by_region_speed_and_multipliers(au):
 
 
 def test_as1170_4_spectral_shape_and_design_coefficient(au):
-    from saengine.fem import loads as fl
+    from saengine.structural import loads as fl
 
     # Table 6.4, class Ce: 1.25/T <= 3.68 to 1.5 s, 1.874/T² beyond.
     assert fl.normalized_spectrum(0.5, "Ce") == pytest.approx(2.5)
@@ -117,8 +117,8 @@ def test_as1170_4_spectral_shape_and_design_coefficient(au):
 
 
 def test_nzs1170_5_spectrum_ductility_and_least_values(nz):
-    from saengine.fem import loads as fl
-    from saengine.fem import spectra
+    from saengine.structural import loads as fl
+    from saengine.structural import spectra
 
     # Table 3.1 class C: 2.0 (0.5/T)^0.75 from 0.3 to 1.5 s; 1.32/T to 3 s.
     assert fl.normalized_spectrum(1.0, "C") == pytest.approx(2.0 * 0.5**0.75)

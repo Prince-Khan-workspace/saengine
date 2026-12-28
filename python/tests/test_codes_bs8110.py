@@ -72,7 +72,7 @@ def test_no_earthquake_and_wind_by_the_standard_method(pack):
     assert dict(pack.table("zoneCoefficients").zones) == {0: 0.0}
     towns = pack.table("locations").locations
     assert (towns["london"].zone, towns["london"].windSpeed) == (0, 21.5)
-    from saengine.fem import wind_speed_factors as wsf
+    from saengine.structural import wind_speed_factors as wsf
 
     # BS 6399-2: Ve = Vb Sa Sd Ss Sp Sb, qs = 0.613 Ve², the overall load × 0.85 (2.1.3.6).
     f = wsf.factors(10.0, 21.5, "country10", 1.0)

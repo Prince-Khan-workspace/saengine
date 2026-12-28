@@ -45,8 +45,8 @@ def _load_mep_and_context(project_root: str | Path, mep_text: str | None = None)
     from saengine.library.bim import BuildingModel
     from saengine.library.mep import MEP_FILE, parse
     from saengine.library.objects import ObjectLibrary
-    from saengine.mep.rooms import read_room_inputs
-    from saengine.plumbing.building import Building
+    from saengine.services.building import Building
+    from saengine.services.rooms import read_room_inputs
 
     root = Path(project_root)
     problems: list[str] = []
@@ -133,7 +133,7 @@ def electrical_cable_size(
 ) -> dict[str, Any]:
     """Cable sizing & voltage drop check: project circuit schedule OR standalone calculator."""
     from saengine.codes import context as code_context
-    from saengine.report.clauses import in_force
+    from saengine.codes.report_clauses import in_force
 
     if mode == "calculator":
         from saengine.electrical.cables import size_cable
@@ -215,10 +215,10 @@ def electrical_lighting(
     reflectance: str | None = None,
 ) -> dict[str, Any]:
     """Run lumen-method interior lighting design even when electrical.lighting isn't enabled yet."""
+    from saengine.codes.report_clauses import in_force
     from saengine.electrical.lighting import lighting_design
     from saengine.electrical.risers import Frame
     from saengine.library.mep import Electrical, LightingSettings
-    from saengine.report.clauses import in_force
 
     try:
         with in_force(project_root) as pack_problems:
@@ -315,8 +315,8 @@ def hvac_duct_pressure(
     supply_delta_t: float | None = None,
 ) -> dict[str, Any]:
     """Duct network friction/fitting/critical-path pressure loss and velocity check."""
+    from saengine.codes.report_clauses import in_force
     from saengine.hvac.air import SUPPLY_DT, duct_network_pressure, hvac_air, size_duct_network
-    from saengine.report.clauses import in_force
 
     try:
         with in_force(project_root) as pack_problems:
@@ -393,10 +393,10 @@ def hvac_route_ducts(
     apply_to_mep: bool = False,
 ) -> dict[str, Any]:
     """Auto-route HVAC ducts from AHU/shaft to each room diffuser on ``story``."""
+    from saengine.codes.report_clauses import in_force
     from saengine.hvac.report import hvac_loads
     from saengine.hvac.routing import auto_route_ducts
     from saengine.library.mep import MEP_FILE
-    from saengine.report.clauses import in_force
 
     try:
         with in_force(project_root) as pack_problems:
@@ -517,10 +517,10 @@ def fire_sprinklers(
     ceiling: str = "beams",
 ) -> dict[str, Any]:
     """Sprinkler head placement and NFPA/BNBC pipe schedule per story (without running tank FE)."""
-    from saengine.fire import tables as T
+    from saengine.codes.report_clauses import in_force
     from saengine.fire.sprinklers import floor_sprinklers, layout_story_sprinklers
     from saengine.library.mep import Fire
-    from saengine.report.clauses import in_force
+    from saengine.services import fire_tables as T
 
     try:
         with in_force(project_root) as pack_problems:
@@ -646,8 +646,8 @@ def fire_alarm(
     ageing_factor: float | None = None,
 ) -> dict[str, Any]:
     """Fire alarm device layout and battery capacity sizing with optional standby/alarm overrides."""
+    from saengine.codes.report_clauses import in_force
     from saengine.fire.alarm import alarm_layout, battery_calculation
-    from saengine.report.clauses import in_force
 
     try:
         with in_force(project_root) as pack_problems:
@@ -691,10 +691,10 @@ def plumbing_hot_water(
     material: str | None = None,
 ) -> dict[str, Any]:
     """Domestic hot water heater sizing and recirculation loop hydraulics."""
+    from saengine.codes.report_clauses import in_force
     from saengine.library.mep import HotWaterSystem, Plumbing
-    from saengine.mep.rooms import with_rooms
     from saengine.plumbing.hot_water import hot_water_results
-    from saengine.report.clauses import in_force
+    from saengine.services.rooms import with_rooms
 
     try:
         with in_force(project_root) as pack_problems:
@@ -749,10 +749,10 @@ def plumbing_gas(
     max_drop_kpa: float | None = None,
 ) -> dict[str, Any]:
     """Fuel gas (Pole's formula) and medical gas piping sizing."""
+    from saengine.codes.report_clauses import in_force
     from saengine.library.mep import GasSystem
-    from saengine.mep.rooms import with_rooms
     from saengine.plumbing.gas import gas_results, medical_gas_results
-    from saengine.report.clauses import in_force
+    from saengine.services.rooms import with_rooms
 
     try:
         with in_force(project_root) as pack_problems:
@@ -940,9 +940,9 @@ def drawings_scope_boxes(
     save_to_settings: bool = False,
 ) -> dict[str, Any]:
     """Build (and optionally write) dependent plan views cropped by scope boxes with matchlines."""
+    from saengine.codes.report_clauses import in_force
     from saengine.drawings.sheets.build import write_drawings
     from saengine.drawings.sheets.documentation import build_dependent_plans
-    from saengine.report.clauses import in_force
 
     root = Path(project_root)
     try:
@@ -1053,11 +1053,11 @@ def drawings_callout(
     write_files: bool = False,
 ) -> dict[str, Any]:
     """Create a plan/section callout linking a parent framing plan to a zoomed detail sheet."""
+    from saengine.codes.report_clauses import in_force
     from saengine.drawings.sheets.build import write_drawings
     from saengine.drawings.sheets.documentation import create_callout
     from saengine.drawings.sheets.layout import Sheet
     from saengine.drawings.sheets.plans import framing_plan
-    from saengine.report.clauses import in_force
 
     root = Path(project_root)
     try:
@@ -1417,7 +1417,7 @@ def _collect_schedule_categories(
         try:
             from shapely.geometry import Polygon
 
-            from saengine.mep.rooms import read_room_inputs
+            from saengine.services.rooms import read_room_inputs
 
             arch = json.loads(arch_text)
             door_types = {
@@ -1699,8 +1699,8 @@ def bim_diff_ifc(before_path: str, after_path: str) -> dict[str, Any]:
 
 def project_validate_all(project_root: str) -> dict[str, Any]:
     """Validate every part of the project using :func:`saengine.pipeline.validate.validate_project`."""
-    from saengine.pipeline.project import open_project
     from saengine.pipeline.validate import validate_project
+    from saengine.project.folder import open_project
 
     try:
         proj = open_project(project_root)

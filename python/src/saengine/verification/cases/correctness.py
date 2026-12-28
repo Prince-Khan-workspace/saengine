@@ -71,7 +71,7 @@ def _opensees_beam(
 
 
 def triangle_beam(_: Path) -> Outcome:
-    from saengine.fem.slab_load_shapes import segment_loads, slab_load_shapes
+    from saengine.structural.slab_load_shapes import segment_loads, slab_load_shapes
 
     L, p = 6.0, 10e3  # m, Pa: a 6 m square panel, 10 kN/m² (factored)
     shape = slab_load_shapes([(0, 0), (L, 0), (L, L), (0, L)], p, "twoWay")
@@ -118,7 +118,7 @@ def triangle_beam(_: Path) -> Outcome:
             (
                 "The beam is cut into 12 members; each takes the mean intensity of the shape over it "
                 "and a pair of opposite nodal forces with the shape's moment "
-                "(saengine.fem.slab_load_shapes.segment_loads), as the analysis model applies it."
+                "(saengine.structural.slab_load_shapes.segment_loads), as the analysis model applies it."
             )
         ],
     )
@@ -177,7 +177,7 @@ def two_way_panel(_: Path) -> Outcome:
 
 
 def pattern_three_spans(_: Path) -> Outcome:
-    from saengine.fem import pattern_live as pl
+    from saengine.structural import pattern_live as pl
 
     L, w = 6.0, 10e3  # m, N/m: three equal spans, live load only
     per_span = 12

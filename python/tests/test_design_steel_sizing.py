@@ -7,7 +7,7 @@ import json
 import pytest
 
 from saengine.design import steel_proposal as sp
-from saengine.design import steel_sizing as sz
+from saengine.fem import steel_sizing as sz
 from saengine.library import steel_sections as tbl
 
 FY = 250.0
@@ -225,7 +225,7 @@ def test_portal_frame_converges_in_two_iterations():
         assert worst > 1.0, f"{lighter.name} passes {gid}"
 
     # The proposal applies as the design mode's does (04 Objects, a new profile per type).
-    from saengine.design.proposal import apply_proposal
+    from saengine.fem.proposal import apply_proposal
 
     objects_text = json.dumps({"schema": "saengine.objects/1", "objects": types}, indent=2)
     bim_text = json.dumps({"schema": "saengine.bim/1", "elements": []})
@@ -259,7 +259,7 @@ def test_cancel_stops_between_iterations_and_proposes_nothing():
 
 
 def test_a_cancelled_engine_request_stops_the_run():
-    from saengine.rpc import jobs
+    from saengine import jobs
 
     types = [_type("B", "beam", "IPE 600"), _type("C", "column", "HEB 100")]
     analyse, calls = _portal(30.0, 8000.0, 4000.0)

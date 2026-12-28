@@ -192,8 +192,8 @@ def test_export_drawings_from_the_command_line(
 
 
 def test_run_all_keeps_a_generated_set_current(generated: tuple[Path, dict], tmp_path: Path):
-    from saengine.pipeline.project import open_project
     from saengine.pipeline.run_all import STEP_IDS, StepResult, _drawings
+    from saengine.project.folder import open_project
 
     assert STEP_IDS[-1] == "drawings"
     fresh = tmp_path / "fresh"
@@ -231,8 +231,8 @@ def test_the_bill_takes_the_bar_bending_schedule(tmp_path: Path):
     root = tmp_path / "Sample Frame"
     shutil.copytree(SAMPLE, root)
     taken = compute_boq(*texts(root))
-    from saengine.drawings import bbs
-    from saengine.drawings.detailing import detailing_model
+    from saengine.design import bbs
+    from saengine.design.detailing import detailing_model
 
     schedule = bbs.bar_schedule(detailing_model(root))
     bim, objects, materials = texts(root)[:3]
@@ -349,7 +349,7 @@ def test_the_design_checks_are_kept_for_the_drawings(tmp_path: Path, monkeypatch
         return SimpleNamespace(report=report, assumed=set(), plain=report)
 
     monkeypatch.setattr(design_mode, "_ensure_seismic_design", lambda *_: None)
-    monkeypatch.setattr("saengine.design.required.gather", gather)
+    monkeypatch.setattr("saengine.fem.design_gathering.gather", gather)
     # The stub's gathering is not left in the process's memo for the next tests.
     monkeypatch.setattr(design_mode, "_GATHERED", None)
     monkeypatch.setattr(design_mode, "_REPORT", None)

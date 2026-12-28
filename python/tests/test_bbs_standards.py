@@ -15,7 +15,7 @@ import pytest
 
 from saengine.codes import context as code_context
 from saengine.codes import registry
-from saengine.drawings import bbs
+from saengine.design import bbs
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -115,7 +115,7 @@ def test_project_override_picks_a_standard_of_another_pack():
 def test_generated_building_schedule_under_each_pack(pack_id, name, codes):
     import test_boq as tb
 
-    from saengine.drawings.detailing import detailing_model
+    from saengine.design.detailing import detailing_model
 
     bim = tb.dump(tb.generate(tb.PLAN, "s"))
     with _in(pack_id):

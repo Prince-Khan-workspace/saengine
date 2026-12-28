@@ -399,7 +399,7 @@ def _gross_frame() -> tuple[dict, object, dict]:
 
 
 def _cracked(project: dict) -> dict:
-    """``project`` as saengine.fem.second_order leaves it with crackedFor "all"."""
+    """``project`` as saengine.structural.second_order leaves it with crackedFor "all"."""
     out = {**project, "sections": [dict(s) for s in project["sections"]]}
     for section, factor in zip(out["sections"], (CRACKED_COLUMN, CRACKED_BEAM), strict=True):
         section["Iy"] *= factor
@@ -439,7 +439,7 @@ def test_cracked_sections_only_for_concrete_frames() -> None:
 
     gross, building, types = _gross_frame()
     # A material that is not concrete or masonry (timber, "other", E <= 50 GPa) was never
-    # cracked by saengine.fem.second_order: not taken back, found or forced.
+    # cracked by saengine.structural.second_order: not taken back, found or forced.
     timber = _mats(Category.OTHER)
     assert Model(_cracked(gross), building, types, mats=timber).cracked_frames == 0
     assert Model(_cracked(gross), building, types, True, timber).cracked_frames == 0

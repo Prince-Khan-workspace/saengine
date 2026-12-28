@@ -52,7 +52,10 @@ def _own_ends_only() -> None:
 
     def descritize(self: Any) -> None:
         nodes = self.model.nodes
-        self.model.nodes = {self.i_node.name: self.i_node, self.j_node.name: self.j_node}
+        self.model.nodes = {
+            self.i_node.name: self.i_node,
+            self.j_node.name: self.j_node,
+        }
         try:
             original(self)
         finally:
@@ -79,7 +82,9 @@ def orient(member: Any, y: np.ndarray) -> None:
 
 
 class Model:
-    def __init__(self, ir: dict[str, Any], group: dict[str, Any], cases: list[str]) -> None:
+    def __init__(
+        self, ir: dict[str, Any], group: dict[str, Any], cases: list[str]
+    ) -> None:
         from Pynite import FEModel3D
 
         _own_ends_only()
@@ -114,7 +119,11 @@ class Model:
             m.add_material(f"MAT{sid}", s["E"], s["G"], s["E"] / (2 * s["G"]) - 1, 0.0)
             m.add_section(f"SEC{sid}", s["A"], s["Iy"], s["Iz"], s["J"])
             m.add_section(
-                f"RIG{sid}", s["A"] * RIGID, s["Iy"] * RIGID, s["Iz"] * RIGID, s["J"] * RIGID
+                f"RIG{sid}",
+                s["A"] * RIGID,
+                s["Iy"] * RIGID,
+                s["Iz"] * RIGID,
+                s["J"] * RIGID,
             )
         for f in ir["frames"]:
             self._frame(f, main)
@@ -142,7 +151,9 @@ class Model:
         becomes a quadrilateral with a fourth node at the middle of its longest edge, a node of
         that element only (the neighbour across that edge does not share it)."""
         p = [self.xyz[n] for n in tri]
-        longest = max(range(3), key=lambda k: float(np.linalg.norm(p[(k + 1) % 3] - p[k])))
+        longest = max(
+            range(3), key=lambda k: float(np.linalg.norm(p[(k + 1) % 3] - p[k]))
+        )
         a, b = longest, (longest + 1) % 3
         mid = self._new_node((p[a] + p[b]) / 2)
         names = [self.node(n) for n in tri]
@@ -170,7 +181,11 @@ class Model:
             rel = [False] * 3
             for k in free:
                 axis = np.eye(3)[k - 4]
-                hits = [a for a, v in enumerate(f["axes"].values()) if abs(np.dot(v, axis)) > 0.99]
+                hits = [
+                    a
+                    for a, v in enumerate(f["axes"].values())
+                    if abs(np.dot(v, axis)) > 0.99
+                ]
                 if hits:
                     rel[hits[0]] = True
                 else:
@@ -183,7 +198,9 @@ class Model:
                     )
                     break
             off = f.get("offsets")
-            vec = np.asarray(off[0:3] if end == "i" else off[3:6]) if off else np.zeros(3)
+            vec = (
+                np.asarray(off[0:3] if end == "i" else off[3:6]) if off else np.zeros(3)
+            )
             if np.linalg.norm(vec) > 1e-12:
                 flex = self._new_node(self.xyz[joint] + vec)
                 name = f"R{f['id']}{end}"
@@ -211,7 +228,9 @@ class Model:
 
     def _diaphragm(self, d: dict[str, Any]) -> None:
         if d["perp"] != 3:
-            self.notes.append(f"diaphragm at node {d['retained']}: perp_dir {d['perp']} skipped")
+            self.notes.append(
+                f"diaphragm at node {d['retained']}: perp_dir {d['perp']} skipped"
+            )
             return
         master = d["retained"]
         for n in d["nodes"]:
@@ -219,7 +238,9 @@ class Model:
                 continue
             delta = self.xyz[n] - self.xyz[master]
             if np.linalg.norm(delta) < 1e-9:
-                self.notes.append(f"node {n} coincides with its diaphragm's retained node")
+                self.notes.append(
+                    f"node {n} coincides with its diaphragm's retained node"
+                )
                 continue
             name = f"L{master}_{n}"
             self.m.add_member(name, self.node(master), self.node(n), "LINK", "LINK")
@@ -237,7 +258,9 @@ class Model:
         for fid, w in case["element"]:
             for k, v in enumerate(w):
                 if v:
-                    m.add_member_dist_load(self.member_of[int(fid)], DIRS[k], v, v, case=code)
+                    m.add_member_dist_load(
+                        self.member_of[int(fid)], DIRS[k], v, v, case=code
+                    )
         m.add_load_combo(code, {code: 1.0})
 
     # ─────────── results ───────────
@@ -250,7 +273,10 @@ class Model:
                 continue
             node = m.nodes[self.node(n["id"])]
             r = np.array(
-                [getattr(node, f"Rxn{k}")[code] for k in ("FX", "FY", "FZ", "MX", "MY", "MZ")]
+                [
+                    getattr(node, f"Rxn{k}")[code]
+                    for k in ("FX", "FY", "FZ", "MX", "MY", "MZ")
+                ]
             )
             p = self.xyz[n["id"]]
             total[:3] += r[:3]
@@ -260,7 +286,8 @@ class Model:
             node = m.nodes.get(self.node(nid))
             if node is not None:
                 disp[str(nid)] = [
-                    float(getattr(node, k)[code]) for k in ("DX", "DY", "DZ", "RX", "RY", "RZ")
+                    float(getattr(node, k)[code])
+                    for k in ("DX", "DY", "DZ", "RX", "RY", "RZ")
                 ]
         return {
             "reactions": total.tolist(),
@@ -329,9 +356,12 @@ class Model:
             n_t, m_t = np.zeros((2, 2)), np.zeros((2, 2))
             for k, (_, h) in enumerate(sec["layers"]):
                 q = self.m.quads[f"Q{sid}_{k}"]
-                mx, my, mxy = (float(v) for v in np.asarray(q.moment(0.0, 0.0, True, code)).ravel())
+                mx, my, mxy = (
+                    float(v) for v in np.asarray(q.moment(0.0, 0.0, True, code)).ravel()
+                )
                 sx, sy, txy = (
-                    float(v) for v in np.asarray(q.membrane(0.0, 0.0, True, code)).ravel()
+                    float(v)
+                    for v in np.asarray(q.membrane(0.0, 0.0, True, code)).ravel()
                 )
                 m_t += np.array([[mx, mxy], [mxy, my]])
                 n_t += np.array([[sx, txy], [txy, sy]]) * h
@@ -364,7 +394,9 @@ class Model:
         mf = mass[free]
         eps = mf[mf > 0].min() * 1e-8 if (mf > 0).any() else 1.0
         m11 = sps.diags(np.where(mf > 0, mf, eps))
-        vals, vecs = eigsh(k11, k=min(modes, len(free) - 2), M=m11, sigma=0.0, which="LM")
+        vals, vecs = eigsh(
+            k11, k=min(modes, len(free) - 2), M=m11, sigma=0.0, which="LM"
+        )
         order = np.argsort(vals)
         vals, vecs = vals[order], vecs[:, order]
         dof = np.arange(size)[free] % 6
@@ -402,11 +434,15 @@ def run(ir: dict[str, Any]) -> dict[str, Any]:
         modal = next((a for a in analyses if a["type"] == "Modal"), None)
         if statics:
             model = Model(ir, group, statics)
-            model.m.analyze_linear(check_stability=False, check_statics=False, sparse=True)
+            model.m.analyze_linear(
+                check_stability=False, check_statics=False, sparse=True
+            )
             result["notes"] += model.notes
             for code in statics:
                 result["cases"][code] = model.static_results(code)
-        if modal is not None and any(sum(n["mass"][k] for n in ir["nodes"]) for k in range(3)):
+        if modal is not None and any(
+            sum(n["mass"][k] for n in ir["nodes"]) for k in range(3)
+        ):
             model = Model(ir, group, [])
             result["modal"] = model.modal(modal["modes"])
     result["seconds"] = round(time.perf_counter() - started, 1)
