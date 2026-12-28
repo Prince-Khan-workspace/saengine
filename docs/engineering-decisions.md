@@ -2725,3 +2725,10 @@ Each is a pack value or method id, overridable in Code Values; the default pack 
 - **Sign-offs need a typed name (2026-12-24).** Review windows have no default reviewer, and
   "Accepted" is refused while a check fails.
 - **All tools stay visible in the ribbon (2026-12-24, owner).** Tools are not moved behind search.
+- **SAEngine becomes a suite of separate programs (2026-12-28, owner).** A Hub and 14 apps, each
+  with its own executable, installer, version and engine, joined by the project folder behind one
+  project store. Project files stay JSON, not SQLite. New features pause while the core and the
+  store are built; fixes go in. Plan: docs/app-split-plan.md.
+- **New organisation, separate repositories (2026-12-28, owner).** The suite is built in the GitHub
+  organisation Prince-Khan-workspace, one repository per program plus the shared ones, and moves to
+  The-Studio-of-Sadiq once the owner is satisfied with it.
