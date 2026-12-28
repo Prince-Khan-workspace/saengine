@@ -15,12 +15,12 @@ from saengine.features import (
 )
 from saengine.features.overview_common import (
     csv_text,
-    json_text,
     load_export_json,
     now_iso,
     project_name,
     require_project,
     save_export_json,
+    save_part,
     settings_dict,
     write_export,
 )
@@ -41,16 +41,14 @@ def _team(ctx: FeatureContext) -> list[dict[str, Any]]:
 )
 def add_member(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Add a team member to project settings."""
-    root = require_project(ctx, "adding a team member")
+    require_project(ctx, "adding a team member")
     raw = settings_dict(ctx)
     team = raw.setdefault("team", [])
     if not isinstance(team, list):
         team = []
         raw["team"] = team
     team.append({"name": values["name"], "role": values["role"]})
-    path = root / "02 Project Settings/project-settings.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("settings", None)
+    save_part(ctx, "settings", raw)
     return result(
         summary={"memberCount": len(team)},
         tables=[table("Team", [("name", "Name"), ("role", "Role")], team)],
@@ -66,7 +64,7 @@ def add_member(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
 )
 def assign_role(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Assign or update a team member role."""
-    root = require_project(ctx, "assigning a role")
+    require_project(ctx, "assigning a role")
     raw = settings_dict(ctx)
     team = raw.setdefault("team", [])
     found = next(
@@ -76,9 +74,7 @@ def assign_role(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     if found is None:
         raise FeatureInputError("Enter an existing team member name.")
     found["role"] = values["role"]
-    path = root / "02 Project Settings/project-settings.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("settings", None)
+    save_part(ctx, "settings", raw)
     return result(summary={"name": values["name"], "role": values["role"]})
 
 
@@ -91,7 +87,7 @@ def assign_role(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
 )
 def discipline_tag(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Tag a team member with a discipline."""
-    root = require_project(ctx, "tagging a team member")
+    require_project(ctx, "tagging a team member")
     raw = settings_dict(ctx)
     team = raw.setdefault("team", [])
     found = next(
@@ -101,9 +97,7 @@ def discipline_tag(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any
     if found is None:
         raise FeatureInputError("Enter an existing team member name.")
     found["discipline"] = values["discipline"]
-    path = root / "02 Project Settings/project-settings.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("settings", None)
+    save_part(ctx, "settings", raw)
     return result(summary={"name": values["name"], "discipline": values["discipline"]})
 
 
@@ -119,7 +113,7 @@ def discipline_tag(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any
 )
 def availability(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Set member availability hours."""
-    root = require_project(ctx, "editing availability")
+    require_project(ctx, "editing availability")
     raw = settings_dict(ctx)
     team = raw.setdefault("team", [])
     found = next(
@@ -129,9 +123,7 @@ def availability(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     if found is None:
         raise FeatureInputError("Enter an existing team member name.")
     found["availabilityHours"] = values["hours"]
-    path = root / "02 Project Settings/project-settings.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("settings", None)
+    save_part(ctx, "settings", raw)
     return result(summary={"name": values["name"], "availabilityHours": values["hours"]})
 
 
@@ -144,7 +136,7 @@ def availability(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
 )
 def assign_team_task(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Assign a named task to a team member."""
-    root = require_project(ctx, "assigning a team task")
+    require_project(ctx, "assigning a team task")
     raw = settings_dict(ctx)
     team = raw.setdefault("team", [])
     found = next(
@@ -156,9 +148,7 @@ def assign_team_task(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, A
     found.setdefault("tasks", [])
     if isinstance(found["tasks"], list):
         found["tasks"].append(values["task"])
-    path = root / "02 Project Settings/project-settings.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("settings", None)
+    save_part(ctx, "settings", raw)
     return result(summary={"name": values["name"], "task": values["task"]})
 
 
@@ -277,12 +267,10 @@ def contact_card(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
 )
 def company_detail(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Store a project company name."""
-    root = require_project(ctx, "editing company detail")
+    require_project(ctx, "editing company detail")
     raw = settings_dict(ctx)
     raw.setdefault("project", {})["company"] = values["company"]
-    path = root / "02 Project Settings/project-settings.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("settings", None)
+    save_part(ctx, "settings", raw)
     return result(summary={"company": values["company"]})
 
 
@@ -334,7 +322,7 @@ def export_directory(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, A
 )
 def access_control(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Set member access level."""
-    root = require_project(ctx, "editing access control")
+    require_project(ctx, "editing access control")
     raw = settings_dict(ctx)
     team = raw.setdefault("team", [])
     found = next(
@@ -344,9 +332,7 @@ def access_control(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any
     if found is None:
         raise FeatureInputError("Enter an existing team member name.")
     found["access"] = values["access"]
-    path = root / "02 Project Settings/project-settings.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("settings", None)
+    save_part(ctx, "settings", raw)
     return result(summary={"name": values["name"], "access": values["access"]})
 
 
@@ -359,7 +345,7 @@ def access_control(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any
 )
 def user_group(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Assign a team member to a user group."""
-    root = require_project(ctx, "assigning a user group")
+    require_project(ctx, "assigning a user group")
     raw = settings_dict(ctx)
     team = raw.setdefault("team", [])
     found = next(
@@ -369,9 +355,7 @@ def user_group(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     if found is None:
         raise FeatureInputError("Enter an existing team member name.")
     found["group"] = values["group"]
-    path = root / "02 Project Settings/project-settings.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("settings", None)
+    save_part(ctx, "settings", raw)
     return result(summary={"name": values["name"], "group": values["group"]})
 
 
@@ -384,7 +368,7 @@ def user_group(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
 )
 def project_access(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Validate target member or group against settings and update the project access matrix."""
-    root = require_project(ctx, "updating project access")
+    require_project(ctx, "updating project access")
     member = values["member"].strip()
     if not member:
         raise FeatureInputError("Enter an existing team member or permission group.")
@@ -400,10 +384,7 @@ def project_access(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any
         )
     if found is not None:
         found["access"] = values["access"]
-        (root / "02 Project Settings/project-settings.json").write_text(
-            json_text(raw), encoding="utf-8"
-        )
-        ctx._cache.pop("settings", None)
+        save_part(ctx, "settings", raw)
     entries = load_export_json(ctx, "11 Exports", "project-access.json", [])
     entries = [
         e for e in (entries if isinstance(entries, list) else []) if e.get("member") != member
@@ -440,7 +421,7 @@ def project_access(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any
 )
 def skill_matrix(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Set a skill level for a team member."""
-    root = require_project(ctx, "editing skill matrix")
+    require_project(ctx, "editing skill matrix")
     raw = settings_dict(ctx)
     team = raw.setdefault("team", [])
     found = next(
@@ -452,9 +433,7 @@ def skill_matrix(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     found.setdefault("skills", {})
     if isinstance(found["skills"], dict):
         found["skills"][values["skill"]] = values["level"]
-    path = root / "02 Project Settings/project-settings.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("settings", None)
+    save_part(ctx, "settings", raw)
     return result(
         summary={"name": values["name"], "skill": values["skill"], "level": values["level"]}
     )
@@ -473,7 +452,7 @@ def skill_matrix(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
 )
 def software_proficiency(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Record software proficiency for a member."""
-    root = require_project(ctx, "editing software proficiency")
+    require_project(ctx, "editing software proficiency")
     raw = settings_dict(ctx)
     team = raw.setdefault("team", [])
     found = next(
@@ -485,9 +464,7 @@ def software_proficiency(ctx: FeatureContext, values: dict[str, Any]) -> dict[st
     found.setdefault("software", {})
     if isinstance(found["software"], dict):
         found["software"][values["software"]] = values["level"]
-    path = root / "02 Project Settings/project-settings.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("settings", None)
+    save_part(ctx, "settings", raw)
     return result(
         summary={"name": values["name"], "software": values["software"], "level": values["level"]}
     )
@@ -502,7 +479,7 @@ def software_proficiency(ctx: FeatureContext, values: dict[str, Any]) -> dict[st
 )
 def training_log(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Append a training entry to a team member."""
-    root = require_project(ctx, "editing training log")
+    require_project(ctx, "editing training log")
     raw = settings_dict(ctx)
     team = raw.setdefault("team", [])
     found = next(
@@ -514,9 +491,7 @@ def training_log(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     found.setdefault("training", [])
     if isinstance(found["training"], list):
         found["training"].append(values["training"])
-    path = root / "02 Project Settings/project-settings.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("settings", None)
+    save_part(ctx, "settings", raw)
     return result(summary={"name": values["name"], "training": values["training"]})
 
 
@@ -607,7 +582,7 @@ def notification_rule(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, 
 )
 def shift_schedule(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Set a team member shift."""
-    root = require_project(ctx, "editing shift schedule")
+    require_project(ctx, "editing shift schedule")
     raw = settings_dict(ctx)
     team = raw.setdefault("team", [])
     found = next(
@@ -617,9 +592,7 @@ def shift_schedule(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any
     if found is None:
         raise FeatureInputError("Enter an existing team member name.")
     found["shift"] = values["shift"]
-    path = root / "02 Project Settings/project-settings.json"
-    path.write_text(json_text(raw), encoding="utf-8")
-    ctx._cache.pop("settings", None)
+    save_part(ctx, "settings", raw)
     return result(summary={"name": values["name"], "shift": values["shift"]})
 
 

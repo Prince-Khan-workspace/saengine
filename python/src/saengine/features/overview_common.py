@@ -9,7 +9,7 @@ from io import StringIO
 from pathlib import Path
 from typing import Any
 
-from saengine.features import FeatureContext, FeatureInputError
+from saengine.features import FeatureContext, FeatureInputError, part_files
 
 
 def require_project(ctx: FeatureContext, purpose: str) -> Path:
@@ -21,10 +21,7 @@ def require_project(ctx: FeatureContext, purpose: str) -> Path:
 
 
 def list_objects(ctx: FeatureContext) -> list[dict[str, Any]]:
-    raw = ctx.raw("objects")
-    if not isinstance(raw, dict):
-        return []
-    objects = raw.get("objects")
+    objects = part_dict(ctx, "objects").get("objects")
     return [item for item in objects if isinstance(item, dict)] if isinstance(objects, list) else []
 
 
@@ -48,9 +45,25 @@ def boq_items(ctx: FeatureContext) -> list[dict[str, Any]]:
     return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
 
 
+def part_dict(ctx: FeatureContext, part: str) -> dict[str, Any]:
+    """The part's file with the fields of its register (saengine.features.part_files)."""
+    if ctx.root is None:
+        return {}
+    return part_files.read(ctx.root, ctx.PART_FILES[part]) or {}
+
+
+def save_part(ctx: FeatureContext, part: str, data: dict[str, Any]) -> None:
+    """Saves the part; what its file cannot hold goes to its register."""
+    root = require_project(ctx, "saving")
+    try:
+        part_files.save(root, ctx.PART_FILES[part], part, data)
+    except ValueError as error:
+        raise FeatureInputError(f"Nothing was saved. {error}") from error
+    ctx._cache.pop(part, None)
+
+
 def settings_dict(ctx: FeatureContext) -> dict[str, Any]:
-    raw = ctx.raw("settings")
-    return raw if isinstance(raw, dict) else {}
+    return part_dict(ctx, "settings")
 
 
 def project_name(ctx: FeatureContext) -> str:
