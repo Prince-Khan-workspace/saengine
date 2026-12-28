@@ -2732,3 +2732,7 @@ Each is a pack value or method id, overridable in Code Values; the default pack 
 - **New organisation, separate repositories (2026-12-28, owner).** The suite is built in the GitHub
   organisation Prince-Khan-workspace, one repository per program plus the shared ones, and moves to
   The-Studio-of-Sadiq once the owner is satisfied with it.
+- **Shared calculations have their own packages (2026-12-28).** `structural`, `ground`, `geo` and
+  `services` join `design` in the core. A calculation two programs need goes there, never into one
+  of the programs. Old module paths (`saengine.fem.loads`) are gone without aliases: `saengine.api`
+  is the only stable Python interface.

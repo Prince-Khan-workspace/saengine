@@ -172,6 +172,7 @@
  "report.build -> fem.mesh_check",
  "report.build -> fem.nonlinear_history",
  "report.build -> fem.nonlinear_stability",
+ "report.build -> fem.nonstructural_report",
  "report.build -> fem.ssi_compare",
  "report.build -> fem.staged",
  "report.build -> fem.story_response",

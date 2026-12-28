@@ -107,6 +107,25 @@ of two ways:
 - **Another program's answer:** read from the project as a published result with a schema. Drawings'
   119 imports from FEM and design should mostly go this way.
 
+### The shared libraries (stage 1, 2026-12-28)
+
+No shared module imports a program. The shared calculations moved out of the programs' packages;
+nothing about them changed.
+
+| Package | Holds |
+| --- | --- |
+| `codes`, `library`, `project`, `units`, `i18n`, `jobs` | Code packs, the part files' models, project files, units, background jobs |
+| `structural` | Loads, combinations, the seismic, wind and snow rules, reading an analysis run's results |
+| `design` | Member strength, detailing, bar schedules, footing strength, worksheets |
+| `ground` | Soil profile, site class, bearing, settlement, piles |
+| `geo` | Coordinates, plots, planning rules, hazard lookup |
+| `services` | Tables, rooms and routes the MEP programs share; the holes services cut |
+| `features` (the registry only) | How a ribbon function is found and run |
+
+IFC writing is now 3D BIM's (`bim`), the bar proposal and steel sizing are FEM's, the phased bill is
+BOQ's. 334 program-to-program imports are left, 156 of them from the Hub (Run All and the RPC server
+call every program). Each is repaired when its program leaves.
+
 ## 7. The cost, and the shell
 
 Fifteen programs that each carry the runtime come to about 5.5 GB unpacked for the full suite,
