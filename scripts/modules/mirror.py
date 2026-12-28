@@ -35,12 +35,7 @@ GENERATED = ("README.md", "LICENSE", "MIRROR.json")
 def git(*args: str, cwd: Path) -> str:
     """Runs git and returns its standard output; a failure stops the mirror."""
     result = subprocess.run(
-        ["git", *args],
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=False,
+        ["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8", check=False
     )
     if result.returncode != 0:
         sys.exit(f"git {' '.join(args)} failed in {cwd}:\n{result.stderr.strip()}")
@@ -54,10 +49,7 @@ def load_module(module_id: str) -> dict:
     module = json.loads(manifest.read_text(encoding="utf-8"))
     missing = [path for path in module["paths"] if not (ROOT / path).exists()]
     if missing:
-        sys.exit(
-            "These paths of the module do not exist in SAEngine:\n  "
-            + "\n  ".join(missing)
-        )
+        sys.exit("These paths of the module do not exist in SAEngine:\n  " + "\n  ".join(missing))
     return module
 
 
@@ -65,10 +57,7 @@ def check_clean(paths: list[str]) -> None:
     """Refuses uncommitted or untracked changes under the module's paths."""
     status = git("status", "--porcelain", "--", *paths, cwd=ROOT)
     if status:
-        sys.exit(
-            "Commit these changes first; a mirror is always a commit of SAEngine:\n"
-            + status
-        )
+        sys.exit("Commit these changes first; a mirror is always a commit of SAEngine:\n" + status)
 
 
 def readme(module: dict, commit: str) -> str:
@@ -109,9 +98,7 @@ def fill(target: Path, module: dict, commit: str) -> None:
                 shutil.copy2(ROOT / tracked, file)
         else:
             shutil.copy2(source, destination)
-    (target / "README.md").write_text(
-        readme(module, commit), encoding="utf-8", newline="\n"
-    )
+    (target / "README.md").write_text(readme(module, commit), encoding="utf-8", newline="\n")
     shutil.copy2(ROOT / "LICENSE", target / "LICENSE")
     mirror = {
         "source": SOURCE_REPOSITORY,
@@ -150,9 +137,7 @@ def mirror(module_id: str, push: bool) -> None:
                 f"{module['repository']} already has the module as of {commit[:10]}; nothing to do."
             )
             return
-        print(
-            f"{len(changed)} changes for {module['repository']} from SAEngine {commit[:10]}:"
-        )
+        print(f"{len(changed)} changes for {module['repository']} from SAEngine {commit[:10]}:")
         print("\n".join(f"  {line}" for line in changed))
         if not push:
             print("Dry run: nothing committed. Run again with --push to publish.")
@@ -173,9 +158,7 @@ def main() -> None:
     parser.add_argument(
         "module", nargs="?", help="module id, the name of scripts/modules/<id>.json"
     )
-    parser.add_argument(
-        "--push", action="store_true", help="commit and push (default: dry run)"
-    )
+    parser.add_argument("--push", action="store_true", help="commit and push (default: dry run)")
     parser.add_argument("--list", action="store_true", help="list the modules")
     args = parser.parse_args()
     if args.list or not args.module:

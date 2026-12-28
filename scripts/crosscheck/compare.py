@@ -65,16 +65,12 @@ def judge(row: Row, reasons: dict[str, str]) -> Row:
             continue
         a, b = abs(row.saengine), abs(ref)
         q = Quantity(row.name, row.unit, b, a, tol)
-        row.diff_pct[solver] = (
-            (q.ratio - 1) * 100 if b > 0 and math.isfinite(q.ratio) else None
-        )
+        row.diff_pct[solver] = (q.ratio - 1) * 100 if b > 0 and math.isfinite(q.ratio) else None
         if q.passed:
             row.status[solver] = "PASS"
         elif abs(a - b) <= row.floor:
             row.status[solver] = "PASS"
-            row.reason[solver] = (
-                f"difference below the floor {row.floor:.3g} {row.unit}"
-            )
+            row.reason[solver] = f"difference below the floor {row.floor:.3g} {row.unit}"
         else:
             row.status[solver] = "FLAG"
             row.reason[solver] = reasons.get(f"{solver}:{row.kind}") or reasons.get(
@@ -90,9 +86,7 @@ def _get(doc: dict[str, Any] | None, *keys: Any) -> Any:
     for k in keys:
         if doc is None:
             return None
-        doc = (
-            doc.get(k) if isinstance(doc, dict) else (doc[k] if k < len(doc) else None)
-        )
+        doc = doc.get(k) if isinstance(doc, dict) else (doc[k] if k < len(doc) else None)
     return doc
 
 
@@ -102,8 +96,7 @@ def storeys(ir: dict[str, Any]) -> tuple[float, list[tuple[int, float]]]:
     held = [z[n["id"]] for n in ir["nodes"] if all(n["restraint"][:3])]
     base = min(held) if held else min(z.values())
     masters = sorted(
-        ((d["retained"], z[d["retained"]]) for d in ir["diaphragms"]),
-        key=lambda t: t[1],
+        ((d["retained"], z[d["retained"]]) for d in ir["diaphragms"]), key=lambda t: t[1]
     )
     return base, masters
 
@@ -117,9 +110,7 @@ def top_node(ir: dict[str, Any]) -> int | None:
     return max(probes, key=lambda n: z[n]) if probes else None
 
 
-def rows_for(
-    ir: dict[str, Any], sae: dict[str, Any], res: dict[str, dict[str, Any]]
-) -> list[Row]:
+def rows_for(ir: dict[str, Any], sae: dict[str, Any], res: dict[str, dict[str, Any]]) -> list[Row]:
     rows: list[Row] = []
     cases = list(sae["cases"])
     # base reactions
@@ -127,9 +118,7 @@ def rows_for(
         r = sae["cases"][case]["reactions"]
         big = max(abs(v) for v in r[:3]) or 1.0
         for k, comp in enumerate(("FX", "FY", "FZ", "MX", "MY", "MZ")):
-            if abs(r[k]) < (
-                0.01 * big if k < 3 else 0.01 * max(abs(v) for v in r[3:]) or 1.0
-            ):
+            if abs(r[k]) < (0.01 * big if k < 3 else 0.01 * max(abs(v) for v in r[3:]) or 1.0):
                 continue
             rows.append(
                 Row(
@@ -139,10 +128,7 @@ def rows_for(
                     "kN" if k < 3 else "kN·m",
                     "reaction",
                     r[k] / 1e3,
-                    {
-                        s: _scaled(_get(res[s], "cases", case, "reactions", k))
-                        for s in SOLVERS
-                    },
+                    {s: _scaled(_get(res[s], "cases", case, "reactions", k)) for s in SOLVERS},
                     floor=1e-4 * big / 1e3,
                 )
             )
@@ -169,9 +155,7 @@ def rows_for(
                     "displacement",
                     d[k] * 1e3,
                     {
-                        s: _scaled(
-                            _get(res[s], "cases", case, "disp", str(node), k), 1e3
-                        )
+                        s: _scaled(_get(res[s], "cases", case, "disp", str(node), k), 1e3)
                         for s in SOLVERS
                     },
                     floor=1e-3,
@@ -191,9 +175,7 @@ def rows_for(
             u_sae = _get(sae, "cases", case, "disp", str(node), k)
             for s in SOLVERS:
                 u = _get(res[s], "cases", case, "disp", str(node), k)
-                values[s] = (
-                    None if u is None or below[s] is None else (u - below[s]) / h
-                )
+                values[s] = None if u is None or below[s] is None else (u - below[s]) / h
                 below[s] = u
             if u_sae is None:
                 break
@@ -237,10 +219,7 @@ def rows_for(
                         "t",
                         "modalMass",
                         modal["effMass"][m][k] / 1e3,
-                        {
-                            s: _scaled(_get(res[s], "modal", "effMass", m, k))
-                            for s in SOLVERS
-                        },
+                        {s: _scaled(_get(res[s], "modal", "effMass", m, k)) for s in SOLVERS},
                         floor=0.01 * total,
                     )
                 )
@@ -260,11 +239,7 @@ def rows_for(
             max((peak(f, (3, 4, 5)) for f in frames.values()), default=0.0),
         )
         for fid, f in frames.items():
-            stations = {
-                "i": f["ends"]["i"],
-                "j": f["ends"]["j"],
-                **f.get("stations", {}),
-            }
+            stations = {"i": f["ends"]["i"], "j": f["ends"]["j"], **f.get("stations", {})}
             floors = (
                 max(0.02 * peak(f, (0, 1, 2)), 0.005 * case_peak[0]),
                 max(0.02 * peak(f, (3, 4, 5)), 0.005 * case_peak[1]),
@@ -274,11 +249,7 @@ def rows_for(
                 for c, comp in enumerate(COMPONENTS):
 
                     def other(
-                        s: str,
-                        station: str = station,
-                        c: int = c,
-                        case: str = case,
-                        fid: str = fid,
+                        s: str, station: str = station, c: int = c, case: str = case, fid: str = fid
                     ) -> float | None:
                         f2 = _get(res[s], "cases", case, "frames", fid)
                         v = (
@@ -314,15 +285,12 @@ def rows_for(
             continue
         for what, unit in (("M", "kN·m/m"), ("N", "kN/m")):
             peak = max(
-                (abs(v[what]["mean"]) + v[what]["radius"] for v in shells.values()),
-                default=0,
+                (abs(v[what]["mean"]) + v[what]["radius"] for v in shells.values()), default=0
             )
             if peak <= 0:
                 continue
             for sid, v in shells.items():
-                name = next(
-                    (x["name"] for x in ir["shells"] if str(x["id"]) == sid), sid
-                )
+                name = next((x["name"] for x in ir["shells"] if str(x["id"]) == sid), sid)
                 for label, fn in (
                     ("mean", lambda t: abs(t["mean"])),
                     ("max principal", lambda t: abs(t["mean"]) + t["radius"]),
@@ -338,10 +306,8 @@ def rows_for(
                             {
                                 s: (
                                     None
-                                    if _get(res[s], "cases", case, "shells", sid, what)
-                                    is None
-                                    else fn(res[s]["cases"][case]["shells"][sid][what])
-                                    / 1e3
+                                    if _get(res[s], "cases", case, "shells", sid, what) is None
+                                    else fn(res[s]["cases"][case]["shells"][sid][what]) / 1e3
                                 )
                                 for s in SOLVERS
                             },
@@ -370,14 +336,8 @@ def reasons_for(ir: dict[str, Any], res: dict[str, dict[str, Any]]) -> dict[str,
     )
     out = {
         "pynite:shell": shell.format(other="PyNite's MITC4 quadrilateral")
-        + (
-            " (a triangle becomes a quadrilateral with a mid-edge node)"
-            if triangles
-            else ""
-        ),
-        "ccx:shell": shell.format(
-            other="CalculiX's US3 triangles (two per quadrilateral)"
-        ),
+        + (" (a triangle becomes a quadrilateral with a mid-edge node)" if triangles else ""),
+        "ccx:shell": shell.format(other="CalculiX's US3 triangles (two per quadrilateral)"),
         "reaction": "the sum of the reactions: an equilibrium check, investigate",
     }
     if has_shells:
@@ -387,9 +347,7 @@ def reasons_for(ir: dict[str, Any], res: dict[str, dict[str, Any]]) -> dict[str,
         )
         out["pynite:drift"] = lateral.format(other="PyNite MITC4 against ASDShellQ4")
         out["pynite:displacement"] = out["pynite:drift"]
-        out["ccx:drift"] = lateral.format(
-            other="CalculiX US3 triangles against ASDShellQ4"
-        )
+        out["ccx:drift"] = lateral.format(other="CalculiX US3 triangles against ASDShellQ4")
         out["ccx:displacement"] = out["ccx:drift"]
         out["pynite:member"] = (
             "members framing into shells: the force sharing follows the shell formulation "
@@ -440,9 +398,7 @@ def summary(rows: list[Row]) -> dict[str, dict[str, dict[str, Any]]]:
             )
             cell[r.status[s]] = cell.get(r.status[s], 0) + 1
             measured = r.status[s] in ("PASS", "FLAG") and r.diff_pct[s] is not None
-            if measured and (
-                r.status[s] == "FLAG" or "floor" not in r.reason.get(s, "")
-            ):
+            if measured and (r.status[s] == "FLAG" or "floor" not in r.reason.get(s, "")):
                 cell["max"] = max(cell["max"], abs(r.diff_pct[s]))
     return out
 
@@ -524,19 +480,13 @@ def report(meta: dict[str, Any], rows: list[Row], notes: dict[str, list[str]]) -
     return "\n".join(lines)
 
 
-def compare_dir(
-    folder: Path, title: str | None = None, description: str = ""
-) -> dict[str, Any]:
+def compare_dir(folder: Path, title: str | None = None, description: str = "") -> dict[str, Any]:
     ir = json.loads((folder / "ir.json").read_text(encoding="utf-8"))
     sae = json.loads((folder / "saengine.json").read_text(encoding="utf-8"))
     res = {}
     for s, file in (("pynite", "pynite.json"), ("ccx", "ccx.json")):
         path = folder / file
-        res[s] = (
-            json.loads(path.read_text(encoding="utf-8"))
-            if path.exists()
-            else {"cases": {}}
-        )
+        res[s] = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"cases": {}}
     rows = [judge(r, reasons_for(ir, res)) for r in rows_for(ir, sae, res)]
     meta = {
         "title": title or folder.name,

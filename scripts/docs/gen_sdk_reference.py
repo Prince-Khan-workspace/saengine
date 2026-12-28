@@ -44,9 +44,7 @@ def rpc_methods(server: Path, handlers: Path) -> list[dict]:
     tree = ast.parse(server.read_text(encoding="utf-8"))
     # An async method that awaits a worker function reads its parameters there.
     functions = {
-        n.name: n
-        for n in ast.walk(tree)
-        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+        n.name: n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
     }
     methods = []
     for node in ast.walk(tree):
@@ -97,10 +95,7 @@ def rpc_methods(server: Path, handlers: Path) -> list[dict]:
                     and isinstance(sub.args[0], ast.Constant)
                 ):
                     params.setdefault(sub.args[0].value, False)
-                elif (
-                    isinstance(sub.func.value, ast.Name)
-                    and sub.func.value.id == "handlers"
-                ):
+                elif isinstance(sub.func.value, ast.Name) and sub.func.value.id == "handlers":
                     handler = handler or sub.func.attr
         methods.append(
             {
@@ -158,12 +153,7 @@ def render(version: str, entries: list[dict], methods: list[dict]) -> str:
             if e["kind"] == "function"
             else (f"### class `{e['name']}`")
         )
-        lines += [
-            head,
-            "",
-            f"`{e['where']}`" + (f": {e['doc']}" if e["doc"] else ""),
-            "",
-        ]
+        lines += [head, "", f"`{e['where']}`" + (f": {e['doc']}" if e["doc"] else ""), ""]
     lines += [
         "## JSON-RPC methods",
         "",
@@ -177,14 +167,8 @@ def render(version: str, entries: list[dict], methods: list[dict]) -> str:
         "| --- | --- | --- | --- |",
     ]
     for m in methods:
-        params = (
-            ", ".join(f"**{k}**" if req else k for k, req in m["params"].items()) or "—"
-        )
-        handler = (
-            f"`{m['handler']}`" + (" (worker)" if m["worker"] else "")
-            if m["handler"]
-            else ""
-        )
+        params = ", ".join(f"**{k}**" if req else k for k, req in m["params"].items()) or "—"
+        handler = f"`{m['handler']}`" + (" (worker)" if m["worker"] else "") if m["handler"] else ""
         doc = m["doc"].replace("|", "\\|")
         lines.append(f"| `{m['name']}` | {params} | {handler} | {doc} |")
     lines.append("")
@@ -193,9 +177,7 @@ def render(version: str, entries: list[dict], methods: list[dict]) -> str:
 
 def generate() -> str:
     version, entries = python_api()
-    methods = rpc_methods(
-        SRC / "saengine/rpc/server.py", SRC / "saengine/rpc/handlers.py"
-    )
+    methods = rpc_methods(SRC / "saengine/rpc/server.py", SRC / "saengine/rpc/handlers.py")
     return render(version, entries, methods)
 
 
@@ -207,10 +189,7 @@ def main(argv: list[str] | None = None) -> int:
     current = OUT.read_text(encoding="utf-8") if OUT.is_file() else ""
     if args.check:
         if current != text:
-            print(
-                f"{OUT} is out of date: run scripts/docs/gen_sdk_reference.py",
-                file=sys.stderr,
-            )
+            print(f"{OUT} is out of date: run scripts/docs/gen_sdk_reference.py", file=sys.stderr)
             return 1
         return 0
     OUT.parent.mkdir(parents=True, exist_ok=True)

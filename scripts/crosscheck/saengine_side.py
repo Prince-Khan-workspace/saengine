@@ -51,11 +51,7 @@ def saengine_results(model_path: Path, ir: dict[str, Any]) -> dict[str, Any]:
             if int(face["at"][0]) not in probe_frames:
                 probe_frames.append(int(face["at"][0]))
 
-    result: dict[str, Any] = {
-        "solver": "SAEngine",
-        "version": saengine.__version__,
-        "cases": {},
-    }
+    result: dict[str, Any] = {"solver": "SAEngine", "version": saengine.__version__, "cases": {}}
     for entry in manifest["cases"]:
         analysis = analyses.get(int(entry["case_id"]), {})
         code = str(entry["case_name"]).split(":")[0].strip()
@@ -120,9 +116,7 @@ def saengine_results(model_path: Path, ir: dict[str, Any]) -> dict[str, Any]:
             ev = np.asarray(r.eigenvalues, dtype=float)
             ids = [n["id"] for n in project["nodes"]]
             idx = {nid: i for i, nid in enumerate(ids)}
-            mass = np.array(
-                [n.get("mass") or [0.0] * 6 for n in project["nodes"]], dtype=float
-            )
+            mass = np.array([n.get("mass") or [0.0] * 6 for n in project["nodes"]], dtype=float)
             eff = []
             for mode in sorted(r.mode_shapes):
                 shape = np.zeros((len(ids), 6))

@@ -61,15 +61,10 @@ def mirror(dest: Path, kind: str, allow_dirty: bool = False) -> list[str]:
     if not packages:
         return []
     dirty = _git(
-        "status",
-        "--porcelain",
-        "--",
-        *(p.relative_to(ROOT).as_posix() for p in packages.values()),
+        "status", "--porcelain", "--", *(p.relative_to(ROOT).as_posix() for p in packages.values())
     )
     if dirty and not allow_dirty:
-        raise SystemExit(
-            f"commit the built-in packages first (the commit is recorded):\n{dirty}"
-        )
+        raise SystemExit(f"commit the built-in packages first (the commit is recorded):\n{dirty}")
     commit = _git("rev-parse", "HEAD")
     mirrors_path = dest / MIRRORS_FILE
     mirrors = (
@@ -94,14 +89,10 @@ def mirror(dest: Path, kind: str, allow_dirty: bool = False) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument(
-        "--dest", type=Path, required=True, help="clone of the package repository"
-    )
+    parser.add_argument("--dest", type=Path, required=True, help="clone of the package repository")
     parser.add_argument("--kind", choices=KINDS, required=True)
     parser.add_argument(
-        "--allow-dirty",
-        action="store_true",
-        help="mirror uncommitted packages (testing only)",
+        "--allow-dirty", action="store_true", help="mirror uncommitted packages (testing only)"
     )
     args = parser.parse_args(argv)
     if not args.dest.is_dir():

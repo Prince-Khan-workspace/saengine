@@ -193,7 +193,7 @@ def test_beam_bars_cranked_inside_the_column_bars(monkeypatch: pytest.MonkeyPatc
 
     types, bim = _three_bars(), _flush_frame()
     with monkeypatch.context() as m:  # as before: straight bars clash with the column bars
-        m.setattr(cages, "joint_cranks", lambda *a, **k: None)
+        m.setattr("saengine.design.bar_cranks.joint_cranks", lambda *a, **k: None)
         straight = _cages(types, bim=bim)
         plain = _model(objects=types, bim=bim)
     assert any(c["severity"] == "error" for c in past_column(straight))

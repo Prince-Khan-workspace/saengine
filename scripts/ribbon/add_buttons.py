@@ -18,9 +18,7 @@ from pathlib import Path
 
 CATALOG = Path(__file__).parent / "ribbon_catalog.json"
 # Labels that name a design code or another program: the code pack decides (code independence).
-FORBIDDEN = re.compile(
-    r"\b(ASCE|Eurocode|BNBC|ACI|AISC|ETABS|SAP2000|STAAD|IS 456|EN 19\d\d)\b"
-)
+FORBIDDEN = re.compile(r"\b(ASCE|Eurocode|BNBC|ACI|AISC|ETABS|SAP2000|STAAD|IS 456|EN 19\d\d)\b")
 
 
 def main(paths: list[str]) -> None:
@@ -69,9 +67,7 @@ def main(paths: list[str]) -> None:
                 )
                 added += 1
     catalog["groups"] = [g for g in catalog["groups"] if g["buttons"]]
-    CATALOG.write_text(
-        json.dumps(catalog, indent=1, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    CATALOG.write_text(json.dumps(catalog, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"added {added}, skipped {skipped}")
 
 

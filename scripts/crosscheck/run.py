@@ -64,16 +64,7 @@ def check_one(name: str, work: Path, pynite: Path, ccx: Path, build: bool) -> di
     if build or not model.exists():
         corpus.build(name, work)
     py = sys.executable
-    _run(
-        [
-            py,
-            str(HERE / "ir.py"),
-            "--model",
-            str(model),
-            "--out",
-            str(folder / "ir.json"),
-        ]
-    )
+    _run([py, str(HERE / "ir.py"), "--model", str(model), "--out", str(folder / "ir.json")])
     _run(
         [
             py,
@@ -126,23 +117,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--pynite-python", type=Path, required=True)
     ap.add_argument("--ccx", type=Path, required=True)
     ap.add_argument("--models", nargs="*", default=list(corpus.MODELS))
-    ap.add_argument(
-        "--skip-build", action="store_true", help="reuse analysed models in --work"
-    )
+    ap.add_argument("--skip-build", action="store_true", help="reuse analysed models in --work")
     args = ap.parse_args(argv)
     if any(os.environ.get(k) for k in ("CI", "GITHUB_ACTIONS", "TF_BUILD")):
         raise SystemExit("the cross-check runs locally only")
     args.work.mkdir(parents=True, exist_ok=True)
     started = time.perf_counter()
-    parts = [
-        f"# SAEngine cross-check against PyNite and CalculiX ({date.today().isoformat()})",
-        "",
-    ]
+    parts = [f"# SAEngine cross-check against PyNite and CalculiX ({date.today().isoformat()})", ""]
     for name in args.models:
         print(f"{name}:")
-        check_one(
-            name, args.work, args.pynite_python, args.ccx.resolve(), not args.skip_build
-        )
+        check_one(name, args.work, args.pynite_python, args.ccx.resolve(), not args.skip_build)
         parts.append((args.work / name / "report.md").read_text(encoding="utf-8"))
     (args.work / "report.md").write_text("\n".join(parts), encoding="utf-8")
     print(f"done in {time.perf_counter() - started:.0f} s: {args.work / 'report.md'}")

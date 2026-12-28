@@ -34,15 +34,7 @@ PDF_PAPER = {
     "A2": "ISO full bleed A2 (594.00 x 420.00 MM)",
     "A3": "ISO full bleed A3 (420.00 x 297.00 MM)",
 }
-PLOT_TEXT_HEIGHTS = (
-    1.8,
-    2.0,
-    2.5,
-    3.5,
-    5.0,
-    7.0,
-    10.0,
-)  # paper mm, ISO 3098 series and 1.8
+PLOT_TEXT_HEIGHTS = (1.8, 2.0, 2.5, 3.5, 5.0, 7.0, 10.0)  # paper mm, ISO 3098 series and 1.8
 
 
 def find_accoreconsole() -> Path | None:
@@ -60,9 +52,7 @@ def find_librecad() -> Path | None:
     if env:
         return Path(env) if Path(env).is_file() else None
     for candidate in (
-        Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
-        / "LibreCAD"
-        / "LibreCAD.exe",
+        Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "LibreCAD" / "LibreCAD.exe",
         Path(shutil.which("librecad") or ""),
     ):
         if candidate.name and candidate.is_file():
@@ -111,9 +101,7 @@ def ezdxf_check(path: Path) -> dict[str, Any]:
     styles = {s.dxf.name: s.dxf.font for s in doc.styles}
     heights = Counter()
     for e in msp.query("TEXT MTEXT"):
-        heights[
-            round(e.dxf.char_height if e.dxftype() == "MTEXT" else e.dxf.height, 3)
-        ] += 1
+        heights[round(e.dxf.char_height if e.dxftype() == "MTEXT" else e.dxf.height, 3)] += 1
     paper_heights = Counter({round(h / scale, 2): n for h, n in heights.items()})
     # plot heights only on a sheet; a real-size plan (a floor plan export) has none
     odd_heights = (
@@ -175,9 +163,7 @@ def ezdxf_check(path: Path) -> dict[str, Any]:
         "out_of_sheet": out_of_sheet,
         "out_of_border": out_of_border[:20],
         "out_of_border_count": len(out_of_border),
-        "extents": [list(ext.extmin)[:2], list(ext.extmax)[:2]]
-        if ext.has_data
-        else None,
+        "extents": [list(ext.extmin)[:2], list(ext.extmax)[:2]] if ext.has_data else None,
     }
 
 
@@ -188,9 +174,7 @@ def fmt(v: Any) -> str:
 # ─────────────────────────────────── AutoCAD ───────────────────────────────────
 
 
-def run_console(
-    exe: Path, args: list[str], cwd: Path, timeout: float
-) -> tuple[int | None, str]:
+def run_console(exe: Path, args: list[str], cwd: Path, timeout: float) -> tuple[int | None, str]:
     """Runs ``exe`` with ``args`` in a console of its own, hidden (accoreconsole needs a console
     for its script; it shows no window). Returns the exit code (None: timed out) and the
     output."""
@@ -216,9 +200,7 @@ def run_console(
         raw, _ = proc.communicate()
         code = None
     text = (
-        raw.decode("utf-16-le", "replace")
-        if raw[1:2] == b"\0"
-        else raw.decode("utf-8", "replace")
+        raw.decode("utf-16-le", "replace") if raw[1:2] == b"\0" else raw.decode("utf-8", "replace")
     )
     return code, text.replace("\0", "").replace("\r", "")
 
@@ -227,22 +209,15 @@ def acad_check(
     exe: Path, dxf: Path, sheet: dict[str, Any], out: Path, timeout: float
 ) -> dict[str, Any]:
     stem = dxf.stem.split(" ")[0]  # S-105
-    pdf, dwg, scr, log = (
-        out / f"{stem}{ext}" for ext in (".pdf", ".dwg", ".scr", ".acad.log")
-    )
+    pdf, dwg, scr, log = (out / f"{stem}{ext}" for ext in (".pdf", ".dwg", ".scr", ".acad.log"))
     layout_pdf = out / f"{stem}.layout.pdf"
     for f in (pdf, dwg, layout_pdf):
         f.unlink(missing_ok=True)
     is_sheet = bool(sheet.get("size") and sheet.get("scale"))
     size, scale = sheet.get("size") or "A1", sheet.get("scale") or 1
     pw, ph = PAPER[size]
-    if (
-        is_sheet
-    ):  # the sheet's frame at its scale, then its layout by its own page setup
-        plot_area, layout_plot = (
-            f"W\n0,0\n{pw * scale:g},{ph * scale:g}\n1:{scale:g}",
-            LAYOUT_PLOT,
-        )
+    if is_sheet:  # the sheet's frame at its scale, then its layout by its own page setup
+        plot_area, layout_plot = f"W\n0,0\n{pw * scale:g},{ph * scale:g}\n1:{scale:g}", LAYOUT_PLOT
     else:  # a DXF that is no sheet (a floor plan export): its extents fitted to A1
         plot_area, layout_plot = "E\nF", ""
     script = TEMPLATE.read_text(encoding="utf-8")
@@ -258,9 +233,7 @@ def acad_check(
     }.items():
         script = script.replace(key, value)
     scr.write_text(script, encoding="utf-8")
-    code, text = run_console(
-        exe, ["/i", str(dxf), "/s", str(scr), "/l", "en-US"], out, timeout
-    )
+    code, text = run_console(exe, ["/i", str(dxf), "/s", str(scr), "/l", "en-US"], out, timeout)
     log.write_text(text, encoding="utf-8")
     result = parse_acad_log(text, code, pdf, dwg)
     result["layout_plot_ok"] = (
@@ -320,15 +293,7 @@ def parse_acad_log(text: str, code: int | None, pdf: Path, dwg: Path) -> dict[st
     plot = _between(lines, "SAE-PLOT-BEGIN", "SAE-PLOT-END")
     save = _between(lines, "SAE-SAVE-BEGIN", "SAE-SAVE-END")
     substituted = sorted({f"{b} -> {a}" for a, b in SUBSTITUTE.findall(text)})
-    noise = (
-        "SAE-",
-        "(princ",
-        "(progn",
-        "Command:",
-        "Regenerating",
-        "_>",
-        "Fix any errors",
-    )
+    noise = ("SAE-", "(princ", "(progn", "Command:", "Regenerating", "_>", "Fix any errors")
     warnings = sorted(
         {
             ln.strip()
@@ -350,8 +315,7 @@ def parse_acad_log(text: str, code: int | None, pdf: Path, dwg: Path) -> dict[st
         "audit_lines": [
             ln.strip()
             for ln in audit
-            if ln.strip()
-            and not ln.strip().startswith(("Command:", "(princ", "Fix any"))
+            if ln.strip() and not ln.strip().startswith(("Command:", "(princ", "Fix any"))
         ],
         "styles": styles,
         "missing_fonts": [s["font"] for s in styles if s["state"] == "missing"],
@@ -363,9 +327,7 @@ def parse_acad_log(text: str, code: int | None, pdf: Path, dwg: Path) -> dict[st
         "extents": extents,
         "warnings": warnings[:40],
         "plot_ok": pdf.is_file() and pdf.stat().st_size > 0,
-        "plot_messages": [
-            ln.strip() for ln in plot if "plot" in ln.lower() and ln.strip()
-        ][-5:],
+        "plot_messages": [ln.strip() for ln in plot if "plot" in ln.lower() and ln.strip()][-5:],
         "dwg_ok": dwg.is_file() and dwg.stat().st_size > 0,
         "save_messages": [ln.strip() for ln in save if ln.strip()][-4:],
         "pdf": str(pdf) if pdf.is_file() else None,
@@ -396,9 +358,7 @@ def _before(lines: list[str], marker: str) -> list[str]:
 # ─────────────────────────────────── LibreCAD ───────────────────────────────────
 
 
-def librecad_check(
-    exe: Path, dxf: Path, sheet: dict[str, Any], out: Path, timeout: float
-):
+def librecad_check(exe: Path, dxf: Path, sheet: dict[str, Any], out: Path, timeout: float):
     stem = dxf.stem.split(" ")[0]
     pdf = out / f"{stem}.librecad.pdf"
     pdf.unlink(missing_ok=True)
@@ -481,9 +441,7 @@ def markdown(report: dict[str, Any]) -> str:
             if a.get("audit_errors_found") or "Total errors" in m
         ]
         details += [f"- AutoCAD missing font: {m}" for m in a.get("missing_fonts", [])]
-        details += [
-            f"- AutoCAD substituted font: {m}" for m in a.get("substituted_fonts", [])
-        ]
+        details += [f"- AutoCAD substituted font: {m}" for m in a.get("substituted_fonts", [])]
         details += [f"- AutoCAD: {m}" for m in a.get("warnings", [])]
         if a and a.get("layout_plot_ok") is False:
             details += [f"- layout plot: {m}" for m in a.get("layout_messages", [])]
@@ -495,18 +453,12 @@ def markdown(report: dict[str, Any]) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("drawings", type=Path, help="folder of the sheet DXFs")
-    parser.add_argument(
-        "--out", type=Path, required=True, help="scratch folder for the output"
-    )
+    parser.add_argument("--out", type=Path, required=True, help="scratch folder for the output")
     parser.add_argument("--skip-autocad", action="store_true")
     parser.add_argument("--skip-librecad", action="store_true")
     parser.add_argument("--only", help="sheet numbers, by commas (S-105,S-106)")
-    parser.add_argument(
-        "--timeout", type=float, default=600.0, help="per sheet and program [s]"
-    )
-    parser.add_argument(
-        "--png", action="store_true", help="PNGs of the AutoCAD plots (pymupdf)"
-    )
+    parser.add_argument("--timeout", type=float, default=600.0, help="per sheet and program [s]")
+    parser.add_argument("--png", action="store_true", help="PNGs of the AutoCAD plots (pymupdf)")
     args = parser.parse_args(argv)
 
     dxfs = sorted(args.drawings.glob("*.dxf"))
@@ -532,11 +484,7 @@ def main(argv: list[str] | None = None) -> int:
     }
     for dxf in dxfs:
         print(f"{dxf.name}: ezdxf", flush=True)
-        entry: dict[str, Any] = {
-            "name": dxf.stem,
-            "file": str(dxf),
-            "ezdxf": ezdxf_check(dxf),
-        }
+        entry: dict[str, Any] = {"name": dxf.stem, "file": str(dxf), "ezdxf": ezdxf_check(dxf)}
         sheet = entry["ezdxf"]["sheet"]
         if acad:
             print(f"{dxf.name}: AutoCAD", flush=True)
@@ -544,19 +492,13 @@ def main(argv: list[str] | None = None) -> int:
             pdf = entry["autocad"].get("pdf")
             if args.png and pdf:
                 png = args.out / f"{dxf.stem.split(' ')[0]}.acad.png"
-                entry["autocad"]["png"] = (
-                    str(png) if render_png(Path(pdf), png) else None
-                )
+                entry["autocad"]["png"] = str(png) if render_png(Path(pdf), png) else None
         if librecad:
             print(f"{dxf.name}: LibreCAD", flush=True)
-            entry["librecad"] = librecad_check(
-                librecad, dxf, sheet, args.out, args.timeout
-            )
+            entry["librecad"] = librecad_check(librecad, dxf, sheet, args.out, args.timeout)
         report["sheets"].append(entry)
 
-    (args.out / "report.json").write_text(
-        json.dumps(report, indent=2), encoding="utf-8"
-    )
+    (args.out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     (args.out / "report.md").write_text(markdown(report), encoding="utf-8")
     print(f"Wrote {args.out / 'report.md'}")
     bad = [

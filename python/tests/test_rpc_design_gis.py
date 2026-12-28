@@ -190,9 +190,7 @@ def test_required_steel_is_kept_until_an_input_changes(
         calls.append(1)
         return {"elements": [], "summary": {"elements": 0}, "worked": len(calls)}
 
-    import saengine.design
-
-    monkeypatch.setattr(saengine.design, "design_required", fake)
+    monkeypatch.setattr("saengine.fem.design_gathering.design_required", fake)
     monkeypatch.setattr(design_mode, "gathered", lambda *_, **__: None)
     out, model = _project(tmp_path)
     first = design_mode.required(out, model)

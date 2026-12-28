@@ -105,9 +105,7 @@ def rigid_link(ties: Ties, joint: int, follower: int, r: np.ndarray) -> None:
         ties.add((follower, k), [((joint, k), 1.0)])
 
 
-def fixed_end(
-    w: np.ndarray, x: np.ndarray, length: float, at_j: bool
-) -> tuple[np.ndarray, ...]:
+def fixed_end(w: np.ndarray, x: np.ndarray, length: float, at_j: bool) -> tuple[np.ndarray, ...]:
     """Section resultant (force, moment; the part beyond the section acting on the part before)
     at end i or j of a fixed-ended element of ``length`` under the uniform global load ``w``:
     F = w (L/2 - s), M = (x × w)(L²/12 - L s/2 + s²/2), s the distance from end i."""
@@ -126,9 +124,7 @@ class Deck:
     def __init__(self, ir: dict[str, Any], group: dict[str, Any]) -> None:
         self.ir, self.group = ir, group
         self.notes: list[str] = []
-        self.xyz: dict[int, np.ndarray] = {
-            n["id"]: np.asarray(n["xyz"]) for n in ir["nodes"]
-        }
+        self.xyz: dict[int, np.ndarray] = {n["id"]: np.asarray(n["xyz"]) for n in ir["nodes"]}
         self.restraint = {n["id"]: n["restraint"] for n in ir["nodes"]}
         self.next_node = max(self.xyz) + 1
         self.ties = Ties()
@@ -136,9 +132,7 @@ class Deck:
         self.beams: list[dict[str, Any]] = []  # U1: id, a, b, section, dir1
         self.tris: list[dict[str, Any]] = []  # US3: id, nodes, layer (E, h, nu), shell
         self.masses: list[tuple[int, float]] = []  # (aux node, mass)
-        self.frame_ends: dict[
-            int, tuple[int, int]
-        ] = {}  # frame id -> flexible end nodes
+        self.frame_ends: dict[int, tuple[int, int]] = {}  # frame id -> flexible end nodes
         self.frame_elem: dict[int, int] = {}
         self.shell_elems: dict[int, list[int]] = {}
         self._build()
@@ -172,13 +166,7 @@ class Deck:
                         b = node
             eid += 1
             self.beams.append(
-                {
-                    "id": eid,
-                    "a": a,
-                    "b": b,
-                    "section": str(f["section"]),
-                    "dir1": f["axes"]["y"],
-                }
+                {"id": eid, "a": a, "b": b, "section": str(f["section"]), "dir1": f["axes"]["y"]}
             )
             self.frame_ends[f["id"]] = (a, b)
             self.frame_elem[f["id"]] = eid
@@ -189,15 +177,9 @@ class Deck:
             if len(nodes) == 4:
                 p = [self.xyz[n] for n in nodes]
                 if np.linalg.norm(p[2] - p[0]) <= np.linalg.norm(p[3] - p[1]):
-                    tris = [
-                        (nodes[0], nodes[1], nodes[2]),
-                        (nodes[0], nodes[2], nodes[3]),
-                    ]
+                    tris = [(nodes[0], nodes[1], nodes[2]), (nodes[0], nodes[2], nodes[3])]
                 else:
-                    tris = [
-                        (nodes[0], nodes[1], nodes[3]),
-                        (nodes[1], nodes[2], nodes[3]),
-                    ]
+                    tris = [(nodes[0], nodes[1], nodes[3]), (nodes[1], nodes[2], nodes[3])]
             else:
                 tris = [tuple(nodes)]
             ids = []
@@ -221,9 +203,7 @@ class Deck:
         for d in ir["diaphragms"]:
             m = d["retained"]
             if d["perp"] != 3:
-                self.notes.append(
-                    f"diaphragm at node {m}: perp_dir {d['perp']} not rebuilt"
-                )
+                self.notes.append(f"diaphragm at node {m}: perp_dir {d['perp']} not rebuilt")
                 continue
             xm, ym = self.xyz[m][0], self.xyz[m][1]
             for n in d["nodes"]:
@@ -236,21 +216,13 @@ class Deck:
         # A node that only equations use (a retained node, the joint of members that all have
         # rigid zones) has no rotational DOFs in CalculiX unless an element gives it some: it
         # gets a negligible beam to a fixed node (without it, its rotations act as held)
-        for node in sorted(
-            {d[0] for terms in self.ties.raw.values() for d, _ in terms}
-        ):
+        for node in sorted({d[0] for terms in self.ties.raw.values() for d, _ in terms}):
             if node in in_element:
                 continue
             ground = self.new_node(self.xyz[node] - np.array([0.0, 0.0, 1.0]))
             eid += 1
             self.beams.append(
-                {
-                    "id": eid,
-                    "a": ground,
-                    "b": node,
-                    "section": "DUMMY",
-                    "dir1": [1.0, 0.0, 0.0],
-                }
+                {"id": eid, "a": ground, "b": node, "section": "DUMMY", "dir1": [1.0, 0.0, 0.0]}
             )
             self.fixed[ground] = [1, 2, 3, 4, 5, 6]
             in_element.add(node)
@@ -281,16 +253,12 @@ class Deck:
         for node, dofs in list(self.fixed.items()):
             clash = [k for k in dofs if (node, k) in self.resolved]
             if clash:
-                self.notes.append(
-                    f"node {node}: restrained DOFs {clash} are tied, kept tied"
-                )
+                self.notes.append(f"node {node}: restrained DOFs {clash} are tied, kept tied")
                 self.fixed[node] = [k for k in dofs if k not in clash]
         # the supports (a diaphragm's retained node is held out of plane only to be solvable)
         masters = {d["retained"] for d in ir["diaphragms"]}
         self.supports = sorted(
-            n["id"]
-            for n in ir["nodes"]
-            if any(n["restraint"]) and n["id"] not in masters
+            n["id"] for n in ir["nodes"] if any(n["restraint"]) and n["id"] not in masters
         )
         # nodes tied to a support in all three translations (a pinned end's twin, a rigid zone
         # from a support): their elements' forces reach the support through the ties
@@ -299,9 +267,7 @@ class Deck:
         for (node, k), terms in self.ties.raw.items():
             if k <= 3 and terms and all(d[0] in held for d, _ in terms):
                 tied.setdefault(node, set()).add(k)
-        self.support_cluster = sorted(
-            held | {n for n, ks in tied.items() if ks == {1, 2, 3}}
-        )
+        self.support_cluster = sorted(held | {n for n, ks in tied.items() if ks == {1, 2, 3}})
 
     # ─────────── loads ───────────
 
@@ -337,22 +303,16 @@ class Deck:
 
     # ─────────── writing ───────────
 
-    def write(
-        self, path: Path, steps: list[tuple[str, dict[str, Any] | None]], modes: int
-    ) -> None:
+    def write(self, path: Path, steps: list[tuple[str, dict[str, Any] | None]], modes: int) -> None:
         g = self.group
         lines = [
             "** SAEngine cross-check: the derived analysis model in CalculiX",
             "*NODE, NSET=NALL",
         ]
-        lines += [
-            f"{n},{p[0]:.9g},{p[1]:.9g},{p[2]:.9g}" for n, p in sorted(self.xyz.items())
-        ]
+        lines += [f"{n},{p[0]:.9g},{p[1]:.9g},{p[2]:.9g}" for n, p in sorted(self.xyz.items())]
         by_section: dict[str, list[dict[str, Any]]] = {}
         for b in self.beams:
-            by_section.setdefault(
-                b["section"] + "|" + json.dumps(b["dir1"]), []
-            ).append(b)
+            by_section.setdefault(b["section"] + "|" + json.dumps(b["dir1"]), []).append(b)
         lines.append("*USER ELEMENT,TYPE=U1,NODES=2,INTEGRATION POINTS=2,MAXDOF=6")
         if self.tris:
             lines.append("*USER ELEMENT,TYPE=US3,NODES=3,INTEGRATION POINTS=3,MAXDOF=6")
@@ -364,16 +324,10 @@ class Deck:
             layers.setdefault((t["E"], t["h"], t["nu"]), []).append(t)
         for k, (_, items) in enumerate(sorted(layers.items())):
             lines.append(f"*ELEMENT, TYPE=US3, ELSET=S{k}")
-            lines += [
-                f"{t['id']},{t['nodes'][0]},{t['nodes'][1]},{t['nodes'][2]}"
-                for t in items
-            ]
+            lines += [f"{t['id']},{t['nodes'][0]},{t['nodes'][1]},{t['nodes'][2]}" for t in items]
         if self.masses:
             lines.append("*ELEMENT, TYPE=MASS, ELSET=MASSES")
-            first = (
-                max([b["id"] for b in self.beams] + [t["id"] for t in self.tris] + [0])
-                + 1
-            )
+            first = max([b["id"] for b in self.beams] + [t["id"] for t in self.tris] + [0]) + 1
             for k, (node, _) in enumerate(self.masses):
                 lines.append(f"{first + k},{node}")
             for k, (_, value) in enumerate(self.masses):
@@ -421,9 +375,7 @@ class Deck:
         if self.resolved:
             lines.append("*EQUATION")
             for (node, k), terms in sorted(self.resolved.items()):
-                items = [(node, k, 1.0)] + [
-                    (d[0], d[1], -c) for d, c in sorted(terms.items())
-                ]
+                items = [(node, k, 1.0)] + [(d[0], d[1], -c) for d, c in sorted(terms.items())]
                 lines.append(str(len(items)))
                 flat = [f"{n},{dof},{c:.12g}" for n, dof, c in items]
                 for start in range(0, len(flat), 4):  # at most 12 entries per line
@@ -436,9 +388,7 @@ class Deck:
         if probes["nodes"]:
             lines += ["*NSET, NSET=PROBES"] + [str(n) for n in probes["nodes"]]
         lines += ["*NSET, NSET=SUPPORTS"] + [str(n) for n in self.support_cluster]
-        frames = [
-            self.frame_elem[f] for f in self.probe_frames() if f in self.frame_elem
-        ]
+        frames = [self.frame_elem[f] for f in self.probe_frames() if f in self.frame_elem]
         if frames:
             lines += ["*ELSET, ELSET=FPROBES"] + [str(e) for e in frames]
         shells = [e for s in probes["shells"] for e in self.shell_elems.get(s, [])]
@@ -449,9 +399,7 @@ class Deck:
             lines += ["*ELSET, ELSET=FSUPPORTS"] + [str(b["id"]) for b in at_supports]
         for name, case in steps:
             lines += (
-                ["*STEP", "*STATIC"]
-                if case is not None
-                else ["*STEP", "*FREQUENCY", str(modes)]
+                ["*STEP", "*STATIC"] if case is not None else ["*STEP", "*FREQUENCY", str(modes)]
             )
             if case is not None:
                 lines.append("*CLOAD, OP=NEW")
@@ -472,15 +420,10 @@ class Deck:
 
     def support_beams(self) -> list[dict[str, Any]]:
         held = set(self.support_cluster)
-        return [
-            b for b in self.beams if b["section"] != "DUMMY" and {b["a"], b["b"]} & held
-        ]
+        return [b for b in self.beams if b["section"] != "DUMMY" and {b["a"], b["b"]} & held]
 
     def reactions(
-        self,
-        rf: list[list[float]],
-        stress: dict[int, dict[int, list[float]]],
-        case: dict[str, Any],
+        self, rf: list[list[float]], stress: dict[int, dict[int, list[float]]], case: dict[str, Any]
     ) -> list[float]:
         """Total support reaction [FX, FY, FZ]. CalculiX's RF of a support node is the internal
         force of the elements at it (the load put on the node itself left out), and U1 reports
@@ -538,9 +481,7 @@ def parse_dat(text: str) -> list[dict[str, Any]]:
                 continue
             nums = re.findall(NUM, s)
             if title is not None and nums and len(nums) == len(s.split()):
-                blocks[title].append(
-                    [float(v.replace("D", "E").replace("d", "e")) for v in nums]
-                )
+                blocks[title].append([float(v.replace("D", "E").replace("d", "e")) for v in nums])
         steps.append(blocks)
     return steps
 
@@ -554,17 +495,12 @@ def _block(blocks: dict[str, Any], start: str) -> list[list[float]]:
 
 def _block_set(blocks: dict[str, Any], start: str, nset: str) -> list[list[float]]:
     for title, rows in blocks.items():
-        if (
-            title.lower().startswith(start)
-            and f" set {nset.lower()} " in title.lower() + " "
-        ):
+        if title.lower().startswith(start) and f" set {nset.lower()} " in title.lower() + " ":
             return rows
     return []
 
 
-def frame_forces(
-    deck: Deck, rows: list[list[float]], case: dict[str, Any]
-) -> dict[str, Any]:
+def frame_forces(deck: Deck, rows: list[list[float]], case: dict[str, Any]) -> dict[str, Any]:
     """Section forces [N, Vy, Vz, T, My, Mz] of the probed frames (SAEngine's local axes and
     convention: the part beyond the section acting on the part before, as
     ``saengine.structural.end_zones.section_at``) at the flexible ends and at the support faces on
@@ -602,14 +538,7 @@ def frame_forces(
         ) -> list[float | None]:
             fs = force - w * s
             ms = moment - s * np.cross(x, force) + s * s / 2 * np.cross(x, w)
-            return [
-                float(fs @ x),
-                float(fs @ y),
-                float(fs @ z),
-                None,
-                float(ms @ y),
-                float(ms @ z),
-            ]
+            return [float(fs @ x), float(fs @ y), float(fs @ z), None, float(ms @ y), float(ms @ z)]
 
         stations = {}
         for key, ends in deck.ir["faces"].items():
@@ -690,19 +619,13 @@ def modal_results(blocks: dict[str, Any], total: list[float]) -> dict[str, Any]:
 
 
 def ccx_version(ccx: Path, work: Path) -> str:
-    done = subprocess.run(
-        [str(ccx), "-v"], cwd=work, capture_output=True, text=True, check=False
-    )
+    done = subprocess.run([str(ccx), "-v"], cwd=work, capture_output=True, text=True, check=False)
     found = re.search(r"Version\s+([\d.]+)", done.stdout + done.stderr)
     return found.group(1) if found else "unknown"
 
 
 def run_deck(ccx: Path, inp: Path, threads: int) -> str:
-    env = {
-        **os.environ,
-        "OMP_NUM_THREADS": str(threads),
-        "CCX_NPROC_EQUATION_SOLVER": str(threads),
-    }
+    env = {**os.environ, "OMP_NUM_THREADS": str(threads), "CCX_NPROC_EQUATION_SOLVER": str(threads)}
     done = subprocess.run(
         [str(ccx), "-i", inp.stem],
         cwd=inp.parent,
@@ -720,12 +643,8 @@ def run_deck(ccx: Path, inp: Path, threads: int) -> str:
     errors = [ln for ln in log.splitlines() if "*ERROR" in ln and "aupd" not in ln]
     if done.returncode != 0 or errors or not dat.exists():
         if threads > 1 and done.returncode != 0:
-            return run_deck(
-                ccx, inp, 1
-            )  # a tiny eigenproblem can crash ccx's threaded solver
-        raise RuntimeError(
-            f"ccx failed on {inp.name} (exit {done.returncode}): {errors[:8]}"
-        )
+            return run_deck(ccx, inp, 1)  # a tiny eigenproblem can crash ccx's threaded solver
+        raise RuntimeError(f"ccx failed on {inp.name} (exit {done.returncode}): {errors[:8]}")
     return dat.read_text(encoding="utf-8", errors="replace")
 
 
@@ -785,9 +704,7 @@ def _rows_of(blocks: dict[str, Any], deck: Deck, what: str) -> list[list[float]]
     ids = (
         {deck.frame_elem[f] for f in deck.probe_frames() if f in deck.frame_elem}
         if what == "frames"
-        else {
-            e for s in deck.ir["probes"]["shells"] for e in deck.shell_elems.get(s, [])
-        }
+        else {e for s in deck.ir["probes"]["shells"] for e in deck.shell_elems.get(s, [])}
     )
     rows = []
     for title, values in blocks.items():

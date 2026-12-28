@@ -19,10 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CATALOG = Path(__file__).parent / "ribbon_catalog.json"
 # The built features (python -m saengine.features.export): their buttons open input panels.
 FEATURES = Path(__file__).parent / "features.json"
-OUT = (
-    ROOT
-    / "workbench/src/vs/workbench/contrib/saengineRibbon/browser/ribbonCatalog.generated.ts"
-)
+OUT = ROOT / "workbench/src/vs/workbench/contrib/saengineRibbon/browser/ribbonCatalog.generated.ts"
 
 # The part a scope's planned features belong to (PROJECT_PARTS ids; others show no part line).
 SCOPE_PARTS = {
@@ -355,9 +352,7 @@ def feature_literal(nls: str, built: dict) -> str:
             if f.get(bound) is not None:
                 parts.append(f"{bound}: {f[bound]}")
         if f.get("help"):
-            parts.append(
-                f"help: localize('{nls}.f.{f['key']}.h', {ts_string(f['help'])})"
-            )
+            parts.append(f"help: localize('{nls}.f.{f['key']}.h', {ts_string(f['help'])})")
         fields.append("{ " + ", ".join(parts) + " }")
     help_ts = f"localize('{nls}.h', {ts_string(built.get('help') or built['title'])})"
     return f"{{ help: {help_ts}, fields: [{', '.join(fields)}] }}"
@@ -391,10 +386,7 @@ def main() -> None:
         "/** A window or sub-window: its tabs show only there (ribbonRegistry.ts scopeWhen). */",
         "export type RibbonScope =",
     ]
-    lines += [f"\t| '{s}'" for s in scope_names[:-1]] + [
-        f"\t| '{scope_names[-1]}';",
-        "",
-    ]
+    lines += [f"\t| '{s}'" for s in scope_names[:-1]] + [f"\t| '{scope_names[-1]}';", ""]
     lines += [
         "export interface ICatalogTab {",
         "\treadonly id: CatalogTabId;",
@@ -408,14 +400,8 @@ def main() -> None:
         lines.append(
             f"\t{{ id: '{tab['id']}', label: localize('ribbonCatalog.tab.{tab['id']}', {ts_string(tab['label'])}), scope: '{tab['scope']}' }},"
         )
-    lines += [
-        "];",
-        "",
-        "/** The scope of every tab the catalog fills, the existing ones too. */",
-    ]
-    lines += [
-        "export const CATALOG_TAB_SCOPES: Readonly<Record<string, RibbonScope>> = {"
-    ]
+    lines += ["];", "", "/** The scope of every tab the catalog fills, the existing ones too. */"]
+    lines += ["export const CATALOG_TAB_SCOPES: Readonly<Record<string, RibbonScope>> = {"]
     lines += [f"\t{t}: '{s}'," for t, s in scopes.items()]
     lines += [
         "};",
@@ -494,9 +480,7 @@ def main() -> None:
             size = "large" if button["size"] == "large" and large < 2 else "small"
             large += size == "large"
             nls = f"ribbonCatalog.{tab}.{slug(button['label'])}"
-            built = (
-                features.get(bid[len("saengine.catalog.") :]) if not command else None
-            )
+            built = features.get(bid[len("saengine.catalog.") :]) if not command else None
             feature_ts = f", feature: {feature_literal(nls, built)}" if built else ""
             planned = "false" if command or built else "true"
             lines.append(
@@ -508,9 +492,7 @@ def main() -> None:
         lines.append("\t] },")
     lines += ["];", ""]
     OUT.write_text("\n".join(lines), encoding="utf-8", newline="\n")
-    print(
-        f"{len(catalog['groups'])} groups, {total} buttons -> {OUT.relative_to(ROOT)}"
-    )
+    print(f"{len(catalog['groups'])} groups, {total} buttons -> {OUT.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

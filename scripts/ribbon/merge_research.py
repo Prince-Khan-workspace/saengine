@@ -46,10 +46,7 @@ scope("settingsDrawings", "settings.drawings")
 scope("settingsOverrides", "settings.codeValues")
 scope("settingsChecks settingsUnits settingsAudit", "settings")
 scope("library libraryConcrete libraryMasonry libraryCompliance", "materials")
-scope(
-    "librarySections objDesigner objRebar objWalls libraryObjects libraryChecks",
-    "objects",
-)
+scope("librarySections objDesigner objRebar objWalls libraryObjects libraryChecks", "objects")
 scope("plan planLoads planModelling planChecks", "plan.plan")
 scope("grid stories gridCoords", "plan.grids")
 scope("members memberGroups memberData", "plan.members")
@@ -64,10 +61,7 @@ scope("bimExchange bimSummary bimQuantities bimQa", "bim.summary")
 scope("mepCoordination mepIssues mepClash mepViews", "mep.coordination")
 scope("mepPlumbing mepPlumbingDesign mepDrainage mepFixtures", "mep.plumbing")
 scope("mepHvac mepHvacAnalysis mepDucts mepEquipment", "mep.hvac")
-scope(
-    "mepElectrical mepPowerSystems mepLighting mepContainment mepLowVoltage",
-    "mep.electrical",
-)
+scope("mepElectrical mepPowerSystems mepLighting mepContainment mepLowVoltage", "mep.electrical")
 scope("mepFire mepFireSystems mepSprinkler mepSmoke", "mep.fire")
 scope("mepSystems mepBrowser mepFabrication mepCommissioning", "mep.systems")
 scope("analyze femLoads femSeismic femWind femMesh femModel", "fem.model")
@@ -85,14 +79,9 @@ scope("boq boqCosting boqSchedule boqTakeoff boqLibrary boqReconcile boqReports"
 scope("documents documentsDrawings documentsSheets docMarkup", "documents.drawing")
 scope("documentsReports documentsSchedules docTemplate docFields", "documents.report")
 scope("docWorksheet docCalc docCharts", "documents.worksheet")
-scope(
-    "studies studiesDesign studiesEnvironment studiesSite studiesVerification",
-    "studies",
-)
+scope("studies studiesDesign studiesEnvironment studiesSite studiesVerification", "studies")
 scope("exportsExchange exportsFabrication exportsArchive exportsPublish", "exports")
-scope(
-    "project overviewParts overviewActivity overviewTasks overviewLearning", "overview"
-)
+scope("project overviewParts overviewActivity overviewTasks overviewLearning", "overview")
 
 # Labels of the tabs this round adds (the others exist in ribbonRegistry.ts).
 NEW_TABS = {
@@ -215,17 +204,12 @@ def main(spec_path: str, review_path: str) -> None:
     if unknown:
         raise SystemExit(f"tabs without a scope: {unknown}")
     catalog = {
-        "tabs": [
-            {"id": t, "label": label, "scope": SCOPES[t]}
-            for t, label in NEW_TABS.items()
-        ],
+        "tabs": [{"id": t, "label": label, "scope": SCOPES[t]} for t, label in NEW_TABS.items()],
         "scopes": SCOPES,
         "groups": groups,
     }
     out = HERE / "ribbon_catalog.json"
-    out.write_text(
-        json.dumps(catalog, indent=1, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    out.write_text(json.dumps(catalog, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     print(len(groups), sum(len(g["buttons"]) for g in groups), len(NEW_TABS))
 
 
