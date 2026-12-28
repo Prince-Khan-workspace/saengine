@@ -339,15 +339,20 @@ def _insert(i: dict[str, Any], c: dict[str, Any]) -> dict[str, Any]:
     from saengine.library.shapes import insert, shape_geometry
     from saengine.library.structure import StructuralModel
     from saengine.project.folder import STRUCTURE_PART, write_text
+    from saengine.project.saving import StoreError, read_part
 
     root = _project(i, c)
     path = Path(root) / STRUCTURE_PART.folder / str(STRUCTURE_PART.main_file)
     if not path.is_file():
         raise GraphError("the project has no structural model (05 Structural Model)")
-    model = StructuralModel.model_validate_json(path.read_text("utf-8"))
+    text, base = read_part(path)
+    model = StructuralModel.model_validate_json(text or "")
     geometry = shape_geometry(_shape_input(i.get("geometry")))
     updated, added, existing = insert(model, geometry)
-    write_text(path, updated.model_dump_json(indent=2, exclude_none=True) + "\n")
+    try:
+        write_text(path, updated.model_dump_json(indent=2, exclude_none=True) + "\n", base)
+    except StoreError as error:
+        raise GraphError(str(error)) from error
     return {"project": root, "added": len(added), "existing": existing}
 
 

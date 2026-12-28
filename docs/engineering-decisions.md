@@ -2736,3 +2736,14 @@ Each is a pack value or method id, overridable in Code Values; the default pack 
   `services` join `design` in the core. A calculation two programs need goes there, never into one
   of the programs. Old module paths (`saengine.fem.loads`) are gone without aliases: `saengine.api`
   is the only stable Python interface.
+- **One writer per project: the project store (2026-12-28).** A small process per open project, in
+  Python with the standard library only, holds an operating system lock on the project and does every
+  save of a part file. A save names the content it was made from; when the file has changed since, it
+  is refused, never merged or overwritten. Files that belong together are saved all or none.
+  Revisions are content hashes, so nothing is added to the project files. Rejected: a thread in
+  whichever program opened the project first (it would end with that program) and hashes or
+  revisions inside the files (older models refuse unknown fields).
+- **A newer format is read-only (2026-12-28).** The number in a file's `schema` is its format
+  version. The store refuses to let a program rewrite a format it does not know. A new format needs
+  its number raised in `saengine/store/formats.py` and `projectStore.ts`; tests compare both with the
+  models.

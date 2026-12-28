@@ -94,6 +94,9 @@ program contains.
   file read-only and says so. It never rewrites it.
 - The files stay JSON, so existing projects, versions, sync and part locks keep working.
 
+Built in stage 2: how it works, what goes through it and what does not yet is in
+[project-store.md](project-store.md).
+
 SQLite is not proposed now: it would break readable versions and per-part merging, and it is unsafe
 on network shares. It can be added behind the store later.
 
