@@ -175,6 +175,14 @@ def test_stdio_methods_are_registered(project: Path, tmp_path: Path) -> None:
         ):
             answer = _rpc(proc, ident, method, params)
             assert "result" in answer, answer
+        # A separate program sends the parts it owns: the engine refuses the others.
+        restore = {"projectRoot": str(project), "version": first, "ownParts": ["soil"]}
+        for ident, parts in ((12, {}), (13, {"parts": ["settings"]}), (15, {"parts": []})):
+            refused = _rpc(proc, ident, "versions/restore", {**restore, **parts})["result"]
+            assert (refused["ok"], refused["code"]) == (False, "foreignParts")
+        assert '"chattogram"' in settings.read_text(encoding="utf-8")
+        own = _rpc(proc, 14, "versions/restore", {**restore, "parts": ["soil"]})["result"]
+        assert (own["restored"], own["problems"]) == ([], [])
     finally:
         proc.kill()
         proc.wait()
