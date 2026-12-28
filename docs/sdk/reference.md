@@ -428,7 +428,7 @@ Python API version **1.2.0** (`saengine.api.API_VERSION`). The guide, the versio
 | `versions/diff` | **projectRoot**, fromVersion, toVersion | `versions_diff` (worker) | Two versions (or a version and the current files, ``b`` omitted) compared part by part. |
 | `versions/list` | **projectRoot**, limit | `versions_list` (worker) | The versions, newest first: ``{versions, count, more}``. |
 | `versions/markIssued` | **projectRoot**, **version**, **label**, author | `versions_mark_issued` (worker) | Marks ``version`` as issued with ``label``: ``{version, tag}``. |
-| `versions/restore` | **projectRoot**, **version**, parts, author, commit | `versions_restore` (worker) | Brings back the files of ``parts`` (all when omitted) from ``version``, as a new change. |
+| `versions/restore` | **projectRoot**, **version**, parts, author, ownParts, commit | `versions_restore` (worker) | Brings back the files of ``parts`` (all when omitted) from ``version``, as a new change. With ``own_parts``, the parts the calling program owns, any other part is refused. |
 | `versions/save` | **projectRoot**, **message**, author, label, issued | `versions_save` (worker) | Saves the project's current files as a version: ``{version, created, initialized}``. |
 | `versions/status` | **projectRoot** | `versions_status` (worker) | What changed since the last version (``saengine.project.versions.status``). |
 | `workbook/export` | **outPath**, **floorPlanText**, objectsText, loadsText | `workbook_export` (worker) | The model as an Excel workbook (``saengine.library.workbook``): ``{"ok", "path", "sheets"}`` or ``{"ok": False, "message"}``. |
