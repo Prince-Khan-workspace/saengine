@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import json
 import math
-import os
 import re
 import tempfile
 from pathlib import Path
 from typing import Any
+
+from saengine.project.saving import like_file, read_part, save_part, write_atomic
 
 
 def _first_line(error: BaseException) -> str:
@@ -25,13 +26,6 @@ def _read_text(path: Path) -> str | None:
         return path.read_text(encoding="utf-8")
     except OSError:
         return None
-
-
-def _atomic_write(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
 
 
 def _finite(value: Any) -> Any:
@@ -470,7 +464,8 @@ def hvac_route_ducts(
             applied = False
             if apply_to_mep and routed.get("ducts"):
                 mep_path = Path(project_root) / MEP_FILE
-                raw = json.loads(mep_path.read_text(encoding="utf-8")) if mep_path.is_file() else {}
+                mep_now, base = read_part(mep_path)
+                raw = json.loads(mep_now) if mep_now is not None else {}
                 hvac_sec = raw.setdefault("hvac", {})
                 existing = [
                     d
@@ -482,7 +477,8 @@ def hvac_route_ducts(
                     )
                 ]
                 hvac_sec["ducts"] = [*existing, *routed["ducts"]]
-                _atomic_write(mep_path, json.dumps(raw, indent="\t", ensure_ascii=False) + "\n")
+                text = json.dumps(raw, indent="\t", ensure_ascii=False) + "\n"
+                save_part(mep_path, like_file(mep_path, text), base)
                 applied = True
 
             return _finite(
@@ -973,8 +969,9 @@ def drawings_scope_boxes(
 
             if save_to_settings:
                 s_path = root / "02 Project Settings/project-settings.json"
-                if s_path.is_file():
-                    s_raw = json.loads(s_path.read_text(encoding="utf-8"))
+                s_now, base = read_part(s_path)
+                if s_now is not None:
+                    s_raw = json.loads(s_now)
                     s_raw.setdefault("drawings", {})["scopeBoxes"] = [
                         {
                             "name": b.name,
@@ -983,7 +980,8 @@ def drawings_scope_boxes(
                         }
                         for b in boxes
                     ]
-                    _atomic_write(s_path, json.dumps(s_raw, indent="\t", ensure_ascii=False) + "\n")
+                    text = json.dumps(s_raw, indent="\t", ensure_ascii=False) + "\n"
+                    save_part(s_path, like_file(s_path, text), base)
 
             plan_rows = []
             for p in plans:
@@ -1652,7 +1650,7 @@ def bim_export_ifc_file(
         target = Path(out_path) if out_path else root / "11 Exports/IFC" / f"{safe_name}.ifc"
         if target.is_dir():
             target = target / f"{safe_name}.ifc"
-        _atomic_write(target, result["text"])
+        write_atomic(target, like_file(target, result["text"]))
         return {
             "path": str(target),
             "schema": schema or "IFC4",

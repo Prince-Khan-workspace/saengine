@@ -78,7 +78,8 @@ from saengine.pipeline.status import (
     recorded_sources,
     recorded_stamp,
 )
-from saengine.project.folder import Project, open_project, read_text, write_text
+from saengine.project.folder import Project, base_of, open_project, read_text, write_text
+from saengine.project.saving import ANY, like_file, read_part, save_parts
 from saengine.structural.model_basics import model_stamp
 
 #: The steps, in order, with the names the app's status bar gives them.
@@ -317,7 +318,7 @@ def _bim(project: Project, step: StepResult) -> None:
             raise StepFailure(
                 "; ".join(result.get("problems") or ["The building model could not be built."])
             )
-        write_text(project.file("bim"), result["text"])
+        write_text(project.file("bim"), result["text"], base_of(project.file("bim"), current))
         step.outputs.append(_relative(project, project.file("bim")))
         current = result["text"]
         step.status = "ok"
@@ -456,10 +457,12 @@ def _derive(project: Project, step: StepResult) -> bool:
         )
     model = project.file("fem")
     try:
-        description = (
-            json.loads(model.read_text(encoding="utf-8")).get("meta", {}).get("description")
-        )
-    except (OSError, ValueError, AttributeError):
+        text, base = read_part(model)
+    except (OSError, ValueError):
+        text, base = None, ANY  # unreadable: made again
+    try:
+        description = json.loads(text or "").get("meta", {}).get("description")
+    except (ValueError, AttributeError):
         description = None
     derived, changed = derivation_state(description, texts)
     if derived and not changed:
@@ -483,26 +486,25 @@ def _derive(project: Project, step: StepResult) -> bool:
     )
     if not result.get("text"):
         raise StepFailure("; ".join(result.get("problems") or []))
+    # The model and the files that belong to it are saved together.
     folder = model.parent
-    for name, text in (
-        (THERMAL_FILE, result.get("thermalText")),
-        (SSI_FILE, result.get("ssiText")),
-        (FACES_FILE, result.get("facesText")),
-    ):
-        side = folder / name
-        if text is not None:
-            write_text(side, text)
-            step.outputs.append(_relative(project, side))
-        elif side.exists():
-            side.unlink()
-    write_text(model, result["text"])
-    step.outputs.append(_relative(project, model))
+    files = {
+        folder / THERMAL_FILE: result.get("thermalText"),
+        folder / SSI_FILE: result.get("ssiText"),
+        folder / FACES_FILE: result.get("facesText"),
+        model: result["text"],
+    }
     if result.get("pushoverText"):
-        write_text(folder / PUSHOVER_FILE, result["pushoverText"])
-        step.outputs.append(_relative(project, folder / PUSHOVER_FILE))
+        files[folder / PUSHOVER_FILE] = result["pushoverText"]
     if result.get("historyText"):  # B36: written, not run by Run All (a long analysis)
-        write_text(folder / HISTORY_FILE, result["historyText"])
-        step.outputs.append(_relative(project, folder / HISTORY_FILE))
+        files[folder / HISTORY_FILE] = result["historyText"]
+    save_parts(
+        project.root,
+        {_relative(project, path): text for path, text in files.items()},
+        {_relative(project, model): base},
+        "Run All: analysis model",
+    )
+    step.outputs += [_relative(project, path) for path, text in files.items() if text is not None]
     summary = result.get("summary") or {}
     step.counts = {
         "nodes": summary.get("nodes", 0),
@@ -1216,21 +1218,6 @@ def awaits_tank_designs(document: dict[str, Any] | None) -> bool:
     )
 
 
-def _write_like_text_model(path: Path, text: str) -> None:
-    """Writes ``text`` as the bill's editor saves it: the text model keeps the file's line
-    endings (CRLF when it has more of them; for a file without line breaks, the platform's) and
-    its UTF-8 BOM."""
-    data = path.read_bytes() if path.exists() else b""
-    bom = data.startswith(b"\xef\xbb\xbf")
-    crlf = data.count(b"\r\n")
-    lf = data.count(b"\n") - crlf
-    eol = "\r\n" if (crlf > lf if (crlf or lf) else os.name == "nt") else "\n"
-    normalised = text.replace("\r\n", "\n")
-    if eol == "\r\n":
-        normalised = normalised.replace("\n", "\r\n")
-    path.write_bytes((b"\xef\xbb\xbf" if bom else b"") + normalised.encode("utf-8"))
-
-
 def _boq(project: Project, step: StepResult, tanks_designed: bool) -> bool:
     resource = project.file("boq")
     texts = project.texts([part for part, *_ in BOQ_SOURCES])
@@ -1260,7 +1247,8 @@ def _boq(project: Project, step: StepResult, tanks_designed: bool) -> bool:
     if not isinstance(result, dict) or not result.get("text"):
         problems = (result or {}).get("problems") or []
         raise StepFailure("; ".join(problems) or "The bill could not be measured.")
-    _write_like_text_model(resource, result["text"])
+    # As the bill's editor saves it: in the file's line endings and with its byte order mark.
+    write_text(resource, like_file(resource, result["text"]), base_of(resource, current_text))
     step.outputs.append(_relative(project, resource))
     step.status = "ok"
     step.counts = {"changed": changed, "items": len(json.loads(result["text"]).get("items", []))}

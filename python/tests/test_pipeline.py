@@ -317,11 +317,11 @@ def test_derivation_state_and_bill_sources(sample: Path):
 def test_the_bill_keeps_its_line_endings(tmp_path: Path):
     crlf = tmp_path / "crlf.json"
     crlf.write_bytes(b'\xef\xbb\xbf{\r\n"a": 1\r\n}\r\n')
-    R._write_like_text_model(crlf, '{\n"b": 2\n}\n')
+    R.write_text(crlf, R.like_file(crlf, '{\n"b": 2\n}\n'))
     assert crlf.read_bytes() == b'\xef\xbb\xbf{\r\n"b": 2\r\n}\r\n'
     lf = tmp_path / "lf.json"
     lf.write_bytes(b'{\n"a": 1\n}\n')
-    R._write_like_text_model(lf, '{\n"b": 2\n}\n')
+    R.write_text(lf, R.like_file(lf, '{\n"b": 2\n}\n'))
     assert lf.read_bytes() == b'{\n"b": 2\n}\n'
 
 

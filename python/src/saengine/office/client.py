@@ -30,6 +30,9 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from saengine.project.saving import ABSENT, is_part_file, save_parts
+from saengine.store import Conflict
+
 #: The record of a submitted job in the project: what was sent and where.
 JOB_FILE = ".saengine-office-job.json"
 TIMEOUT = 60.0
@@ -123,6 +126,8 @@ def submit(
 
     project = open_project(project_root)
     root = project.root
+    # Before the copy is made: what is edited from here on counts as changed since.
+    sent = _sent_files(root)
     with tempfile.TemporaryDirectory(prefix="saengine-office-") as folder:
         archive = Path(folder) / f"{uuid.uuid4().hex}.civil"
         export_project(
@@ -154,7 +159,7 @@ def submit(
         "server": server,
         "steps": steps,
         "submitted": time.time(),
-        "sent": _sent_files(root),
+        "sent": sent,
     }
     (root / JOB_FILE).write_text(json.dumps(record, indent="\t") + "\n", "utf-8")
     rpc(server, token, "office/startJob", {"jobId": job_id})
@@ -204,6 +209,14 @@ def apply_results(
                 continue
             if target.exists() and rel in sent and _digest(target) != sent[rel]:
                 kept.append(rel)
+                continue
+            if is_part_file(rel):
+                try:
+                    save_parts(root, {rel: z.read(info)}, {rel: sent.get(rel, ABSENT)}, "Office")
+                except Conflict:
+                    kept.append(rel)
+                else:
+                    written.append(rel)
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
             tmp = target.with_name(target.name + ".saengine-tmp")

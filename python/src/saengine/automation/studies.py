@@ -50,6 +50,7 @@ from pathlib import Path
 from typing import Any
 
 from saengine.automation import FOLDER
+from saengine.project.saving import ABSENT, StoreError, revision_of, save_parts
 
 SCHEMA = "saengine.study/1"
 STUDIES_FOLDER = "studies"
@@ -64,6 +65,9 @@ PART_FILES = (
     "05 Floor Plan/floor-plan.json",
     "05 Structural Model/structure.json",
 )
+#: In a variant's folder: the revision each part file had when the variant was copied from the
+#: project, so that applying it changes only what the variant changed.
+BASES_FILE = "study-bases.json"
 #: Folders a variant's copy leaves out (results, versions, exports, the automation itself).
 _SKIP = {".git", "11 Exports", FOLDER}
 
@@ -300,6 +304,11 @@ def study_folder(root: Path, study_id: str) -> Path:
     return studies_folder(root) / study_id
 
 
+def _revisions(folder: Path) -> dict[str, str]:
+    files = {rel: folder / rel for rel in PART_FILES}
+    return {r: revision_of(p.read_bytes()) if p.is_file() else ABSENT for r, p in files.items()}
+
+
 def _copy_project(root: Path, target: Path) -> None:
     from saengine.project.archive import is_computed
 
@@ -373,6 +382,7 @@ def run_study(
         target = folder / "variants" / variant["id"]
         try:
             _copy_project(root, target)
+            _save(target / BASES_FILE, _revisions(target))
             notes: list[str] = []
             for parameter, value in zip(study["parameters"], variant["values"], strict=True):
                 notes += apply_parameter(target, parameter, value)
@@ -499,18 +509,40 @@ def list_studies(root: str | Path) -> dict[str, Any]:
 def apply_variant(
     root: str | Path, study_id: str, variant_id: str, author: str | None = None
 ) -> dict[str, Any]:
-    """Copies a variant's changed part files into the project and saves a version of it."""
+    """Copies the part files a variant changed into the project and saves a version of it.
+    StudyError, with nothing copied, when one has been edited in the project since the study."""
     root = Path(root)
     source = study_folder(root, study_id) / "variants" / variant_id
     if not re.fullmatch(r"V\d{2}", variant_id) or not source.is_dir():
         raise StudyError(f"no variant {variant_id} of study {study_id} (run the study first)")
-    copied = []
+    try:
+        first = json.loads((source / BASES_FILE).read_text("utf-8"))
+    except (OSError, ValueError):
+        raise StudyError(
+            "This study was run by an earlier SAEngine: run it again, then apply the variant."
+        ) from None
+    # Every variant, with what it was copied from: the project may have been edited in between.
+    others = [
+        (json.loads((v / BASES_FILE).read_text("utf-8")), _revisions(v))
+        for v in source.parent.iterdir()
+        if (v / BASES_FILE).is_file()
+    ]
+    now, wanted = _revisions(root), _revisions(source)
+    changed: dict[str, bytes] = {}
+    bases: dict[str, str] = {}
     for rel in PART_FILES:
-        src, dst = source / rel, root / rel
-        if src.is_file() and (not dst.is_file() or src.read_bytes() != dst.read_bytes()):
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src, dst)
-            copied.append(rel)
+        varied = any(content[rel] != base.get(rel) for base, content in others)
+        if not varied or wanted[rel] in (now[rel], ABSENT):
+            continue
+        # The project may hold what this variant was copied from, or a variant of that.
+        siblings = {content[rel] for base, content in others if base.get(rel) == first.get(rel)}
+        changed[rel] = (source / rel).read_bytes()
+        bases[rel] = now[rel] if now[rel] in siblings else str(first.get(rel))
+    try:
+        save_parts(root, changed, bases, f"Study {study_id}: variant {variant_id}")
+    except StoreError as error:
+        raise StudyError(str(error)) from error
+    copied = list(changed)
     version, note = save_version(root, f"Study {study_id}: variant {variant_id}", author)
     return {"copied": copied, "version": version, "note": note}
 

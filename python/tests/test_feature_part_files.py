@@ -17,6 +17,7 @@ from saengine import features
 from saengine.features import FeatureContext, FeatureInputError, part_files
 from saengine.library.objects import ObjectLibrary
 from saengine.library.settings import ProjectSettings
+from saengine.project.saving import save_part
 
 SAMPLE = (
     Path(__file__).resolve().parents[2]
@@ -87,7 +88,7 @@ def test_the_guard_puts_back_what_a_tool_spoils(
     spec = features.REGISTRY["overviewParts.partOwnership"]
 
     def spoil(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
-        path.write_text('{"objects": 5}', encoding="utf-8")
+        save_part(path, '{"objects": 5}')
         return features.result(summary={"saved": True})
 
     monkeypatch.setitem(features.REGISTRY, spec.id, dataclasses.replace(spec, run=spoil))

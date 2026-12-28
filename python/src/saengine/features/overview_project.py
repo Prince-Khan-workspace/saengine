@@ -10,6 +10,7 @@ from saengine.features import (
     FeatureInputError,
     feature,
     number,
+    part_files,
     result,
     table,
     text,
@@ -175,7 +176,6 @@ def project_templates(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, 
 def project_settings(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
     """Read project identity settings and optionally update name and engineer."""
     root = require_project(ctx, "editing project settings")
-    path = root / "02 Project Settings/project-settings.json"
     raw = settings_dict(ctx)
     if not raw:
         raise FeatureInputError("Open a project with a valid project-settings.json file.")
@@ -187,7 +187,7 @@ def project_settings(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, A
         project["name"] = values["name"].strip()
     if values["engineer"].strip():
         project["engineer"] = values["engineer"].strip()
-    path.write_text(json_text(raw), encoding="utf-8")
+    part_files.write(root, {"02 Project Settings/project-settings.json": json_text(raw)})
     row = _settings_row(ctx)
     ctx._cache.pop("settings", None)
     return result(
@@ -202,7 +202,7 @@ def project_settings(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, A
                 ],
             )
         ],
-        notes=[f"Settings updated in {path}."],
+        notes=[f"Settings updated in {root / '02 Project Settings/project-settings.json'}."],
     )
 
 
