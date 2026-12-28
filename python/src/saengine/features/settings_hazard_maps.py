@@ -58,7 +58,7 @@ def map_source(ctx: FeatureContext, values: dict[str, Any]) -> dict[str, Any]:
                 rows or [{"kind": "Manual", "name": "User input", "details": "Custom Z / SS / S1"}],
             )
         ],
-        notes=["Online providers are only queried on explicit user consent via gis.hazard_lookup."],
+        notes=["Online providers are only queried on explicit user consent via geo.hazard_lookup."],
     )
 
 

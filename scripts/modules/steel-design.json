@@ -6,7 +6,7 @@
   "licence": "AGPL-3.0-only",
   "notes": [
     "The steel tables of a design code (BNBC 2020: python/src/saengine/codes/packs/bnbc2020/data/steel.json) belong to the code pack and are published by saengine-design-codes, not here.",
-    "The shared design pipeline that calls steel (design/check.py, design/proposal.py, design/overwrites.py, report/build.py, library/objects.py, drawings/sheets/model.py) stays in the core."
+    "The shared design pipeline that calls steel (design/check.py, fem/proposal.py, design/overwrites.py, report/build.py, library/objects.py, drawings/sheets/model.py) stays in the core."
   ],
   "paths": [
     "python/src/saengine/design/steel",

@@ -370,8 +370,8 @@ def propose_bars(
     save: Any,
 ) -> None:
     """Design Reinforcement before the design step (#409), as an engineer does on a new
-    building: the bars proposed from the analysis (``saengine.design.design_proposal``, its
-    default "keep shared types") applied to the part files (``saengine.design.apply_proposal``,
+    building: the bars proposed from the analysis (``saengine.fem.proposal.design_proposal``, its
+    default "keep shared types") applied to the part files (``saengine.fem.proposal.apply_proposal``,
     pure), measured as the record ``propose``. Run All itself never writes bars; this is the
     engineer's Apply. Skipped when the analysis has not run."""
     from saengine.codes import context as code_context

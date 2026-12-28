@@ -190,7 +190,7 @@ Owner, 2026-11-04: "make sure our software works at ease with any country code".
 - **Project Settings under another pack** no longer shows the default pack's preview of the
   site and seismic values (BNBC 2020 tables) or its structural-system check; the values come
   from the chosen pack when the project is analysed.
-- Where it lives: `fem/seismic_design.py` (`_earthquake_rows`), `codes/context.py`
+- Where it lives: `structural/seismic_design.py` (`_earthquake_rows`), `codes/context.py`
   (`attribute`), `codes/registry.py` (`value_owner`, `inherited_from`, `verification_status`,
   `set_lookup_trusted`), `codes/bars.py`, `codes/conformance.py`, `units.py`
   (`si_bar_names`), `substructure/foundation_capacity.py`, `codes/template.py`, the packs'
@@ -500,7 +500,7 @@ the default pack (BNBC 2020) has none of them, so its results do not change.
   pretension (a straight slack cable has no stiffness). Design tension = the pack's share of
   the breaking force (EN 1993-1-11 6.2, Fuk / (1.5 γR), γR 0.9, in all three packs: *to verify*;
   the US pack has no ASCE 19 values yet).
-- **CBFEM (L6, `design/connection_fe.py`).** "FE Check..." on a steel member whose end
+- **CBFEM (L6, `fem/connection_fe.py`).** "FE Check..." on a steel member whose end
   connection is an end plate or a fin plate (FEM results, Properties). Plates as layered shells
   (J2 plasticity, linear hardening E/1000), bolts as tension-only links with shear springs
   (EN 1993-1-8 Table 6.11 stiffness in all packs: *SAEngine practice* outside the Eurocodes),
@@ -615,7 +615,7 @@ the default pack (BNBC 2020) has none of them, so its results do not change.
 
 - **What was built.** B37's isolation design now takes its procedure from the pack
   (`isolation.procedure.method`): `twoLevel` (the default pack's DD/DM form, unchanged) or
-  `singleLevel` (`fem/isolation_single_level.py`): one earthquake level, the displacement with
+  `singleLevel` (`structural/isolation_single_level.py`): one earthquake level, the displacement with
   the lower- and the upper-bound properties, Vb = k·D of the governing bound,
   Vst = Vb (Ws/W)^(1 − c β), Vs = Vst / RI with the pack's minima, k = 14 β Tfb or a fixed
   exponent, the base level force (Vb − Vst)/RI, γx on the devices' displacements, the total
@@ -665,7 +665,7 @@ the default pack (BNBC 2020) has none of them, so its results do not change.
 - **Placeholder removed:** "Viscous Dampers" (fem.dampers). Placement uses the existing tools:
   isolators go under the columns of isolator types that stand on supports (the isolation
   plane), dampers in the braces of damper types.
-- **Where:** `fem/isolation.py`, `fem/isolation_single_level.py`, `fem/dampers.py`,
+- **Where:** `structural/isolation.py`, `structural/isolation_single_level.py`, `fem/dampers.py`,
   `fem/device_response.py`, `codes/damper_tables.py`, `library/objects.py`
   (`SeismicIsolator`, `SupplementalDamper`), the packs' `VERIFY.md` (P6 sections).
 
@@ -991,7 +991,7 @@ New generic methods, chosen by id (no other pack sets them, so their results are
   Indonesia, Myanmar, Canada, Mexico) replace its seismic table, so they show the time history
   procedures as not covered until they give their own `seismic.timeHistory`. IS 1893 (the IS
   pack) likewise gives none.
-- **Where:** `fem/records.py`, `fem/spectral_matching.py`, `fem/nonlinear_history.py`,
+- **Where:** `structural/records.py`, `structural/spectral_matching.py`, `fem/nonlinear_history.py`,
   `fem/hinges.py` (P5 section), `fem/nonlinear.py` (`history_model`), the packs' `VERIFY.md`.
 
 ## 2026-11-05: China pack remainder (alpha 9 track C20b)
@@ -1029,9 +1029,9 @@ Nothing was run (owner, 2026-11-05); the tests are written.
   when the vertical component is on; 5.3.1's FEvk of 9-degree tall buildings is not computed.
 - **Where:** `design/seismic_grades.py`, `design/plastic_torsion.py`,
   `design/tension_stiffening.py`, `design/end_moment_magnifier.py`,
-  `design/shear_span_walls.py`, `soil/characteristic_bearing.py`, the hooks in
+  `design/shear_span_walls.py`, `ground/characteristic_bearing.py`, the hooks in
   `design/check.py`, `design/walls.py`, `design/member_limits.py`, `design/tabulated_shear.py`,
-  `design/steel/limit_state.py`, `fem/loads.py`, `fem/seismic_design.py`, `soil/settlement.py`,
+  `design/steel/limit_state.py`, `structural/loads.py`, `structural/seismic_design.py`, `ground/settlement.py`,
   `substructure/shallow.py`; the pack's `README.md` and `VERIFY.md`.
 
 ## 2026-11-05: China pack (alpha 9 track C20)
@@ -1302,7 +1302,7 @@ practice where BNBC 2020 is silent**, except the non-building structures, which 
 
 ## 2026-11-04: creep, shrinkage and column shortening by the pack's models (alpha 9 track P2)
 
-The B25 column shortening (`fem/staged.py`, `fem/concrete_time.py`) now takes the creep and
+The B25 column shortening (`fem/staged.py`, `structural/concrete_time.py`) now takes the creep and
 shrinkage model the pack names by id in `concreteTime` and extends to walls, pre-sets and a forces
 case. The bnbc2020 results are unchanged: its tabulated figures by superposition stay the B25
 arithmetic, and every new part is behind a setting that is off by default.
@@ -1566,13 +1566,13 @@ where the code leaves a gap (each overridable per project):
   category comes with the analysis and the report).
 - Where it lives: `design/stress_fields.py`, `design/limit_state_members.py`,
   `substructure/limit_state_retaining.py`, `substructure/foundation_capacity.py`,
-  `fem/seismic_regularity.py`, `fem/torsional_effects.py`, `fem/local_pressures.py`; hooks
+  `structural/seismic_regularity.py`, `structural/torsional_effects.py`, `fem/local_pressures.py`; hooks
   marked "Alpha 9 C5c" in `curvature_ductility.py`, `perimeter_punching.py`, `bar_rules.py`,
   `check.py`, `corbels.py`, `deep_beams.py`, `rc_detailing.py`, `slab.py`, `stairs.py`,
-  `walls.py`, `wall_design.py`, `wall_flanges.py`, `drawings/detailing.py`, `shallow.py`,
+  `walls.py`, `wall_design.py`, `wall_flanges.py`, `design/detailing.py`, `shallow.py`,
   `pilecap.py`, `raft.py`, `retaining_walls.py`, `sizing.py`, `substructure/loads.py`,
-  `fem/derive.py`, `fem/loads.py`, `fem/peak_velocity_pressure.py`, `fem/snow_load.py`,
-  `fem/irregularity.py`, `fem/seismic_design.py`, `report/build.py`, `settingsEditor.ts`.
+  `fem/derive.py`, `structural/loads.py`, `structural/peak_velocity_pressure.py`, `structural/snow_load.py`,
+  `structural/irregularity.py`, `structural/seismic_design.py`, `report/build.py`, `settingsEditor.ts`.
 ## 2026-11-04: detailing clause references from the code pack (alpha 9, track C11)
 
 - **Row clauses come from the pack.** The RC frame detailing, capacity design and seismic system
@@ -1924,8 +1924,8 @@ defaults (`codes/generic/data`), named "generic default (SAEngine practice), not
    - Project: `construction.jointTopBars` (`auto`, `x`, `y` or `sameLayer`).
    - Auto rule: the deeper beam stays outer. On a tie, the direction with the longer mean span
      stays outer.
-   - Engine: `design/rc_detailing.py`, `design/check.py`, `design/proposal.py`,
-     `drawings/detailing.py` and `drawings/cages.py`.
+   - Engine: `design/rc_detailing.py`, `design/check.py`, `fem/proposal.py`,
+     `design/detailing.py` and `drawings/cages.py`.
    - Not changed: the bottom-bar crossing flag.
    - Torsion (2026-11-02): the second-layer beam's closed stirrups are lowered with its top
      bars, so the torsion cage is that much shallower (`design/torsion.py`, `top_drop`) and its
@@ -1940,14 +1940,14 @@ defaults (`codes/generic/data`), named "generic default (SAEngine practice), not
     - Pack: `flood.waveCombination` (`"sum"` or `"larger"`).
     - Project: `site.flood.waveCombination` (`pack`, `sum` or `larger`).
     - Fallback: `"sum"`.
-    - Engine: `fem/flood.py`. The report names the method and, with `larger`, which load governs.
+    - Engine: `structural/flood.py`. The report names the method and, with `larger`, which load governs.
 11. **Diaphragm chords.**
     - Pack: `transfer.diaphragm.chordStrip`, the edge strip width (1000 mm in the default pack:
       SAEngine practice, the code gives no width).
     - Project: an override of that value (Code Values). Fallback: the generic default, 1000 mm.
     - Engine: `design/diaphragms.py` (capacity: the edge beams' bars, the slab's bars along the
       edge within the strip and, at a free edge, the slab type's `chordBars`) and
-      `design/proposal.py` (adds `chordBars` to the slab type's reinforcement in 04 Objects
+      `fem/proposal.py` (adds `chordBars` to the slab type's reinforcement in 04 Objects
       for a shortfall). The chord check's note names the strip, its source and the chord bars.
     - Quantities: the bill measures the chord bars along each slab's free edges (no parallel
       beam within 1 m). The drawings don't detail them yet.
@@ -2008,7 +2008,7 @@ against the printed standard). Its behaviour choices:
   to SDS that carries SD1, S1 and TL), so every path that scales by the hazard keeps working;
   the Seismic Design Category table is read by the band of SDS and SD1 the way the zone packs
   read it by zone. SAEngine practice (the mechanism), code values (the numbers).
-  Where: `fem/spectral_hazard.py`, `library/settings.derived`.
+  Where: `structural/spectral_hazard.py`, `library/settings.derived`.
 - **Peak ground acceleration a_h = 0.4 SDS** (Sa at T = 0 of the two-period spectrum), so the
   engine's Ev = 0.5 a_h D is ASCE's 0.2 SDS D and the diaphragm bound 2.5 a_h is SDS. SAEngine
   practice (the mapping).
@@ -2026,7 +2026,7 @@ against the printed standard). Its behaviour choices:
   selector, `seismic.designSpectrum.method`: `reducedElastic` (BNBC), `behaviourFactor` (EN
   1998-1), `mappedSpectral` (ASCE 7). θ is `seismic.stability.method`: `elasticOverImportance`,
   `designDrift`, `elasticDrift` (ASCE Eq 12.8-16). Snow is one table and one module
-  (`fem/snow_load.py`): `snow.method` `shapeCoefficient` (EN μ1) or `slopeFactor` (ASCE Cs with
+  (`structural/snow_load.py`): `snow.method` `shapeCoefficient` (EN μ1) or `slopeFactor` (ASCE Cs with
   the low-slope minimum), `snow.loadCase` Lr (enveloped with the roof live load) or S (its own
   case), and an optional `drift` by method id. The wind exposure list and its check are the
   pack's `wind.exposures`, and `wind.method` picks the pressure method. A new pack picks among
@@ -2185,7 +2185,7 @@ against the printed standard). Its behaviour choices:
     `design/capacity_design.py`, `substructure/limit_state_footings.py`,
     `substructure/limit_state_piles.py`; hooks in `check.py`, `slab.py`, `slab_frames.py`,
     `stairs.py`, `slender.py`, `bars.py`, `proposal.py`, `walls.py`, `wall_design.py`,
-    `wall_flanges.py`, `lintels.py`, `rc.py`, `drawings/detailing.py`, `shallow.py`,
+    `wall_flanges.py`, `lintels.py`, `rc.py`, `design/detailing.py`, `shallow.py`,
     `pilecap.py`, `substructure/report.py` (each marked "Alpha 9 C5b").
 - **Wall piers and the remaining coupling-beam checks of special structural walls.**
   - Question: SAEngine checked special walls' piers as walls only, and diagonally reinforced
@@ -2275,7 +2275,7 @@ against the printed standard). Its behaviour choices:
       `CouplingDiagonal.groupHoop`, `.longitudinal`, `CouplingGroupHoops`).
     - Quantities: `boq/quantities.py` (`wall_pier_parts`; "pier hoops", "group hoops",
       "coupling bars"). The schedule's marks are Q and Z (pier hoops and crossties), U
-      (coupling longitudinal bars) and W (group hoops) in `drawings/detailing.py`.
+      (coupling longitudinal bars) and W (group hoops) in `design/detailing.py`.
   - Open: the column-rule shear takes Vc = 0 whatever the axial force; and 8.3.6.8(b) is
     checked with the horizontal web bars within lw of the clear height. The figure shows no
     length, so the owner may want another reach.

@@ -242,7 +242,7 @@ OLD_SCALARS = {
 #: Constants deleted from their modules, which read the pack instead: only the pack's value is
 #: checked against the frozen copy.
 PACK_ONLY = {
-    # B2: read from the pack in fem/seismic_design.py (no module constants left).
+    # B2: read from the pack in structural/seismic_design.py (no module constants left).
     ("saengine.structural.seismic_design", "MINIMUM_FRACTION"),
     ("saengine.structural.seismic_design", "ACCIDENTAL_ECCENTRICITY"),
     ("saengine.structural.seismic_design", "ORTHOGONAL_SHARE"),

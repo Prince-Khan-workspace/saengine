@@ -318,7 +318,7 @@ The 6 Missing rows are:
 5. **Strong-column/weak-beam ratio and capacity shear:** one joint, by hand.
 6. **Cantilever retaining wall:** stability and stem design against a textbook example.
 7. **e2k round trip:** export the verified cases A3, AP3 and DQ1, re-import them, and check identical results.
-8. **Fixed beam with support settlement:** 6EIΔ/L², a quick test of `fem/settlement.py`.
+8. **Fixed beam with support settlement:** 6EIΔ/L², a quick test of `structural/settlement.py`.
 9. **Semi-rigid diaphragm:** slab spanning as a deep beam between two walls.
 10. **One-bay BOQ and drawing schedule** against a hand takeoff and hand-detailed beam.
 
