@@ -249,7 +249,6 @@
 			"python/tests/test_timber_screws_steel_plates.py",
 			"python/tests/test_units.py",
 			"scripts/ci/check_imports.py",
-			"scripts/ci/import-baseline.json",
 			"scripts/ci/tests/test_check_imports.py",
 			"third_party/freecad-profiles/",
 			"third_party/opensees-studio/",
