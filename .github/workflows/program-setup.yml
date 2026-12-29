@@ -1,0 +1,263 @@
+# Builds the Windows x64 setup of one program of the suite and attaches it to its draft release.
+# Called by .github/workflows/setup.yml in each program's repository; the build uses that caller's
+# repository, tag and token, so the asset lands in the caller's own release. The tree is made from
+# saengine at source_ref (scripts/split/assemble.py), then built as the single app is (build-installer.ps1).
+name: Program setup
+
+on:
+  workflow_call:
+    inputs:
+      program:
+        description: The program id of programs/<id> in saengine (soil, fem, drawings, ...)
+        required: true
+        type: string
+      version:
+        description: Version in the setup file name (program.json's 0.1.0)
+        required: false
+        type: string
+        default: '0.1.0'
+      release_tag:
+        description: Tag of the draft release in the caller's repository to attach the setup to
+        required: true
+        type: string
+      source_ref:
+        description: Commit of Prince-Khan-workspace/saengine to assemble the program's tree from
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: program-setup-${{ github.repository }}-${{ inputs.program }}
+  cancel-in-progress: false
+
+jobs:
+  setup:
+    name: Setup of SAEngine ${{ inputs.program }}
+    runs-on: windows-2022  # as release.yml, which says why
+    timeout-minutes: 300
+    env:
+      PYTHON_VERSION: '3.12'
+      NPM_ARCH: x64
+      VSCODE_ARCH: x64
+    steps:
+      - name: Checkout saengine
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Prince-Khan-workspace/saengine
+          ref: ${{ inputs.source_ref }}
+          submodules: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: workbench/.nvmrc
+
+      - name: Set up Python (for the scripts and node-gyp)
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      # node-gyp builds the native modules with the newest Visual Studio it finds and the first
+      # Python on PATH unless told otherwise; pin both, and fail in seconds (not after 20 minutes
+      # of npm ci) when the image has no VS 2022 x64 toolset with delayimp.lib.
+      - name: C++ build tools for node-gyp
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          & $vswhere -products '*' -format text -nologo | Select-String 'displayName|installationVersion|installationPath'
+          $vs = & $vswhere -products '*' -version '[17.0,18.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'No Visual Studio 2022 with the x64 C++ tools (VC.Tools.x86.x64) on this runner.' }
+          $libs = @(Get-ChildItem -Path (Join-Path $vs 'VC\Tools\MSVC') -Filter delayimp.lib -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Directory.Name -eq 'x64' -and $_.Directory.Parent.Name -eq 'lib' })
+          $libs | ForEach-Object { Write-Host "delayimp.lib: $($_.FullName)" }
+          if ($libs.Count -eq 0) { throw "Visual Studio 2022 at $vs has no MSVC lib\x64\delayimp.lib." }
+          # #275: node-gyp's MSBuild still did not find delayimp.lib (LNK1181) on windows-2022:
+          # build in the x64 developer environment, whose LIB holds the MSVC and SDK lib folders.
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          $vars = cmd /c "`"$vcvars`" >nul && set"
+          if ($LASTEXITCODE -ne 0) { throw "vcvars64.bat failed ($LASTEXITCODE)." }
+          foreach ($line in $vars) {
+            if ($line -match '^(?<name>LIB|LIBPATH|INCLUDE|PATH|VCINSTALLDIR|VCToolsInstallDir|VCToolsVersion|WindowsSdkDir|WindowsSDKVersion|UCRTVersion|UniversalCRTSdkDir|VSINSTALLDIR|VisualStudioVersion)=(?<value>.*)$') {
+              Add-Content -Path $env:GITHUB_ENV -Value "$($Matches.name)=$($Matches.value)"
+            }
+          }
+          Write-Host "LIB: $(($vars | Where-Object { $_ -like 'LIB=*' }) -replace '^LIB=', '')"
+          Add-Content -Path $env:GITHUB_ENV -Value 'npm_config_msvs_version=2022'
+          Add-Content -Path $env:GITHUB_ENV -Value "npm_config_python=$(Join-Path $env:pythonLocation 'python.exe')"
+
+      - name: Assemble the tree, and the keys of its caches
+        id: tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # It must lie outside the checkout.
+          $tree = Join-Path (Split-Path $env:GITHUB_WORKSPACE) '${{ inputs.program }}'
+          python -I scripts/split/assemble.py --program '${{ inputs.program }}' --out $tree
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Set-Location "$tree\workbench"
+          $null = New-Item -ItemType Directory -Force .build
+          # hashFiles() reads only the checkout, so the keys are made here.
+          node build/azure-pipelines/common/computeNodeModulesCacheKey.ts win32 $env:VSCODE_ARCH $(node -p process.arch) > .build/packagelockhash
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node build/azure-pipelines/common/computeBuiltInDepsCacheKey.ts > .build/builtindepshash
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          function Get-Key([string[]]$Files) {
+            $text = ($Files | ForEach-Object { (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash }) -join "`n"
+            (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($text)))).Hash
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "path=$tree"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "node_modules=$(Get-Key '.build/packagelockhash')"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "extensions=$(Get-Key '.build/builtindepshash')"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "electron=$(Get-Key '.npmrc', 'build/checksums/electron.txt')"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "python=$(Get-Key '../scripts/installer/bundle-python.ps1', '../scripts/installer/constraints.txt', '../python/pyproject.toml')"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "electron_cache=$(Join-Path $env:LOCALAPPDATA 'electron\Cache')"
+
+      - name: Cache the downloads (CPython, the pip wheels, Electron)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.tree.outputs.path }}\workbench\.build\saengine-installer\cache
+            ~\AppData\Local\pip\Cache
+            ${{ steps.tree.outputs.electron_cache }}
+          key: program-${{ inputs.program }}-downloads-${{ steps.tree.outputs.python }}-${{ steps.tree.outputs.electron }}
+          restore-keys: program-${{ inputs.program }}-downloads-
+
+      - name: Cache the built-in extensions
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.tree.outputs.path }}\workbench\.build\builtInExtensions
+          key: program-${{ inputs.program }}-extensions-${{ steps.tree.outputs.extensions }}
+
+      # Code - OSS's own Windows node_modules cache, as in release.yml.
+      - name: Restore node_modules
+        id: node-modules
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.tree.outputs.path }}\workbench\.build\node_modules_cache
+          key: program-${{ inputs.program }}-node-modules-win32-${{ steps.tree.outputs.node_modules }}
+
+      - name: Extract node_modules
+        if: steps.node-modules.outputs.cache-hit == 'true'
+        shell: pwsh
+        working-directory: ${{ steps.tree.outputs.path }}\workbench
+        run: ./.github/workflows/node_modules_cache/cache.ps1 extract
+
+      - name: npm ci (workbench)
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        shell: pwsh
+        working-directory: ${{ steps.tree.outputs.path }}\workbench
+        timeout-minutes: 75
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location build
+          npm ci; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          # As Code - OSS's Windows CI: the preinstall step first, so that native modules build
+          # against the patched Electron headers.
+          node build/npm/preinstall.ts; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          for ($i = 1; $i -le 3; $i++) {
+            npm ci
+            if ($LASTEXITCODE -eq 0) { break }
+            if ($i -eq 3) { exit 1 }
+            Start-Sleep -Seconds 10
+          }
+        env:
+          npm_config_arch: ${{ env.NPM_ARCH }}
+          npm_config_foreground_scripts: 'true'
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+          # #275, see release.yml: the C++ targets link with the LIB set above.
+          UseEnv: 'true'
+
+      - name: Save node_modules
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        shell: pwsh
+        working-directory: ${{ steps.tree.outputs.path }}\workbench
+        run: ./.github/workflows/node_modules_cache/cache.ps1 archive
+
+      - name: Upload the node_modules cache
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.tree.outputs.path }}\workbench\.build\node_modules_cache
+          key: ${{ steps.node-modules.outputs.cache-primary-key }}
+
+      # Programs with a 3D view ship the viewer packages: build each from its sources and link it
+      # into the workbench, as release.yml does.
+      - name: Build the viewer packages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $packages = Join-Path "${{ steps.tree.outputs.path }}" 'packages'
+          if (Test-Path -LiteralPath $packages) {
+            foreach ($dir in Get-ChildItem -LiteralPath $packages -Directory) {
+              if (-not (Test-Path -LiteralPath (Join-Path $dir.FullName 'package.json'))) { continue }
+              Push-Location $dir.FullName
+              Write-Host "Building viewer package $($dir.Name)"
+              npm ci; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              npm run build; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              Pop-Location
+            }
+          }
+
+      - name: Link the SAEngine viewer packages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $packages = Join-Path "${{ steps.tree.outputs.path }}" 'packages'
+          if (-not (Test-Path -LiteralPath $packages)) { exit 0 }
+          $workbench = "${{ steps.tree.outputs.path }}\workbench"
+          $scope = Join-Path $workbench 'node_modules\@saengine'
+          Remove-Item -LiteralPath $scope -Recurse -Force -ErrorAction SilentlyContinue
+          $null = New-Item -ItemType Directory -Force $scope
+          $linked = 0
+          foreach ($dir in Get-ChildItem -LiteralPath $packages -Directory) {
+            if (-not (Test-Path -LiteralPath (Join-Path $dir.FullName 'package.json'))) { continue }
+            $null = New-Item -ItemType Junction -Path (Join-Path $scope $dir.Name) -Target $dir.FullName
+            $linked += 1
+          }
+          Write-Host "Linked $linked viewer package(s) into $scope"
+
+      - name: Build the setup
+        shell: powershell
+        timeout-minutes: 180
+        run: '& "${{ steps.tree.outputs.path }}\scripts\build-installer.ps1" -Version ${{ inputs.version }} -MinFreeGB 12'
+
+      - name: Attach the setup to the draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tree = "${{ steps.tree.outputs.path }}"
+          $program = Get-Content (Join-Path $tree 'program.json') -Raw | ConvertFrom-Json
+          $setupName = $program.product.saengineUpdate.setupName
+          if (-not $setupName) { throw 'program.json has no saengineUpdate.setupName.' }
+          $setup = Join-Path $tree "dist\$setupName-x64-user-setup-${{ inputs.version }}.exe"
+          if (-not (Test-Path -LiteralPath $setup)) { throw "The setup was not built: $setup" }
+          $checksum = "$setup.sha256"
+          if (-not (Test-Path -LiteralPath $checksum)) { throw "The checksum is missing: $checksum" }
+          gh release upload '${{ inputs.release_tag }}' $setup $checksum --repo '${{ github.repository }}' --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Smoke test (silent install, bundled Python, app start, uninstall)
+        shell: powershell
+        timeout-minutes: 45
+        run: |
+          $tree = "${{ steps.tree.outputs.path }}"
+          $program = Get-Content (Join-Path $tree 'program.json') -Raw | ConvertFrom-Json
+          $setupName = $program.product.saengineUpdate.setupName
+          $setup = Join-Path $tree "dist\$setupName-x64-user-setup-${{ inputs.version }}.exe"
+          & (Join-Path $tree 'scripts\installer\smoke-test.ps1') -Setup $setup
+
+      - name: Keep the build logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: setup-${{ inputs.program }}-${{ inputs.version }}
+          path: |
+            ${{ steps.tree.outputs.path }}/dist/*-x64-user-setup-${{ inputs.version }}.exe
+            ${{ steps.tree.outputs.path }}/dist/*-x64-user-setup-${{ inputs.version }}.exe.sha256
+          if-no-files-found: ignore
+          retention-days: 14
