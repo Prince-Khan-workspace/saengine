@@ -16,9 +16,13 @@ import { ILogService } from '../../../../platform/log/common/log.js';
 import { INotificationService, Severity } from '../../../../platform/notification/common/notification.js';
 import { IProductService } from '../../../../platform/product/common/productService.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
+import { IFemSolverService } from '../../../../platform/saengine/common/femSolver.js';
 import { ISaenginePackagesService } from '../../../../platform/saengine/common/packages.js';
+import { thisProgram } from '../../../../platform/saengine/common/program.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
+import { ISaengineProjectService } from '../../../services/saengineProject/common/saengineProject.js';
+import { resolvePython } from '../../saengineProject/electron-browser/pythonRuntime.js';
 import { runningVersion } from '../../saengineUpdate/common/updateCheck.js';
 import { readCodePacks } from '../browser/codePacksModel.js';
 import {
@@ -40,6 +44,13 @@ const LAST_CHECK_KEY = 'saengine.packages.lastCheck';
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** After start-up has settled and after the update check (30 s). */
 const BACKGROUND_DELAY_MS = 90_000;
+
+// The Project Settings editor asks where the site class and the allowable bearing pressure come from.
+// The soil's own commands answer it in SAEngine; SAEngine Codes has only its engine's method.
+if (thisProgram?.id === 'codes') {
+	CommandsRegistry.registerCommand('saengine.soil.backend.sources', (accessor, args: { soilText?: string; settingsText?: string }) =>
+		accessor.get(IFemSolverService).soilSources(resolvePython(accessor), args.soilText, args.settingsText, accessor.get(ISaengineProjectService).project?.root.fsPath));
+}
 
 Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).registerConfiguration({
 	id: 'saenginePackages',

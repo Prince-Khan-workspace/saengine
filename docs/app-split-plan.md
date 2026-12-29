@@ -129,6 +129,27 @@ IFC writing is now 3D BIM's (`bim`), the bar proposal and steel sizing are FEM's
 BOQ's. 334 program-to-program imports are left, 156 of them from the Hub (Run All and the RPC server
 call every program). Each is repaired when its program leaves.
 
+### What a program may write
+
+A separate program changes the main files of its own parts, and the single values of other parts that
+its `program.json` names under `mayEdit`. The workbench refuses any other save, and so does the
+engine (`saengine.project.ownership`): the engine's answer says which program to use, and nothing is
+written. The single app and the Hub write every part. Besides the main files:
+
+- **`11 Exports`** takes the output of every program.
+- **Computed files**, such as the derivation record of the analysis model and the cached result
+  tables in `08 FEM`, may be made again by any program that needs them. They carry the stamps of what
+  they were made from and hold what FEM itself would write.
+- **`05 Floor Plan/user-keynotes.json`** holds the project's keynotes and belongs to Drawings, although
+  it lies in the floor plan's folder.
+
+`scripts/split/compare_engines.py` lists what a program's engine wrote in the folders of other
+programs, and fails when it was a main file.
+
+Every program has the shared editing actions that change its own parts. Run All stays in the single
+app; FEM's `run.step` runs the steps of `08 FEM`. The calculations of the service programs are checked
+by the verification cases, which only the single app has: their own trees carry few tests.
+
 ## 7. The cost, and the shell
 
 Fifteen programs that each carry the runtime come to about 5.5 GB unpacked for the full suite,

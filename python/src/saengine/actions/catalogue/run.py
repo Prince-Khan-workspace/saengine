@@ -10,7 +10,7 @@ from typing import Any, Literal
 
 from pydantic import ConfigDict, Field
 
-from saengine.actions.catalogue._util import Params
+from saengine.actions.catalogue._util import Params, open_saved, ran
 from saengine.actions.errors import refuse
 from saengine.actions.paths import BIM, FLOOR_PLAN, OBJECTS
 from saengine.actions.registry import action
@@ -22,40 +22,6 @@ def current_should_stop() -> Any:
     from saengine.actions.run import current_should_stop as current
 
     return current()
-
-
-def _project(view: ProjectView) -> Any:
-    from saengine.project.folder import ProjectError, open_project
-
-    try:
-        return open_project(view.root)
-    except ProjectError as error:
-        refuse(f"{error}: create or save the project first.")
-        raise
-
-
-def _ran(result: Any, strict: bool) -> ActionResult:
-    steps = [s.to_json() for s in result.steps]
-    bad = [s for s in result.steps if s.status in ("failed", "error")]
-    warnings = [f"{s.label}: {s.message}" for s in bad]
-    warnings += [f"{s.label}: {s.message}" for s in result.steps if s.status == "warning"]
-    data = {
-        "summary": result.summary,
-        "stoppedAt": result.stopped_at,
-        "cancelled": result.cancelled,
-        "steps": steps,
-        "parts": [p.to_json() for p in result.parts],
-    }
-    if result.cancelled:
-        return ActionResult(ok=False, message=result.summary, warnings=warnings, data=data)
-    if bad and strict:
-        return ActionResult(
-            ok=False,
-            message=f"{result.summary} Failed: " + "; ".join(warnings[: len(bad)]),
-            warnings=warnings,
-            data=data,
-        )
-    return ActionResult(message=result.summary or "Done.", warnings=warnings, data=data)
 
 
 class RunAllParams(Params):
@@ -78,7 +44,7 @@ class RunAllParams(Params):
 def run_all_action(view: ProjectView, p: RunAllParams) -> ActionResult:
     from saengine.pipeline.run_all import run_all
 
-    return _ran(run_all(_project(view), should_stop=current_should_stop()), p.strict)
+    return ran(run_all(open_saved(view), should_stop=current_should_stop()), p.strict)
 
 
 #: The steps of each part of Run All (as ``saengine derive|analyse|design|report``).
@@ -150,7 +116,7 @@ def run_step(view: ProjectView, p: StepParams) -> ActionResult:
         steps = tuple(p.steps)
     else:
         steps = STEPS.get(str(p.step)) or (str(p.step),)
-    return _ran(run_all(_project(view), steps=steps, should_stop=current_should_stop()), p.strict)
+    return ran(run_all(open_saved(view), steps=steps, should_stop=current_should_stop()), p.strict)
 
 
 class ReinforceParams(Params):
@@ -179,10 +145,10 @@ class ReinforceParams(Params):
 def design_reinforcement_apply(view: ProjectView, p: ReinforceParams) -> ActionResult:
     from saengine.actions.view import json_text
     from saengine.codes import context as code_context
-    from saengine.pipeline.run_all import results_folder
+    from saengine.pipeline.run_state import results_folder
     from saengine.rpc.handlers import design_apply_proposal, design_proposal
 
-    project = _project(view)
+    project = open_saved(view)
     model = project.file("fem")
     if not (results_folder(model)).is_dir():
         refuse(
@@ -377,7 +343,7 @@ def design_steel_size(view: ProjectView, p: SteelSizeParams) -> ActionResult:
     from saengine.codes import context as code_context
     from saengine.fem.steel_sizing import size_project
 
-    project = _project(view)
+    project = open_saved(view)
     options = p.model_dump(exclude={"apply"}, exclude_none=True)
     with code_context.project(project.root):
         found = size_project(project.root, options)
@@ -407,7 +373,7 @@ class ExportParams(Params):
 def _export(view: ProjectView, fmt: str, out: str | None, **options: Any) -> ActionResult:
     from saengine.pipeline.exports import ExportError, export
 
-    project = _project(view)
+    project = open_saved(view)
     try:
         written = export(project, fmt, Path(out) if out else None, **options)
     except (ExportError, ValueError, OSError) as error:
@@ -522,7 +488,7 @@ def export_archive(view: ProjectView, p: ArchiveParams) -> ActionResult:
     from saengine.pipeline.status import part_statuses
     from saengine.project.archive import ArchiveError, export_project, safe_name
 
-    project = _project(view)
+    project = open_saved(view)
     name = f"{safe_name(project.name)}.civil"
     target = Path(p.out) if p.out else project.root.parent / name
     if target.is_dir():

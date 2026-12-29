@@ -11,6 +11,7 @@ import json
 import re
 import subprocess
 import sys
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -103,7 +104,7 @@ def test_the_longest_entry_decides():
 
 
 def test_the_import_rules_name_the_same_owners(paths, files):
-    """The rules know the programs of the single app apart; the list only those built on their own."""
+    """A file belongs to the same program in the import rules and in the list."""
     package, source = "python/src/saengine/", "workbench/src/vs/"
     differ = []
     for file in files:
@@ -113,14 +114,18 @@ def test_the_import_rules_name_the_same_owners(paths, files):
             # The Hub ships only the pipeline's status, not all the rule calls its own.
             if rule == "hub" and paths.owner(file) == "saengine":
                 continue
-            shared = "core"
         elif file.startswith(source) and "saengine" in file and file.endswith(".ts"):
-            rule, shared = ts_rule.owner(file.removeprefix(source)), "shell"
+            rule = ts_rule.owner(file.removeprefix(source))
+            # The lists in workbench/src are the single app's; each program has its own.
+            single = {"shared": "shell", "app": "saengine", "lists": "saengine"}
+            owner = paths.owner(file)
+            # The 3D view is only in the trees with its package.
+            if (rule, owner) != ("shared", "viewer3d") and owner != single.get(rule, rule):
+                differ.append((file, rule, paths.owner(file)))
+            continue
         else:
             continue
-        expected = {"shared": shared, "soil": "soil"}.get(rule, "saengine")
-        if rule == "hub" and shared == "core":
-            expected = "hub"
+        expected = {"shared": "core", "tools": "saengine"}.get(rule, rule)
         if paths.owner(file) != expected:
             differ.append((file, rule, paths.owner(file)))
     assert differ == []
@@ -136,8 +141,45 @@ def test_no_tree_has_a_file_of_another_program(paths, files):
     # They start the single app on its own data and shortcuts; run.ps1 starts a tree.
     launchers = {"scripts/run-saengine.ps1", "scripts/install-shortcut.ps1"}
     assert launchers <= set(files) and not launchers & (soil | hub)
-    for other in ("saengineFem", "saengineBoq", "saengineCad", "saengineMep"):
+    for other in ("saengineBoq/", "saengineCad/", "saengineFem/browser/femModelEditor"):
         assert not any(f.startswith(CONTRIB + other) for f in soil)
+
+
+def test_every_program_has_the_shared_files_and_its_own(paths, files):
+    shared = {"core", "shell"}
+    viewer = {"viewer3d"}
+    own = [p for p, groups in paths.programs.items() if "shell" in groups]
+    assert len(own) == 14
+    assert all(set(paths.programs[p]) - viewer == shared | {p} for p in own)
+    source = "workbench/src/vs/"
+
+    @cache
+    def imports(file: str) -> list[str]:
+        text = (REPO / file).read_text(encoding="utf-8")
+        names = ts_rule.imports_of(file.removeprefix(source), text)
+        return [source + name for name in names if "saengine" in name]
+
+    for program in own:
+        lists = [f"programs/{program}/saengine.programs.{x}.ts" for x in ("common", "desktop")]
+        assert set(lists) <= set(files) and {paths.owner(file) for file in lists} == {program}
+        # What a list starts is in the program's tree, and nothing it needs is missing.
+        tree = set(paths.files(program, files))
+        place = "workbench/saengine.programs.common.ts"
+        todo = [
+            source + name
+            for file in lists
+            for name in ts_rule.imports_of(place, (REPO / file).read_text(encoding="utf-8"))
+        ]
+        seen = set(todo)
+        while todo:
+            file = todo.pop()
+            assert file in tree, f"{program} needs {file}"
+            new = set(imports(file)) - seen if file.endswith(".ts") else set()
+            seen |= new
+            todo.extend(new)
+        # The 3D view is there for the programs that show it, and only for those.
+        shows = any("/viewerModule." in file for file in seen)
+        assert shows == ("viewer3d" in paths.programs[program])
 
 
 @pytest.mark.parametrize("file", sorted((REPO / "programs").glob("*/program.json")), ids=str)

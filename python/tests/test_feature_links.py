@@ -83,3 +83,17 @@ def test_the_index_loads_a_link_from_its_own_module() -> None:
 def test_a_link_to_itself_is_refused() -> None:
     with pytest.raises(ValueError):
         features.link("test.selfLink", "Self", part="bim", to="test.selfLink")
+
+
+def test_a_link_to_another_programs_tool_says_where_it_is(monkeypatch) -> None:
+    monkeypatch.setattr(features, "REGISTRY", dict(features.REGISTRY))
+    monkeypatch.setattr(features, "_PENDING_LINKS", [])
+    features.link("mepTest.egress", "Egress", part="mep", to="architectureChecks.notHere")
+    with pytest.raises(ValueError, match="not registered"):  # the single app has every tool
+        features._resolve_links(strict=True)
+    monkeypatch.setattr(features, "_alone", lambda: True)
+    features._resolve_links(strict=True)
+    problems = features.run("mepTest.egress", None)["problems"]
+    assert problems == [
+        "Egress is a tool of SAEngine Floor Plan. Open the project there to run it."
+    ]

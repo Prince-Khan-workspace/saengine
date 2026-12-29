@@ -1,164 +1,29 @@
-"""Alpha 9 L11, the office tools over JSON-RPC (registered by
-:mod:`saengine.rpc.programs.rest`; the workbench calls them as ``EngineMethod`` through the
-``saengine.office.request`` command):
-
-- ``office/schedule`` ``{projectRoot, start?}`` -> the 4D programme generated and written
-  (``10 BOQ/construction-schedule.json``) with the elements' dates
-  (:mod:`saengine.boq.construction_schedule`; worker); ``office/reschedule`` ``{text}`` -> an
-  edited programme's dates; ``office/exportSchedule`` ``{text, path, format: "csv" | "mspdi"}``;
-  ``office/productivityTemplate`` ``{}`` -> the sample productivity rates;
-- ``office/optimise`` ``{outDir, projectPath, ratesText?, options?}`` -> the cheapest passing
-  options per member group (:mod:`saengine.fem.cost_optimisation`; design worker);
-  ``office/applyOptimisation`` ``{objectsText, result, accept?}`` -> the new 04 Objects text;
-- ``office/takeoff`` ``{text}`` -> the takeoff's items measured and its bill lines
-  (:mod:`saengine.boq.takeoff`); ``office/calibrate`` ``{a, b, length}`` -> the calibration;
-- ``office/sun`` ``{projectRoot, day?}``, ``office/daylight`` ``{projectRoot}``,
-  ``office/noise`` ``{projectRoot}`` (:mod:`saengine.environment.service`; worker);
-- ``office/fabrication`` ``{projectRoot, write?}`` -> the MEP runs detailed to LOD 400, the spool
-  sheets written (:mod:`saengine.mep.fabrication`; worker);
-- ``office/phaseBill`` ``{projectRoot}`` -> the bill split by phase, ``office/compareOptions``
-  ``{projectRoot, options, ratesText?, carbonText?}`` -> design options side by side
-  (:mod:`saengine.boq.phasing`; worker).
-
-The terrain's ``office/terrain*`` methods are Soil's (:mod:`saengine.rpc.programs.soil`).
-"""
+# SAEngine: Structural Analysis Engine
+# Copyright (C) 2026 SAEngine contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+"""The office tools' functions under their old name: each is in the file of its program."""
 
 from __future__ import annotations
 
-import json
-from collections.abc import Callable
-from pathlib import Path
-from typing import Any
-
-
-def _text(root: str, rel: str) -> str | None:
-    try:
-        return (Path(root) / rel).read_text(encoding="utf-8")
-    except OSError:
-        return None
-
-
-def schedule(args: dict[str, Any]) -> dict[str, Any]:
-    from saengine.boq.construction_schedule import generate_for_project
-
-    try:
-        return generate_for_project(args["projectRoot"], args.get("start"))
-    except ValueError as error:
-        return {"problems": [str(error).strip().splitlines()[0]]}
-
-
-def reschedule(args: dict[str, Any]) -> dict[str, Any]:
-    from saengine.boq.construction_schedule import reschedule_text
-
-    return reschedule_text(args["text"])
-
-
-def export_schedule(args: dict[str, Any]) -> dict[str, Any]:
-    from saengine.boq.construction_schedule import export
-
-    try:
-        return export(args["text"], args["path"], args.get("format") or "csv")
-    except (ValueError, OSError) as error:
-        return {"problems": [str(error).strip().splitlines()[0]]}
-
-
-def productivity_template(args: dict[str, Any]) -> dict[str, Any]:
-    from saengine.boq.construction_schedule import sample_productivity_text
-
-    return {"text": sample_productivity_text()}
-
-
-def optimise(args: dict[str, Any]) -> dict[str, Any]:
-    from saengine.fem.cost_optimisation import optimise as run
-
-    try:
-        return run(args["outDir"], args["projectPath"], args.get("ratesText"), args.get("options"))
-    except (ValueError, OSError) as error:
-        return {"problems": [str(error).strip().splitlines()[0]]}
-
-
-def apply_optimisation(args: dict[str, Any]) -> dict[str, Any]:
-    from saengine.fem.cost_optimisation import apply_optimisation as apply
-
-    return apply(args["objectsText"], args["result"], args.get("accept"))
-
-
-def takeoff(args: dict[str, Any]) -> dict[str, Any]:
-    from saengine.boq.takeoff import summary
-
-    return summary(args["text"])
-
-
-def calibrate(args: dict[str, Any]) -> dict[str, Any]:
-    from saengine.boq.takeoff import calibrate as run
-
-    try:
-        return run(args["a"], args["b"], float(args["length"]))
-    except (ValueError, TypeError) as error:
-        return {"problems": [str(error).strip().splitlines()[0]]}
-
-
-def sun(args: dict[str, Any]) -> dict[str, Any]:
-    from saengine.environment.service import sun_study
-
-    return sun_study(args["projectRoot"], args.get("day"))
-
-
-def daylight(args: dict[str, Any]) -> dict[str, Any]:
-    from saengine.environment.service import daylight_study
-
-    return daylight_study(args["projectRoot"])
-
-
-def noise(args: dict[str, Any]) -> dict[str, Any]:
-    from saengine.environment.service import noise_study
-
-    return noise_study(args["projectRoot"])
-
-
-def fabrication(args: dict[str, Any]) -> dict[str, Any]:
-    from saengine.mep.fabrication import run_for_project
-
-    return run_for_project(args["projectRoot"], args.get("write", True) is not False)
-
-
-def phase_bill(args: dict[str, Any]) -> dict[str, Any]:
-    from saengine.boq import phasing
-
-    root = args["projectRoot"]
-    boq = _text(root, "10 BOQ/boq.json")
-    if not boq:
-        return {"problems": ["Measure the bill of quantities (10 BOQ) first."]}
-    try:
-        found = phasing.parse(_text(root, phasing.PHASING_FILE))
-    except ValueError as error:
-        return {"problems": [str(error).strip().splitlines()[0]]}
-    return phasing.phase_bill(json.loads(boq), found)
-
-
-def compare_options(args: dict[str, Any]) -> dict[str, Any]:
-    from saengine.boq.phasing import compare_options as run
-
-    return run(
-        args["projectRoot"], list(args.get("options") or []), args.get("ratesText"),
-        args.get("carbonText"),
-    )  # fmt: skip
-
-
-#: method -> (handler, where it runs: "now", "worker" or "design").
-METHODS: dict[str, tuple[Callable[[dict[str, Any]], Any], str]] = {
-    "office/schedule": (schedule, "worker"),
-    "office/reschedule": (reschedule, "now"),
-    "office/exportSchedule": (export_schedule, "worker"),
-    "office/productivityTemplate": (productivity_template, "now"),
-    "office/optimise": (optimise, "design"),
-    "office/applyOptimisation": (apply_optimisation, "now"),
-    "office/takeoff": (takeoff, "now"),
-    "office/calibrate": (calibrate, "now"),
-    "office/sun": (sun, "worker"),
-    "office/daylight": (daylight, "worker"),
-    "office/noise": (noise, "worker"),
-    "office/fabrication": (fabrication, "worker"),
-    "office/phaseBill": (phase_bill, "worker"),
-    "office/compareOptions": (compare_options, "worker"),
-}
+from saengine.rpc.programs.boq import (  # noqa: F401
+    calibrate,
+    compare_options,
+    export_schedule,
+    phase_bill,
+    productivity_template,
+    reschedule,
+    schedule,
+    takeoff,
+)
+from saengine.rpc.programs.coordination import (  # noqa: F401
+    fabrication,
+)
+from saengine.rpc.programs.fem import (  # noqa: F401
+    apply_optimisation,
+    optimise,
+)
+from saengine.rpc.programs.hvac import (  # noqa: F401
+    daylight,
+    noise,
+    sun,
+)

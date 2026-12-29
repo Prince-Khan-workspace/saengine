@@ -47,7 +47,7 @@ import {
 	BLANK_FORM, buildSpec, centralBay, fitSpacings, folderError, FOOTING_CHOICES, FormField, formatLengths, formatSummary, formFromSpec, formInUnits, GENERATE_BUILDING_COMMAND, IGenerateOutcome, IGenerateSummary, INewBuildingForm, IPendingBuilding, IWizardPlot, lengthUnit, OccupancyCategory,
 	GridKind, gridShape, parseGridAngle, parseRayAngles, parseSpacings, PENDING_BUILDING_STORAGE_KEY, plotFitWarning, readGenerateResult, readPendingBuilding, SiteClass, storyHeights, summarize, SYSTEM_CHOICES,
 } from './newBuildingModel.js';
-import { ISoilLocationRequest, ISoilLocationResult, SOIL_LOCATION_COMMAND } from '../../saengineSoil/browser/soilDocument.js';
+import { ISoilLocationRequest, ISoilLocationResult, SOIL_LOCATION_COMMAND } from '../common/siteCommands.js';
 import { SHOW_MODEL_VIEW_COMMAND } from './modelView.js';
 import { ProjectOverviewInput } from './projectOverviewInput.js';
 import { ProjectOpener, projectFolderName } from './projectOpener.js';

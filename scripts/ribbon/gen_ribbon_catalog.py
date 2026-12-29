@@ -9,7 +9,7 @@ button will do. ribbonCatalog.contribution.ts registers them; ribbonRegistry.ts 
 into its context rule.
 
 The tabs of every window go into one file, which each program has. The groups go into a file per
-program that is built on its own (``GROUP_FILES``) and one for the rest.
+program (``GROUP_FILES``) and one for the rest.
 """
 
 from __future__ import annotations
@@ -24,8 +24,49 @@ CATALOG = Path(__file__).parent / "ribbon_catalog.json"
 FEATURES = Path(__file__).parent / "features.json"
 CONTRIB = ROOT / "workbench/src/vs/workbench/contrib"
 OUT = CONTRIB / "saengineRibbon/browser/ribbonCatalog.generated.ts"
-# The groups of the parts of a program that is built on its own.
-GROUP_FILES = {"soil": CONTRIB / "saengineSoil/browser/soilRibbonCatalog.generated.ts"}
+# The groups of each program's own tools, by program.
+GROUP_FILES = {
+    program: CONTRIB / f"{folder}/browser/{name}RibbonCatalog.generated.ts"
+    for program, folder, name in (
+        ("soil", "saengineSoil", "soil"),
+        ("codes", "saengineLibrary", "codes"),
+        ("libraries", "saengineLibrary", "libraries"),
+        ("floorplan", "saengineCad", "floorPlan"),
+        ("bim", "saengineLibrary", "bim"),
+        ("fem", "saengineFem", "fem"),
+        ("substructure", "saengineSubstructure", "substructure"),
+        ("boq", "saengineBoq", "boq"),
+        ("drawings", "saengineReport", "drawings"),
+        ("coordination", "saengineMep", "coordination"),
+        ("plumbing", "saengineMep", "plumbing"),
+        ("hvac", "saengineMep", "hvac"),
+        ("electrical", "saengineMep", "electrical"),
+        ("fire", "saengineMep", "fire"),
+    )
+}
+# The program of a tab, else of a scope or of the window it belongs to; the rest is SAEngine's.
+PROGRAMS = {
+    "soil": "soil",
+    "settings": "codes",
+    "materials": "libraries",
+    "objects": "libraries",
+    "plan": "floorplan",
+    "architecture": "floorplan",
+    "bim": "bim",
+    "fem": "fem",
+    "foundations": "substructure",
+    "boq": "boq",
+    "documents": "drawings",
+    "exports": "drawings",
+    "mep.coordination": "coordination",
+    "mep.systems": "coordination",
+    "mep.plumbing": "plumbing",
+    "mep.hvac": "hvac",
+    "mep.electrical": "electrical",
+    "mep.fire": "fire",
+    "studies": "fem",
+}
+TAB_PROGRAMS = {"studiesEnvironment": "hvac", "studiesSite": None}
 OTHER_GROUPS = CONTRIB / "saengineRibbon/browser/ribbonCatalogGroups.generated.ts"
 
 # The part a scope's planned features belong to (PROJECT_PARTS ids; others show no part line).
@@ -302,6 +343,13 @@ def slug(text: str) -> str:
     )
 
 
+def program_of(tab: str, scope: str) -> str | None:
+    """The program that has the tools of `tab`; None for the app with every program."""
+    if tab in TAB_PROGRAMS:
+        return TAB_PROGRAMS[tab]
+    return PROGRAMS.get(scope, PROGRAMS.get(scope.split(".")[0]))
+
+
 def codicon_names() -> set[str]:
     text = CODICON_LIBRARY.read_text(encoding="utf-8")
     return set(re.findall(r"^\s+([a-zA-Z0-9]+): register", text, re.MULTILINE))
@@ -480,7 +528,7 @@ def main() -> None:
             key += "X"
         seen_keys.add(key)
         part = SCOPE_PARTS[scopes[tab].split(".")[0]]
-        lines = files[GROUP_FILES.get(part, OTHER_GROUPS)]
+        lines = files[GROUP_FILES.get(program_of(tab, scopes[tab]) or "", OTHER_GROUPS)]
         lines.append(
             f"\t{{ tab: '{tab}', group: '{order}_{key}', key: '{key}', label: localize('ribbonCatalog.group.{key}', {ts_string(group['group'])}), part: '{part}', buttons: ["
         )

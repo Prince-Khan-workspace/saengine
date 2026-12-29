@@ -29,7 +29,8 @@ import pytest
 REPO = Path(__file__).parents[2]
 PACKAGE = REPO / "python/src/saengine"
 SAMPLE = REPO / "workbench/resources/saengine/samples/Sample Frame"
-#: Every method of the single app, by the file that serves it (saengine.rpc.shared, .programs).
+#: Every method of the single app, by the file that serves it (saengine.rpc.shared, .programs). One
+#: that several programs have (saengine.rpc.common) is listed under each.
 METHODS = json.loads((REPO / "python/tests/data/rpc-methods.json").read_text(encoding="utf-8"))
 
 #: Packages only the other programs need.
@@ -265,7 +266,7 @@ def test_single_app_serves_every_method() -> None:
     from saengine.rpc.server import create_server
 
     served = create_server().protocol.fm.features
-    assert sorted(served) == sorted(m for methods in METHODS.values() for m in methods)
+    assert set(served) == {m for methods in METHODS.values() for m in methods}
     assert len(served) == 331
 
 
@@ -299,7 +300,8 @@ def test_soil_answers_the_same_without_the_other_programs(tmp_path: Path, soil_o
 
 def test_soil_refuses_the_methods_of_other_programs(tmp_path: Path, soil_only: Path) -> None:
     with _Engine(tmp_path, soil_only) as engine:
-        for method in METHODS["rest"]:
+        others = {m for methods in METHODS.values() for m in methods}
+        for method in sorted(others - {*METHODS["shared"], *METHODS["soil"]}):
             error = engine.ask(method, {}).get("error")
             assert error and error["code"] == -32601, method
             assert method in error["message"] and "not installed" in error["message"]

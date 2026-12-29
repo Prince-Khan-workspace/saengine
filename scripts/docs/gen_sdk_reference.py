@@ -2,8 +2,8 @@
 
 The Python API is ``saengine.api`` (its ``__all__``, with each name's signature and the first
 paragraph of its docstring). The JSON-RPC methods are read from the files beside
-``saengine/rpc/server.py`` (``shared.py`` and one for each program in ``programs``) without
-starting it: every ``@server.feature("<method>")`` with the parameters its body reads
+``saengine/rpc/server.py`` (``shared.py``, ``common.py`` and one for each program in ``programs``)
+without starting it: every ``@server.feature("<method>")`` with the parameters its body reads
 (``args["x"]``, ``args.get("x")``), whether it runs in a worker thread, and the docstring of the
 handler it calls. Run it after changing either; CI's test (``tests/test_sdk.py``) fails when the
 committed reference is out of date::
@@ -31,8 +31,16 @@ def _first_paragraph(doc: str | None) -> str:
 
 
 def _handler_docs(path: Path) -> dict[str, str]:
+    """What the functions of a file do, with those it shares with others."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
-    return {
+    docs = {}
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith(
+            ("saengine.bim.", "saengine.fem.", "saengine.rpc.common")
+        ):
+            theirs = _handler_docs(SRC / (node.module.replace(".", "/") + ".py"))
+            docs |= {a.name: theirs[a.name] for a in node.names if a.name in theirs}
+    return docs | {
         node.name: _first_paragraph(ast.get_docstring(node))
         for node in tree.body
         if isinstance(node, ast.FunctionDef)
@@ -41,8 +49,13 @@ def _handler_docs(path: Path) -> dict[str, str]:
 
 def rpc_methods(server: Path, handlers: Path) -> list[dict]:
     """Every JSON-RPC method of the server, sorted by name."""
-    files = [server.with_name("shared.py"), *sorted((server.parent / "programs").glob("*.py"))]
+    files = [
+        *(server.with_name(f"{name}.py") for name in ("shared", "common")),
+        *sorted((server.parent / "programs").glob("*.py")),
+    ]
     docs = _handler_docs(handlers)
+    for file in files:
+        docs |= _handler_docs(file)
     methods = [m for file in files for m in _methods_of(file, docs)]
     return sorted(methods, key=lambda m: m["name"])
 

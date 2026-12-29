@@ -6,5 +6,5 @@
 import { registerCatalogGroups } from './ribbonCatalog.contribution.js';
 import { CATALOG_GROUPS } from './ribbonCatalogGroups.generated.js';
 
-// The ribbon tools of every part but the Soil Report's.
+// The ribbon tools that belong to no single program: the project overview's and the site studies.
 registerCatalogGroups(CATALOG_GROUPS);

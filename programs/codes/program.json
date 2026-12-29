@@ -1,0 +1,80 @@
+{
+	"id": "codes",
+	"name": "SAEngine Codes",
+	"version": "0.1.0",
+	"product": {
+		"nameShort": "SAEngine Codes",
+		"nameLong": "SAEngine Codes",
+		"applicationName": "saengine-codes",
+		"dataFolderName": ".saengine-codes",
+		"sharedDataFolderName": ".saengine-codes-shared",
+		"serverApplicationName": "saengine-codes-server",
+		"serverDataFolderName": ".saengine-codes-server",
+		"tunnelApplicationName": "saengine-codes-tunnel",
+		"urlProtocol": "saengine-codes",
+		"win32MutexName": "saengine-codes",
+		"win32DirName": "SAEngine Codes",
+		"win32NameVersion": "SAEngine Codes",
+		"win32RegValueName": "SAEngineCodes",
+		"win32AppUserModelId": "SAEngine.Codes",
+		"win32ShellNameShort": "SAEngine Codes",
+		"win32TunnelServiceMutex": "saengine-codes-tunnelservice",
+		"win32TunnelMutex": "saengine-codes-tunnel",
+		"win32x64AppId": "{{11815F74-5B4D-44D1-B9D4-7D54B393071A}",
+		"win32arm64AppId": "{{D631D7B4-531F-464E-BB98-F73E8D7FB4A4}",
+		"win32x64UserAppId": "{{65755345-9C55-49C1-A193-E57FDA95254F}",
+		"win32arm64UserAppId": "{{C5E0907C-C6B9-4B6F-A87F-6A7ADA8F31B0}",
+		"darwinBundleIdentifier": "org.saengine.codes",
+		"linuxDesktopName": "org.saengine.SAEngineCodes",
+		"linuxIconName": "saengine-codes",
+		"licenseUrl": "https://github.com/Prince-Khan-workspace/saengine-codes/blob/main/LICENSE",
+		"serverLicenseUrl": "https://github.com/Prince-Khan-workspace/saengine-codes/blob/main/LICENSE",
+		"reportIssueUrl": "https://github.com/Prince-Khan-workspace/saengine-codes/issues/new",
+		"saengineProgram": {
+			"id": "codes",
+			"name": "SAEngine Codes",
+			"parts": ["settings"],
+			"homePart": "settings"
+		},
+		"saengineUpdate": {
+			"releasesUrl": "https://api.github.com/repos/Prince-Khan-workspace/saengine-codes/releases?per_page=20",
+			"setupName": "SAEngine-Codes"
+		},
+		"saengineSetup": {
+			"homeUrl": "https://github.com/Prince-Khan-workspace/saengine-codes",
+			"fileTypes": false
+		}
+	},
+	"python": {
+		"project": "pyproject.toml",
+		"modules": [
+			"saengine.rpc.server",
+			"saengine.rpc.shared",
+			"saengine.rpc.programs.codes",
+			"saengine.store.service",
+			"saengine.geo.hazard_lookup",
+			"saengine.codes.registry",
+			"opensees_studio.core",
+			"pydantic",
+			"pygls",
+			"numpy",
+			"shapely",
+			"pyproj",
+			"dulwich"
+		]
+	},
+	"viewers": [],
+	"extensions": [
+		"configuration-editing",
+		"json",
+		"json-language-features",
+		"markdown-basics",
+		"markdown-language-features",
+		"media-preview",
+		"saengine-language-pack-bn",
+		"search-result",
+		"theme-defaults",
+		"theme-saengine",
+		"theme-seti"
+	]
+}

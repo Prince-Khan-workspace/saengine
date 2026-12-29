@@ -212,7 +212,13 @@ def apply_results(
                 continue
             if is_part_file(rel):
                 try:
-                    save_parts(root, {rel: z.read(info)}, {rel: sent.get(rel, ABSENT)}, "Office")
+                    save_parts(
+                        root,
+                        {rel: z.read(info)},
+                        {rel: sent.get(rel, ABSENT)},
+                        "Office",
+                        whole=True,
+                    )
                 except Conflict:
                     kept.append(rel)
                 else:

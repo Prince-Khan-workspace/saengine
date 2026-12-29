@@ -1,0 +1,84 @@
+{
+	"id": "electrical",
+	"name": "SAEngine Electrical",
+	"version": "0.1.0",
+	"product": {
+		"nameShort": "SAEngine Electrical",
+		"nameLong": "SAEngine Electrical",
+		"applicationName": "saengine-electrical",
+		"dataFolderName": ".saengine-electrical",
+		"sharedDataFolderName": ".saengine-electrical-shared",
+		"serverApplicationName": "saengine-electrical-server",
+		"serverDataFolderName": ".saengine-electrical-server",
+		"tunnelApplicationName": "saengine-electrical-tunnel",
+		"urlProtocol": "saengine-electrical",
+		"win32MutexName": "saengine-electrical",
+		"win32DirName": "SAEngine Electrical",
+		"win32NameVersion": "SAEngine Electrical",
+		"win32RegValueName": "SAEngineElectrical",
+		"win32AppUserModelId": "SAEngine.Electrical",
+		"win32ShellNameShort": "SAEngine Electrical",
+		"win32TunnelServiceMutex": "saengine-electrical-tunnelservice",
+		"win32TunnelMutex": "saengine-electrical-tunnel",
+		"win32x64AppId": "{{699F09AA-493E-4C6F-A5E6-65E683ED26AE}",
+		"win32arm64AppId": "{{6DC92CFA-06E2-43E4-A056-C24E766ADCD0}",
+		"win32x64UserAppId": "{{3F2E6906-985C-4AA5-8CC3-7ADBD9F5ACFF}",
+		"win32arm64UserAppId": "{{F56F8A83-4ECA-421F-833C-1D2BDB338507}",
+		"darwinBundleIdentifier": "org.saengine.electrical",
+		"linuxDesktopName": "org.saengine.SAEngineElectrical",
+		"linuxIconName": "saengine-electrical",
+		"licenseUrl": "https://github.com/Prince-Khan-workspace/saengine-electrical/blob/main/LICENSE",
+		"serverLicenseUrl": "https://github.com/Prince-Khan-workspace/saengine-electrical/blob/main/LICENSE",
+		"reportIssueUrl": "https://github.com/Prince-Khan-workspace/saengine-electrical/issues/new",
+		"saengineProgram": {
+			"id": "electrical",
+			"name": "SAEngine Electrical",
+			"parts": [],
+			"homePart": "mep",
+			"mayEdit": {
+				"mep": ["electrical", "storyUses", "openings"]
+			}
+		},
+		"saengineUpdate": {
+			"releasesUrl": "https://api.github.com/repos/Prince-Khan-workspace/saengine-electrical/releases?per_page=20",
+			"setupName": "SAEngine-Electrical"
+		},
+		"saengineSetup": {
+			"homeUrl": "https://github.com/Prince-Khan-workspace/saengine-electrical",
+			"fileTypes": false
+		}
+	},
+	"python": {
+		"project": "pyproject.toml",
+		"modules": [
+			"saengine.rpc.server",
+			"saengine.rpc.shared",
+			"saengine.rpc.programs.electrical",
+			"saengine.store.service",
+			"saengine.library.mep",
+			"saengine.electrical",
+			"opensees_studio.core",
+			"pydantic",
+			"pygls",
+			"numpy",
+			"shapely",
+			"pyproj",
+			"dulwich",
+			"fluids"
+		]
+	},
+	"viewers": [],
+	"extensions": [
+		"configuration-editing",
+		"json",
+		"json-language-features",
+		"markdown-basics",
+		"markdown-language-features",
+		"media-preview",
+		"saengine-language-pack-bn",
+		"search-result",
+		"theme-defaults",
+		"theme-saengine",
+		"theme-seti"
+	]
+}

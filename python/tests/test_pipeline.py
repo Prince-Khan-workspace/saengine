@@ -331,7 +331,8 @@ def test_a_failed_step_blocks_only_the_steps_that_need_it(
     from saengine.rpc import handlers
 
     monkeypatch.setattr(
-        handlers, "derive_fem", lambda *a, **k: {"problems": ["Building model: bad"]}
+        "saengine.fem.derive_project.derive_fem",
+        lambda *a, **k: {"problems": ["Building model: bad"]},
     )
     monkeypatch.setattr(handlers, "compute_boq", lambda *a, **k: {"problems": ["not measured"]})
     seen: list[str] = []
@@ -382,14 +383,14 @@ def test_a_design_that_checks_nothing_fails_and_removes_the_old_summary(
     sample: Path, monkeypatch: pytest.MonkeyPatch
 ):
     """G1: "0 pass, 0 fail" is a failure, and the previous summary does not stay current."""
-    from saengine.pipeline import design_mode
+    from saengine.pipeline import design_mode, steps
 
     results = sample / "08 FEM" / "model.results"
     results.mkdir(parents=True, exist_ok=True)
     (results / "design-summary.json").write_text('{"checked": 3, "passed": 3, "failed": 0}')
     empty = {"summary": {"checked": 0, "passed": 0, "failed": 0, "noBars": ["B1"]}, "notes": []}
     monkeypatch.setattr(design_mode, "report_stamp", lambda *a: None)
-    monkeypatch.setattr(R, "_handlers", lambda: SimpleNamespace(design_report=lambda *a: empty))
+    monkeypatch.setattr(steps, "_common", lambda: SimpleNamespace(design_report=lambda *a: empty))
     result = R.run_all(sample, steps=["design"])
     step = result.steps[0]
     assert step.status == "failed"

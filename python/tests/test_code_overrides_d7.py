@@ -13,6 +13,7 @@ Acceptance (owner update 2026-11-02):
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -305,6 +306,12 @@ def test_the_pack_fingerprint_follows_the_pack_and_the_overrides(tmp_path) -> No
     )
     assert len({a, b, c}) == 3
     assert _pack_fingerprint(json.dumps({}), root) == a
+    # The same files written at another time and with other line ends, as another program of the
+    # suite has them: the same fingerprint, so it uses the kept design checks.
+    for file in (root / registry.PROJECT_PACKS / STUB).rglob("*.json"):
+        file.write_bytes(file.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+        os.utime(file, (1e9, 1e9))
+    assert _pack_fingerprint(json.dumps({"codePack": STUB}), root) == b
     # The stub pack edited on disk (its version raised): a new fingerprint, so kept design
     # checks made from its old values are stale.
     manifest = root / registry.PROJECT_PACKS / STUB / "pack.json"

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from soil_samples import soil_text
 from test_fem_derive import OBJECTS, PLAN, SETTINGS
 
 from saengine.library import default_material_library
@@ -18,35 +19,6 @@ from saengine.rpc import handlers
 from saengine.structural.model_basics import stamp
 
 PLACEHOLDER = '{"schema": 1, "part": "soil"}'
-
-
-def soil_text(n: int = 8, depth: int = 30000) -> str:
-    """One borehole BH-1 of silty sand with SPT N = ``n`` every 1.5 m down to ``depth``."""
-    return json.dumps(
-        {
-            "schema": "saengine.soilReport/1",
-            "boreholes": [
-                {
-                    "id": "BH-1",
-                    "x": 0,
-                    "y": 0,
-                    "waterTable": 2000,
-                    "depth": depth,
-                    "layers": [
-                        {
-                            "top": 0,
-                            "bottom": depth,
-                            "description": "Silty fine sand",
-                            "soilType": "sand",
-                            "unitWeight": 18,
-                            "finesContent": 20,
-                        }
-                    ],
-                    "spt": [{"depth": d, "N": n} for d in range(1500, depth + 1, 1500)],
-                }
-            ],
-        }
-    )
 
 
 def settings(site_class: str = "SC", source: str = "soilReport") -> ProjectSettings:

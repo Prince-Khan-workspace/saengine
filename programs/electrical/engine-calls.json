@@ -1,0 +1,6 @@
+{
+	"calls": [
+		["mep/electricalCableSize", {}],
+		["mep/electricalCableSize", { "mode": "calculator" }]
+	]
+}

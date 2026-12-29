@@ -67,8 +67,8 @@ const PACK_LIST_FIELDS: { readonly [path: string]: string } = {
 	'analysis.existingBuilding.knowledgeLevel': 'knowledgeLevels',
 };
 
-/** Desktop command telling where the site class and qa come from (`saengine.soil.sources`). */
-const SOIL_SOURCES_COMMAND = 'saengine.soil.sources';
+/** Desktop command telling where the site class and qa come from (`saengine.soil.backend.sources`). */
+const SOIL_SOURCES_COMMAND = 'saengine.soil.backend.sources';
 
 /** The schema title of a settings field (`Site`, `siteClassSource`), as the form labels it. */
 function fieldTitle(defName: string, key: string): string | undefined {

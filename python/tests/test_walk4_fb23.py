@@ -17,6 +17,7 @@ import pytest
 from saengine.pipeline import summaries as S
 
 R = importlib.import_module("saengine.pipeline.run_all")
+STEPS = importlib.import_module("saengine.pipeline.steps")
 
 SAMPLE = (
     Path(__file__).parents[2] / "workbench" / "resources" / "saengine" / "samples" / "Sample Frame"
@@ -153,7 +154,7 @@ def test_the_pushover_step_follows_the_settings(sample: Path, monkeypatch: pytes
         )
         return {"status": "done", "cases": 2}
 
-    monkeypatch.setattr(R, "run_analysis", run)
+    monkeypatch.setattr(STEPS, "run_analysis", run)
     step = R.StepResult("pushover")
     R._pushover(project, step, lambda _m: None)
     assert ran == [model]

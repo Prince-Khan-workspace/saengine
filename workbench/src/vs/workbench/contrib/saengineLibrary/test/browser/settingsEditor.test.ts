@@ -6,7 +6,7 @@
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { DEFAULT_SETTINGS } from '../../../../services/saengineProject/common/projectLibraries.generated.js';
-import { codeCombinations, codeValues, designCategory, nextRevision, zoneOf } from '../../browser/settingsEditor.js';
+import { codeCombinations, codeValues, designCategory, nextRevision, settingsSections, zoneOf } from '../../browser/settingsEditor.js';
 import { JsonObject } from '../../browser/schemaForm.js';
 
 suite('SAEngine - Project settings editor', () => {
@@ -14,6 +14,11 @@ suite('SAEngine - Project settings editor', () => {
 	ensureNoDisposablesAreLeakedInTestSuite();
 
 	const values = (settings: JsonObject) => codeValues(settings).map(v => `${v.label}: ${v.value}${v.overridden ? ' (overridden)' : ''}`);
+
+	test('the settings form leaves the design code to the toolbar selector', () => {
+		const sections = settingsSections({ type: 'object', properties: { codePack: { type: 'string', title: 'Code pack' }, site: { type: 'object', title: 'Site' } } });
+		assert.deepStrictEqual(sections.map(s => s.id), ['site']);
+	});
 
 	test('code values follow the location, occupancy category and structural system, with overrides', () => {
 		const defaults = JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) as JsonObject;

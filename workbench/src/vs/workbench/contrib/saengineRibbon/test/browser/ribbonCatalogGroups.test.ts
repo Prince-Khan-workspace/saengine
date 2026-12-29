@@ -6,20 +6,64 @@
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { MenuRegistry } from '../../../../../platform/actions/common/actions.js';
-import { CommandsRegistry } from '../../../../../platform/commands/common/commands.js';
 import '../../browser/ribbonActions.contribution.js';
-import { registerCatalogGroups } from '../../browser/ribbonCatalog.contribution.js';
-import { CATALOG_GROUPS } from '../../browser/ribbonCatalogGroups.generated.js';
+import '../../browser/ribbonCatalog.contribution.js';
+import { CATALOG_TAB_SCOPES, ICatalogGroup } from '../../browser/ribbonCatalog.generated.js';
+import { CATALOG_GROUPS as CODES } from '../../../saengineLibrary/browser/codesRibbonCatalog.generated.js';
+import { CATALOG_GROUPS as LIBRARIES } from '../../../saengineLibrary/browser/librariesRibbonCatalog.generated.js';
+import { CATALOG_GROUPS as FLOOR_PLAN } from '../../../saengineCad/browser/floorPlanRibbonCatalog.generated.js';
+import { CATALOG_GROUPS as BIM } from '../../../saengineLibrary/browser/bimRibbonCatalog.generated.js';
+import { CATALOG_GROUPS as FEM } from '../../../saengineFem/browser/femRibbonCatalog.generated.js';
+import { CATALOG_GROUPS as SUBSTRUCTURE } from '../../../saengineSubstructure/browser/substructureRibbonCatalog.generated.js';
+import { CATALOG_GROUPS as BOQ } from '../../../saengineBoq/browser/boqRibbonCatalog.generated.js';
+import { CATALOG_GROUPS as DRAWINGS } from '../../../saengineReport/browser/drawingsRibbonCatalog.generated.js';
+import { CATALOG_GROUPS as COORDINATION } from '../../../saengineMep/browser/coordinationRibbonCatalog.generated.js';
+import { CATALOG_GROUPS as PLUMBING } from '../../../saengineMep/browser/plumbingRibbonCatalog.generated.js';
+import { CATALOG_GROUPS as HVAC } from '../../../saengineMep/browser/hvacRibbonCatalog.generated.js';
+import { CATALOG_GROUPS as ELECTRICAL } from '../../../saengineMep/browser/electricalRibbonCatalog.generated.js';
+import { CATALOG_GROUPS as FIRE } from '../../../saengineMep/browser/fireRibbonCatalog.generated.js';
+import { CATALOG_GROUPS as REST_GROUPS } from '../../browser/ribbonCatalogGroups.generated.js';
 import { getRibbonGroupLabel, parseRibbonGroup, RibbonMenus } from '../../browser/ribbonRegistry.js';
+
+const CATALOGUES = [REST_GROUPS, CODES, LIBRARIES, FLOOR_PLAN, BIM, FEM, SUBSTRUCTURE, BOQ, DRAWINGS, COORDINATION, PLUMBING, HVAC, ELECTRICAL, FIRE];
+const CATALOG_GROUPS = CATALOGUES.flat();
 
 suite('SAEngine - ribbon tools of the parts', () => {
 
 	ensureNoDisposablesAreLeakedInTestSuite();
 
-	test('a program that owns none of these parts gets none of their tools', () => {
-		const commands = CommandsRegistry.getCommands().size;
-		registerCatalogGroups(CATALOG_GROUPS, { id: 'soil', name: 'SAEngine Soil', parts: ['soil'], homePart: 'soil' });
-		assert.deepStrictEqual({ added: CommandsRegistry.getCommands().size - commands, soil: CATALOG_GROUPS.some(group => group.part === 'soil') }, { added: 0, soil: false });
+	test('every tab with tools has them in one file, and the rest file holds no part', () => {
+		const files = CATALOGUES.map(groups => new Set(groups.map(group => group.tab)));
+		const tabs = files.flatMap(set => [...set]);
+		assert.deepStrictEqual({
+			twice: tabs.filter((tab, i) => tabs.indexOf(tab) !== i),
+			rest: [...new Set(REST_GROUPS.map(group => group.part))].sort(),
+		}, { twice: [], rest: ['overview', 'studies'] });
+	});
+
+	test('each program has the tools of its own windows', () => {
+		const scopes = (groups: readonly ICatalogGroup[]) => [...new Set(groups.map(group => CATALOG_TAB_SCOPES[group.tab]))].sort();
+		assert.deepStrictEqual({
+			codes: scopes(CODES).every(scope => scope.split('.')[0] === 'settings'),
+			libraries: scopes(LIBRARIES),
+			floorPlan: scopes(FLOOR_PLAN),
+			bim: scopes(BIM),
+			fem: scopes(FEM).filter(scope => !scope.startsWith('fem.')),
+			substructure: scopes(SUBSTRUCTURE),
+			boq: scopes(BOQ),
+			drawings: scopes(DRAWINGS),
+			mep: [COORDINATION, PLUMBING, HVAC, ELECTRICAL, FIRE].map(scopes),
+		}, {
+			codes: true,
+			libraries: ['materials', 'objects'],
+			floorPlan: ['architecture', 'plan.grids', 'plan.members', 'plan.plan'],
+			bim: ['bim.3d', 'bim.additions', 'bim.summary'],
+			fem: ['studies'],
+			substructure: ['foundations'],
+			boq: ['boq'],
+			drawings: ['documents.drawing', 'documents.report', 'documents.worksheet', 'exports'],
+			mep: [['mep.coordination', 'mep.systems'], ['mep.plumbing'], ['mep.hvac', 'studies'], ['mep.electrical'], ['mep.fire']],
+		});
 	});
 
 	test('the Project tab shows each group label once', () => {

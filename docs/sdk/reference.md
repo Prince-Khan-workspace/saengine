@@ -128,30 +128,30 @@ Python API version **1.2.0** (`saengine.api.API_VERSION`). The guide, the versio
 | `architecture/importDrawing` | **path**, architectureText, **floorPlanText**, options | `architecture_import_drawing` (worker) | Adopts an architect's DWG/DXF plan (walls, doors, windows, room names) onto one story: ``{"architecture": <json>, "summary": {"adopted", "skipped", "notes", "replaced"}}`` or ``{"problems"}``. ``options``: see ``saengine.library.architecture_dxf.import_drawing``. |
 | `architecture/importIfc` | **path**, architectureText, **floorPlanText** | `architecture_import_ifc` (worker) | Adopts an architect's IFC (walls, doors, windows, spaces) into the architecture: ``{"architecture": <json>, "summary": {"adopted", "skipped", "notes"}}`` or ``{"problems"}``. |
 | `architecture/inspectDrawing` | — | `architecture_inspect_drawing` (worker) | An architect's DWG/DXF for the layer-mapping step: its layers (entity counts, block names, sample texts), unit and a preview (``saengine.library.architecture_dxf.inspect_drawing``), or ``{"problems"}``. |
-| `architecture/massingFloors` | **projectRoot** | `architecture_massing_floors` |  |
-| `architecture/pointCloudStatus` | **projectRoot**, path | `architecture_point_cloud_status` |  |
+| `architecture/massingFloors` | **projectRoot** | `architecture_massing_floors` | Compute conceptual mass volumes and floor-by-floor GFA areas and FAR summary. |
+| `architecture/pointCloudStatus` | **projectRoot**, path | `architecture_point_cloud_status` | Scan project underlays for point clouds / DXF files and inspect header counts if given. |
 | `architecture/ramps` | **architectureText**, settingsText | `architecture_ramps` | Every ramp of the architecture checked against the ramp rules of the code pack the settings choose (``saengine.design.ramps.check_ramps``), or ``{"problems"}``. |
-| `architecture/roofCeilingCurtain` | **projectRoot** | `architecture_roof_ceiling_curtain` |  |
-| `architecture/roomsCheck` | **projectRoot** | `architecture_rooms_check` |  |
-| `bim/barBendingSchedule` | **projectRoot** | `bim_bar_bending_schedule` (worker) |  |
-| `bim/detailingModel` | **projectRoot** | `bim_detailing_model` (worker) |  |
-| `bim/diffIfc` | **beforePath**, **afterPath** | `bim_diff_ifc` (worker) |  |
-| `bim/exportIfcFile` | **projectRoot**, schema, includeStructuralAnalysis, includeGeoreferencing, crs, includeConnections, outPath | `bim_export_ifc_file` (worker) |  |
+| `architecture/roofCeilingCurtain` | **projectRoot** | `architecture_roof_ceiling_curtain` | Inspect roof face slopes/areas, suspended ceiling soffit voids, and curtain wall grids. |
+| `architecture/roomsCheck` | **projectRoot** | `architecture_rooms_check` | Audit architectural rooms, enclosures, areas, doors/windows, and floor-plan alignment. |
+| `bim/barBendingSchedule` | **projectRoot** | `bim_bar_bending_schedule` (worker) | Generate BS 8666 / ACI / BNBC bar bending schedule (BBS) and shape key summary. |
+| `bim/detailingModel` | **projectRoot** | `bim_detailing_model` (worker) | Build or inspect the concrete detailing model (bar marks, cutoffs, development lengths). |
+| `bim/diffIfc` | **beforePath**, **afterPath** | `bim_diff_ifc` (worker) | Semantic and geometric diff of two IFC revisions by ``GlobalId``. |
+| `bim/exportIfcFile` | **projectRoot**, schema, includeStructuralAnalysis, includeGeoreferencing, crs, includeConnections, outPath | `bim_export_ifc_file` (worker) | Export the project building model to an ``.ifc`` file on disk with explicit options. |
 | `bim/generate` | **floorPlanText**, bimText | `generate_building` | The building model generated from the floor plan, keeping the model's own elements. |
 | `bim/generateFromStructure` | **structureText**, bimText | `generate_building_from_structure` | The building model of a special structure, keeping the model's own elements. |
 | `bim/ifc` | **bimText**, **objectsText**, materialsText, substructureText, settingsText, mepText, architectureText, name, schema, includeStructuralAnalysis, soilText, crs, projectRoot | `building_ifc` | The IFC of the building model: ``{"text", "ids", "skipped"}`` or ``{"problems"}``. |
 | `bim/ifcRebar` | **bimText**, **objectsText**, materialsText, substructureText, settingsText, mepText, architectureText, name, projectRoot, schema, includeStructuralAnalysis, soilText, crs | `building_ifc` (worker) | The IFC of the building model: ``{"text", "ids", "skipped"}`` or ``{"problems"}``. |
-| `bim/rebarCages` | **projectRoot** | `bim_rebar_cages` (worker) |  |
-| `bim/syncStamps` | **projectRoot** | `bim_sync_stamps` |  |
-| `boq/archTakeoff` | — | `boq_arch_takeoff` (worker) |  |
-| `boq/barSchedule` | — | `boq_bar_schedule` (worker) |  |
+| `bim/rebarCages` | **projectRoot** | `bim_rebar_cages` (worker) | Generate 3D reinforcement cages and run bar congestion / layer-spacing checks. |
+| `bim/syncStamps` | **projectRoot** | `bim_sync_stamps` | Compare 06 BIM source stamps against 05 Floor Plan and list element counts by kind. |
+| `boq/archTakeoff` | — | `boq_arch_takeoff` (worker) | Measure architectural masonry, plaster, finishes, doors and windows quantities. |
+| `boq/barSchedule` | — | `boq_bar_schedule` (worker) | Compute the drawing-derived bar bending schedule summary and reconciliation notes. |
 | `boq/compute` | **bimText**, **objectsText**, **materialsText**, substructureText, settingsText, mepText, projectRoot, architectureText | `compute_boq` | The bill of quantities (``10 BOQ/boq.json`` text) of the building model, the substructure, the MEP plinths and sleeves, the plumbing (tanks, pipes, fixtures) and the architecture (brickwork, plaster, finishes, doors and windows): ``{"text", "notes"}``, or ``{"problems"}`` when an input has errors. ``project_root``: where the plumbing tanks' last designs are read from (their bars), and the architecture when ``architecture_text`` is not given. |
 | `boq/cost` | **boqText**, ratesText, carbonText | `cost_boq` | The bill priced by the schedule of rates, with its embodied carbon (``saengine.library.costing``): ``{"costing", "sampleRates"}`` or ``{"problems"}``. |
 | `boq/exportXlsx` | **path**, **boqText**, ratesText, carbonText, settingsText, title | `export_boq_xlsx` (worker) | The bill, its costing and embodied carbon written to an Excel workbook (``saengine.boq.workbook``); ``settings_text``: the project settings, for the display units of the bill (C13; SI without). |
-| `boq/precastSchedule` | — | `boq_precast_schedule` |  |
-| `boq/scheduleSummary` | — | `boq_schedule_summary` |  |
-| `boq/summary` | — | `boq_summary` |  |
-| `boq/takeoffSummary` | — | `boq_takeoff_summary` |  |
+| `boq/precastSchedule` | — | `boq_precast_schedule` | Precast piece schedule (count, dimensions, concrete, weight, bars, inserts, mould area). |
+| `boq/scheduleSummary` | — | `boq_schedule_summary` | Read `10 BOQ/construction-schedule.json` and evaluate CPM early/late dates and critical path. |
+| `boq/summary` | — | `boq_summary` | Summarize saved BOQ quantities, cost lines, embodied carbon lines, and estimating conventions. |
+| `boq/takeoffSummary` | — | `boq_takeoff_summary` | Read and summarize `10 BOQ/takeoff.json` 2D PDF quantity takeoff items. |
 | `boq/templates` | — | `boq_templates` | The texts a project's ``10 BOQ/rates.json`` and ``carbon-factors.json`` start from: the sample schedule (made-up rates) and the carbon factors shipped. |
 | `cad/cleanDxf` | — |  |  |
 | `cad/convertDwg` | **path**, cache | `convert_dwg` (worker) | A DWG drawing as DXF (``saengine.library.dwg``): ``{"ok", "dxf", "warnings", "cached"}``, or ``{"ok": False, "code", "message"}`` (``code`` ``"no-converter"`` or ``"failed"``). |
@@ -183,7 +183,7 @@ Python API version **1.2.0** (`saengine.api.API_VERSION`). The guide, the versio
 | `codes/validate` | **path**, root | `codes_validate` | The pack in ``path`` resolved against the installed packs, with its problems and the authoring warnings of :func:`saengine.codes.template.validate_pack`. |
 | `codes/values` | settingsText, root, table | `codes_values` | The Project Settings "Code values" page: the code pack the settings choose (unsaved edits included, ``settings_text``) with the project's overrides (``codeOverrides``): ``{id, name, missing, tables: [{name, overridden, generic}], overrides: [{path, packValue, value}], problems: [{path, message}], fallbacks: [{path, value, note}], rows}``, ``rows`` the values of ``table`` (:func:`saengine.codes.overrides.browse`; none without a table). |
 | `components/list` | — | `installer_components` (worker) | The setup's optional components the backend runs, found as the backend finds them for use (``find_energyplus``, ``find_converter``): ``{"energyplus", "libredwg"}``, each ``{"state": "installed" \| "elsewhere" \| "missing", "path"?}``. ``installed``: the component's copy in the app folder; ``elsewhere``: another copy (the environment variable, an installed program), which works too. LibreCAD is found by the workbench (``findCadProgram``). |
-| `design/analysisChanged` | **projectRoot**, **objectsText**, bimText | `design_analysis_changed` (worker) | R3-3: whether the analysis Run All would run again with ``objects_text`` (and ``bim_text``) in place of the project's: the analysis model derived from them, stamped as Run All stamps the analysis it keeps (``saengine.pipeline.run_all.analysis_inputs_stamp``: the model without its meta and its side files), against the stamp kept beside the results (``analysis-inputs.json``). ``{"changed": bool}``; ``{"changed": None}`` when it cannot be told (no results kept, an input that does not derive): the caller says what it can. |
+| `design/analysisChanged` | **projectRoot**, **objectsText**, bimText | `design_analysis_changed` (worker) | R3-3: whether the analysis Run All would run again with ``objects_text`` (and ``bim_text``) in place of the project's: the analysis model derived from them, stamped as Run All stamps the analysis it keeps (``saengine.pipeline.run_state.analysis_inputs_stamp``: the model without its meta and its side files), against the stamp kept beside the results (``analysis-inputs.json``). ``{"changed": bool}``; ``{"changed": None}`` when it cannot be told (no results kept, an input that does not derive): the caller says what it can. |
 | `design/applyProposal` | **objectsText**, bimText, **proposal**, floorPlanText, substructureText | `design_apply_proposal` | The part files with a proposal applied, as new texts (``saengine.fem.proposal.apply_proposal``, pure). A project without a building model sends no ``bimText``: an empty one is used. |
 | `design/connectionFe` | **outDir**, **projectPath**, member | `connection_fe` (worker) | Alpha 9 L6: the CBFEM check of ``member``'s end connection (``saengine.fem.connection_fe.check_member_joint``); without a member, the checks made on this run (``{"checks": {member: check}}``). ``{"error"}`` when it cannot be made. |
 | `design/proposal` | **outDir**, **projectPath**, options | `design_proposal` (worker) | The bars SAEngine proposes per object type and foundation (``saengine.fem.proposal.design_proposal``); an unknown mode is a ValueError. |
@@ -195,30 +195,30 @@ Python API version **1.2.0** (`saengine.api.API_VERSION`). The guide, the versio
 | `design/steelSizing` | **projectRoot**, options | `steel_sizing` (worker) | Size Steel Members (issue #286, ``saengine.fem.steel_sizing.size_project``): the lightest catalogue section per group, analysis and design iterated; nothing is written. |
 | `design/strutAndTie` | **model**, projectPath | `strut_and_tie` | One strut-and-tie model of a D-region solved and checked (``saengine.design.stm_model.check_model``) with the code pack the project of the analysis model ``project_path`` chooses; ``{"problems"}`` when the model is not valid. |
 | `design/strutAndTieTemplate` | **template**, parameters | `strut_and_tie_template` | A strut-and-tie model to start from (``saengine.design.stm_model.template``), or ``{"error"}``. |
-| `documents/calculationPackage` | **projectRoot** | `documents_calculation_package` |  |
-| `documents/clauseTraceability` | **projectRoot** | `documents_clause_traceability` |  |
-| `documents/drawingAutomation` | **projectRoot** | `documents_drawing_automation` |  |
-| `documents/projectMetadata` | **projectRoot** | `documents_project_metadata` |  |
-| `documents/sheetInventory` | **projectRoot** | `documents_sheet_inventory` |  |
+| `documents/calculationPackage` | **projectRoot** | `documents_calculation_package` | Audit engineering calculation report readiness across all design and analysis sections. |
+| `documents/clauseTraceability` | **projectRoot** | `documents_clause_traceability` | Collect active code pack clause references across seismic, wind, concrete, and detailing. |
+| `documents/drawingAutomation` | **projectRoot** | `documents_drawing_automation` | Inspect drafting standard scales, dimension rules, and DXF automation readiness. |
+| `documents/projectMetadata` | **projectRoot** | `documents_project_metadata` | Read project manifest, title block info, drawing/report metadata, and active versions. |
+| `documents/sheetInventory` | **projectRoot** | `documents_sheet_inventory` | Inventory generated DXF/PDF/DOCX drawing sheets and drawing revision rules. |
 | `drawings/automate` | — |  |  |
-| `drawings/callout` | **projectRoot**, level, x0, y0, x1, y1, writeFiles, calloutNumber, detailSheetNumber, planScale, detailScale, size | `drawings_callout` (worker) |  |
+| `drawings/callout` | **projectRoot**, level, x0, y0, x1, y1, writeFiles, calloutNumber, detailSheetNumber, planScale, detailScale, size | `drawings_callout` (worker) | Create a plan/section callout linking a parent framing plan to a zoomed detail sheet. |
 | `drawings/dwg` | **projectRoot**, sheets | `drawings_dwg` (worker) | The current sheets as DWG (LibreDWG's dxf2dwg, a separate program): ``{written, folder, problems}``. |
 | `drawings/generate` | designReportText, **projectRoot**, sheets, size | `drawings_generate` (worker) | Generates the drawings into ``11 Exports/Drawings`` (``saengine.pipeline.drawings``): the answer the Exports page reads, or ``{sheets: [], problems}`` when nothing is drawn. ``design_report``: the design checks Run All has just made (else those of the last run). |
 | `drawings/issue` | **projectRoot** | `drawings_issue` (worker) | Issues the drawing set (``saengine.pipeline.drawings.issue``): every sheet drawn again, the new or changed ones with the new revision, copied into ``Issued/<rev> <date>``; the answer of ``drawings_generate`` with ``issued``, or ``{sheets: [], problems}``. |
-| `drawings/keynotes` | **projectRoot**, sheet | `drawings_keynotes` (worker) |  |
-| `drawings/legend` | **projectRoot**, sheet | `drawings_legend` (worker) |  |
+| `drawings/keynotes` | **projectRoot**, sheet | `drawings_keynotes` (worker) | Inspect keynote catalogue and keynotes actually tagged across generated drawing DXFs. |
+| `drawings/legend` | **projectRoot**, sheet | `drawings_legend` (worker) | Scan generated DXF sheets for used linetypes, hatches, blocks/symbols and tags. |
 | `drawings/list` | — | `drawings_list` | The last generation's drawings with what is out of date (reads files only). |
 | `drawings/progress` | — | `drawings_progress` | Where a generation of the project is (``{running: false}`` when none runs). |
-| `drawings/schedule` | **projectRoot**, **definition**, exportXlsxPath | `drawings_schedule` (worker) |  |
-| `drawings/scheduleCategories` | — | `drawings_schedule_categories` |  |
-| `drawings/scopeBoxes` | **projectRoot**, scopeBoxes, writeFiles, saveToSettings, size, scale, prefix | `drawings_scope_boxes` (worker) |  |
+| `drawings/schedule` | **projectRoot**, **definition**, exportXlsxPath | `drawings_schedule` (worker) | Run :func:`saengine.drawings.sheets.schedule_builder.build_schedule` on project data. |
+| `drawings/scheduleCategories` | — | `drawings_schedule_categories` | Available schedule categories, item counts and queryable fields for Schedule Builder. |
+| `drawings/scopeBoxes` | **projectRoot**, scopeBoxes, writeFiles, saveToSettings, size, scale, prefix | `drawings_scope_boxes` (worker) | Build (and optionally write) dependent plan views cropped by scope boxes with matchlines. |
 | `export/e2k` | — |  |  |
 | `export/exchange` | — |  |  |
-| `exports/archiveInspection` | **projectRoot** | `exports_archive_inspection` |  |
-| `exports/bbsReconciliation` | **projectRoot**, tolerance | `exports_bbs_reconciliation` (worker) |  |
-| `exports/fabricationPreview` | **projectRoot** | `exports_fabrication_preview` (worker) |  |
-| `exports/formatMatrix` | **projectRoot** | `exports_format_matrix` |  |
-| `exports/structuralIfcCheck` | **projectRoot** | `exports_structural_ifc_check` |  |
+| `exports/archiveInspection` | **projectRoot** | `exports_archive_inspection` | Scan 11 Exports for .civil archives and check pending schema migrations. |
+| `exports/bbsReconciliation` | **projectRoot**, tolerance | `exports_bbs_reconciliation` (worker) | Reconcile bar bending schedule (BBS) steel tonnage against 10 BOQ bill quantities. |
+| `exports/fabricationPreview` | **projectRoot** | `exports_fabrication_preview` (worker) | Build the steel connection / plate / bolt fabrication model (DSTV NC & BVBS readiness). |
+| `exports/formatMatrix` | **projectRoot** | `exports_format_matrix` | Inventory supported structural/BIM export formats and existing generated deliverables. |
+| `exports/structuralIfcCheck` | **projectRoot** | `exports_structural_ifc_check` | Verify IFC 4x3 structural analysis model, rebar cage, and architecture export readiness. |
 | `fabrication/bvbs` | — |  |  |
 | `fabrication/nc` | — |  |  |
 | `fabrication/shopDrawings` | — |  |  |
@@ -226,59 +226,59 @@ Python API version **1.2.0** (`saengine.api.API_VERSION`). The guide, the versio
 | `features/list` | — |  |  |
 | `features/locate` | projectRoot, ids |  |  |
 | `features/run` | projectRoot, values, id |  |  |
-| `fem/capacitySeismicDetailing` | **projectRoot** | `fem_capacity_seismic_detailing` |  |
+| `fem/capacitySeismicDetailing` | **projectRoot** | `fem_capacity_seismic_detailing` | Check strong-column weak-beam, capacity shear, and ductile seismic detailing scope. |
 | `fem/columnInteraction` | **outDir**, **projectPath**, member | `column_interaction` (worker) | The P-M interaction diagrams of the run's concrete columns with their demand points (worked out once per run by the design checks; ``saengine.fem.member_detail``). |
-| `fem/crackControl` | **projectRoot**, exposure, momentKnm, bMm, hMm, barMm, asMm2 | `fem_crack_control` |  |
-| `fem/creepShrinkage` | **projectRoot**, thicknessMm, humidity, ageDays, fckMpa | `fem_creep_shrinkage` |  |
-| `fem/deflectionCheck` | **projectRoot**, maKnm, fcMpa, bMm, hMm, spanMm | `fem_deflection_check` |  |
+| `fem/crackControl` | **projectRoot**, exposure, momentKnm, bMm, hMm, barMm, asMm2 | `fem_crack_control` | Compute serviceability bar stress, crack width w_k, and min crack-control steel. |
+| `fem/creepShrinkage` | **projectRoot**, thicknessMm, humidity, ageDays, fckMpa | `fem_creep_shrinkage` | Compute time-dependent creep coefficient phi, free shrinkage strain, and E/f_c growth. |
+| `fem/deflectionCheck` | **projectRoot**, maKnm, fcMpa, bMm, hMm, spanMm | `fem_deflection_check` | Compute cracking moment, Branson/Bischoff effective I_e, and long-term multiplier. |
 | `fem/derive` | **bimText**, **objectsText**, **materialsText**, **settingsText**, modelFolder, soilText, mepText, substructureText, loadsText, architectureText | `derive_fem` | The analysis model (``model.osmodel`` text) of the building model with the settings' loads. |
-| `fem/differentialSettlement` | **projectRoot**, thermal | `fem_differential_settlement` |  |
+| `fem/differentialSettlement` | **projectRoot**, thermal | `fem_differential_settlement` | List support differential settlement load combinations and code clause references. |
 | `fem/existingAssessment` | **outDir**, **projectPath** | `existing_assessment` (worker) | Alpha 9 P4: the assessment of an existing building of a run, with the before and after comparison of its retrofit (``saengine.fem.existing_building.assessment``). |
 | `fem/exportCancel` | — |  |  |
 | `fem/exportProgress` | — |  |  |
 | `fem/exportTables` | **outDir**, **projectPath**, **path**, keys, tables, extra |  |  |
 | `fem/exportXlsx` | **path**, **sheets** | `export_xlsx` (worker) | Result tables written to an Excel workbook (``saengine.structural.table_export``). |
-| `fem/fireSteelConnections` | **projectRoot**, boltDiaMm, grade, weldMm, heightM | `fem_fire_steel_connections` |  |
-| `fem/floodLoads` | **projectRoot**, waveHeightM, stillDepthM, pileWidthM, velocityMS | `fem_flood_loads` |  |
-| `fem/floorSpectra` | **projectRoot** | `fem_floor_spectra` |  |
-| `fem/floorVibration` | **projectRoot**, fnHz, spanM, areaM2, wKn | `fem_floor_vibration` |  |
-| `fem/groundMotions` | **projectRoot**, procedure | `fem_ground_motions` |  |
-| `fem/gustResponse` | **projectRoot**, frequencyHz, damping | `fem_gust_response` |  |
-| `fem/irregularities` | **projectRoot** | `fem_irregularities` (worker) |  |
-| `fem/isolationDampers` | **projectRoot** | `fem_isolation_dampers` |  |
-| `fem/linearTimeHistory` | **projectRoot** | `fem_linear_time_history` |  |
-| `fem/loadCombinations` | **projectRoot** | `fem_load_combinations` |  |
-| `fem/localPressures` | **projectRoot**, tributaryAreaM2, parapetM | `fem_local_pressures` |  |
+| `fem/fireSteelConnections` | **projectRoot**, boltDiaMm, grade, weldMm, heightM | `fem_fire_steel_connections` | Compute code fire-resistance ratings and bolt/weld capacities plus FE joint checks. |
+| `fem/floodLoads` | **projectRoot**, waveHeightM, stillDepthM, pileWidthM, velocityMS | `fem_flood_loads` | Compute coastal/flood wave, pile, wall, debris impact, and breakaway loads. |
+| `fem/floorSpectra` | **projectRoot** | `fem_floor_spectra` | Compute nonstructural floor acceleration response spectra ordinates. |
+| `fem/floorVibration` | **projectRoot**, fnHz, spanM, areaM2, wKn | `fem_floor_vibration` | Evaluate walking excitation floor vibration acceleration / response factor R. |
+| `fem/groundMotions` | **projectRoot**, procedure | `fem_ground_motions` | Inspect ground-motion scaling rules, suite requirements, and configured records. |
+| `fem/gustResponse` | **projectRoot**, frequencyHz, damping | `fem_gust_response` | Compute rigid vs. flexible gust response factor and dynamic wind applicability. |
+| `fem/irregularities` | **projectRoot** | `fem_irregularities` (worker) | Run pre-analysis plan/vertical regularity check and post-analysis irregularity checks. |
+| `fem/isolationDampers` | **projectRoot** | `fem_isolation_dampers` | Inspect base isolation bearings, supplemental damper braces, and design summaries. |
+| `fem/linearTimeHistory` | **projectRoot** | `fem_linear_time_history` | List linear time-history transient load cases and response summaries if analyzed. |
+| `fem/loadCombinations` | **projectRoot** | `fem_load_combinations` | List code strength, service, allowable, and configured load combinations. |
+| `fem/localPressures` | **projectRoot**, tributaryAreaM2, parapetM | `fem_local_pressures` | Compute local cladding and components (C&C) net wind pressures across roof and wall zones. |
 | `fem/memberForces` | **outDir**, **projectPath**, **member** | `member_forces` (worker) | A member's section forces and deflection along it for every static case and load combination (the member detail window; ``saengine.fem.member_detail``). |
 | `fem/meshCheck` | — | `mesh_check` (worker) | The mesh convergence check of Run All (``saengine.fem.mesh_check``): the beams' gravity end moments on the project's mesh and on one twice as coarse, written to ``08 FEM/ model.results/mesh-check.json``; ``{"skipped": why}`` when the project needs none, ``{"problems"}`` when it could not be run; ``{"implausible": why}`` when the results are not plausible (:mod:`saengine.fem.results_check`; Run All fails its analysis step). |
-| `fem/nonlinearHistory` | **projectRoot** | `fem_nonlinear_history` |  |
+| `fem/nonlinearHistory` | **projectRoot** | `fem_nonlinear_history` | Inspect nonlinear time-history acceptance criteria and cached response runs. |
 | `fem/nonlinearStability` | **outDir**, **projectPath**, run | `nonlinear_stability` (worker) | Alpha 9 L4: the nonlinear stability analysis (GMNIA, cables) of the project's settings (``saengine.fem.nonlinear_stability.run_project``) when ``run``, else the last one kept beside the results (``{"available": False, "reason"}`` when none was made). |
-| `fem/notionalLoads` | **projectRoot**, method, drift, tau, heightM | `fem_notional_loads` |  |
-| `fem/openStructures` | **projectRoot**, solidity, widthM, depthM, heightM | `fem_open_structures` |  |
-| `fem/pDeltaBuckling` | **projectRoot** | `fem_p_delta_buckling` (worker) |  |
-| `fem/patternLive` | **projectRoot**, system, deadKpa, liveKpa, adjacent, alternate | `fem_pattern_live` |  |
-| `fem/peakVelocityPressure` | **projectRoot** | `fem_peak_velocity_pressure` |  |
-| `fem/punchingShear` | **projectRoot**, vuKn, c1Mm, c2Mm, dMm, fcMpa | `fem_punching_shear` |  |
-| `fem/pushoverAnalysis` | **projectRoot** | `fem_pushover_analysis` |  |
+| `fem/notionalLoads` | **projectRoot**, method, drift, tau, heightM | `fem_notional_loads` | Compute notional lateral load coefficients and level gravity notional loads. |
+| `fem/openStructures` | **projectRoot**, solidity, widthM, depthM, heightM | `fem_open_structures` | Compute wind force coefficients for open lattice towers, free roofs, and solid signs. |
+| `fem/pDeltaBuckling` | **projectRoot** | `fem_p_delta_buckling` (worker) | Inspect P-Delta / Direct Analysis options and elastic/inelastic buckling factors. |
+| `fem/patternLive` | **projectRoot**, system, deadKpa, liveKpa, adjacent, alternate | `fem_pattern_live` | Evaluate code live load patterning requirements and checkerboard patterns. |
+| `fem/peakVelocityPressure` | **projectRoot** | `fem_peak_velocity_pressure` | Compute terrain roughness terms, peak velocity pressure q_p(z), and structural factor. |
+| `fem/punchingShear` | **projectRoot**, vuKn, c1Mm, c2Mm, dMm, fcMpa | `fem_punching_shear` | Check two-way slab punching shear perimeter, capacity phi*Vc, and stud need. |
+| `fem/pushoverAnalysis` | **projectRoot** | `fem_pushover_analysis` | Inspect plastic hinge rules, performance target displacement rules, and pushover results. |
 | `fem/secondOrder` | **outDir**, **projectPath** | `second_order_summary` (worker) | What the P-Delta analysis of a run changed (``saengine.structural.second_order. drift_amplification`` with the stories, I and Cd): ``{"method": "pDelta", "stiffness", "cases", "notes"}``; ``{"method": "none", "stiffness"}`` for a first-order model. |
 | `fem/seismicDesign` | **outDir**, **projectPath** | `seismic_design` (worker) | The response spectrum design of a run (``saengine.structural.seismic_design.seismic_design``, run=True: the modal-force run is made once per analysis run): its scaling, orthogonal rule, accidental torsion, drifts and combinations; None when the project designs for earthquake from the static cases (``analysis.seismicDesign``). |
-| `fem/seismicSummary` | **projectRoot** | `fem_seismic_summary` (worker) |  |
-| `fem/snowRainLoads` | **projectRoot** | `fem_snow_rain_loads` |  |
-| `fem/spectralHazard` | **projectRoot**, damping | `fem_spectral_hazard` |  |
+| `fem/seismicSummary` | **projectRoot** | `fem_seismic_summary` (worker) | Summarize Seismic Design Category, drift limits, PGA, and analyzed seismic response. |
+| `fem/snowRainLoads` | **projectRoot** | `fem_snow_rain_loads` | Compute code roof snow load and ponding/rain load summary from Project Settings. |
+| `fem/spectralHazard` | **projectRoot**, damping | `fem_spectral_hazard` | Compute site spectral hazard curve (mapped or zone-based) under the active code pack. |
 | `fem/ssiCompare` | — | `ssi_compare` | Fixed base against soil springs (see ``saengine.fem.ssi_compare.compare``). |
-| `fem/ssiSprings` | **projectRoot**, lengthM, widthM, depthM | `fem_ssi_springs` |  |
-| `fem/stagedConstruction` | **projectRoot** | `fem_staged_construction` |  |
-| `fem/stairCraneLoads` | **projectRoot** | `fem_stair_crane_loads` |  |
+| `fem/ssiSprings` | **projectRoot**, lengthM, widthM, depthM | `fem_ssi_springs` | Compute Gazetas footing impedance springs and SSI shear-modulus reduction. |
+| `fem/stagedConstruction` | **projectRoot** | `fem_staged_construction` | Inspect staged construction / column shortening configuration and run summary. |
+| `fem/stairCraneLoads` | **projectRoot** | `fem_stair_crane_loads` | Compute stair reaction loads and crane runway wheel/bumper loads. |
 | `fem/storyResponse` | **outDir**, **projectPath** | `story_response` (worker) | The storey response, modal participation, spectrum and curves of a run (the FEM results' charts; ``saengine.fem.story_response``). |
-| `fem/swayDrift` | **projectRoot** | `fem_sway_drift` |  |
+| `fem/swayDrift` | **projectRoot** | `fem_sway_drift` | Inspect code wind sway criteria, storey drift limits, and foundation overturning. |
 | `fem/table` | **outDir**, **projectPath**, **key**, **table** |  |  |
 | `fem/tableIndex` | **outDir**, **projectPath** |  |  |
-| `fem/thermalLoads` | **projectRoot**, uniform, gradient, thicknessMm, eMpa, alpha | `fem_thermal_loads` |  |
-| `fem/torsionDesign` | **projectRoot**, tuKnm, vuKn, bMm, hMm, fcMpa, fyMpa | `fem_torsion_design` |  |
-| `fem/torsionalEffects` | **projectRoot** | `fem_torsional_effects` |  |
-| `fem/twoLevelSeismic` | **projectRoot** | `fem_two_level_seismic` |  |
-| `fem/windComfort` | **projectRoot**, frequencyHz, damping | `fem_wind_comfort` |  |
-| `fem/windSpeedFactors` | **projectRoot**, heightM | `fem_wind_speed_factors` |  |
+| `fem/thermalLoads` | **projectRoot**, uniform, gradient, thicknessMm, eMpa, alpha | `fem_thermal_loads` | Evaluate thermal resultants, cached model corrections, and thermal combinations. |
+| `fem/torsionDesign` | **projectRoot**, tuKnm, vuKn, bMm, hMm, fcMpa, fyMpa | `fem_torsion_design` | Compute threshold/cracking torsion and required closed transverse/longitudinal torsion steel. |
+| `fem/torsionalEffects` | **projectRoot** | `fem_torsional_effects` | Evaluate code torsional amplification rules and accidental eccentricity diaphragm groups. |
+| `fem/twoLevelSeismic` | **projectRoot** | `fem_two_level_seismic` | Compute code two-level seismic performance grade and rare-earthquake drift criteria. |
+| `fem/windComfort` | **projectRoot**, frequencyHz, damping | `fem_wind_comfort` | Check serviceability wind-induced floor acceleration against occupancy comfort limits. |
+| `fem/windSpeedFactors` | **projectRoot**, heightM | `fem_wind_speed_factors` | Compute height-wise basic/design wind speed factors and velocity pressures. |
 | `graph/check` | — |  |  |
 | `graph/create` | **projectRoot**, name |  |  |
 | `graph/list` | — |  |  |
@@ -287,45 +287,45 @@ Python API version **1.2.0** (`saengine.api.API_VERSION`). The guide, the versio
 | `hazard/lookup` | settingsText, consent, soilText, root, latitude, longitude, provider | `hazard_lookup` (worker) | Alpha 9 C22: asks the provider for the site's hazard values (only the coordinates and the code parameters are sent; refused without ``consent`` true). The answer's values and the record to keep (``saengine.geo.hazard_lookup.lookup``); nothing is written. |
 | `hazard/offers` | settingsText, soilText, root, latitude, longitude | `hazard_offers` | Alpha 9 C22: the hazard services of the project's code pack and the exact query each would be sent for the site (no network; ``saengine.geo.hazard_lookup.offers``). |
 | `import/structural` | **path**, **destParent**, name, overwrite | `import_structural` (worker) | A new project from an ETABS (.e2k), STAAD.Pro (.std) or SAP2000 (.s2k) text file (``saengine.importers.project.import_structural``): ``{root, name, format, report, problems, files}``, or ``{error, problems}`` when the file cannot be imported. |
-| `library/archTypes` | **projectRoot**, category | `library_arch_types` |  |
+| `library/archTypes` | **projectRoot**, category | `library_arch_types` | Architectural types library and parametric component starter catalogue / schedule. |
 | `library/check` | **kind**, **text**, materialsText, settingsText | `check_library` |  |
-| `library/designedSections` | **projectRoot**, sectionId, capacity, momentCurvature, axialKn | `library_designed_sections` |  |
+| `library/designedSections` | **projectRoot**, sectionId, capacity, momentCurvature, axialKn | `library_designed_sections` | List designed sections (`04 Objects/sections/*.json`) and optionally run fibre capacity/M-κ. |
 | `library/generateBuilding` | **spec**, **destParent**, name, site, overwrite | `new_building` (worker) | Integrator glue: a new building project from a grid and storeys (``saengine.project.new_building.create_building``, the generator of ``saengine.library.generator``): ``{root, name, notes, summary, settingsPatch, files}``, or ``{error}`` when the spec is not valid or the folder holds files already. ``site``: the soil report's site the new project starts with (its plot, the grid aligned with it). |
 | `library/limits` | — | `library_limits` | The input guardrails with the code pack in force's limits (U2): ``{rules}``. |
-| `library/materialSummary` | **projectRoot**, fc, mixRatio | `library_material_summary` |  |
-| `library/objectSections` | — | `library_object_sections` (worker) |  |
-| `library/sheetPiles` | shape | `library_sheet_piles` |  |
+| `library/materialSummary` | **projectRoot**, fc, mixRatio | `library_material_summary` | Project material properties, concrete modulus/rupture, nominal mix, plausibility and code bar sizes. |
+| `library/objectSections` | — | `library_object_sections` (worker) | Geometric section properties and stiffness modifiers for every object type (and member overrides). |
+| `library/sheetPiles` | shape | `library_sheet_piles` | Steel sheet pile section catalogue (U and Z sections). |
 | `library/steelSections` | — | `steel_sections` | SAEngine's standard steel section table (``saengine.library.steel_sections``). |
-| `library/validateAll` | — | `library_validate_all` |  |
+| `library/validateAll` | — | `library_validate_all` | Validate 03 Materials and 04 Objects together (references, coverage warnings, code pack rules). |
 | `mep/checkIds` | **projectRoot**, mepText | `mep_check_ids` (worker) | Checks the models against the coordination's IDS files (``saengine.mep.ids``): ``{"coordination", "results", "counts", "notes"}`` or ``{"problems"}`` (also when IfcTester is not installed). |
 | `mep/coordinate` | **projectRoot**, mepText, tests | `mep_coordinate` (worker) | Runs the clash tests and merges their clashes into the coordination issues (``saengine.mep.coordination.coordinate``), or ``{"problems"}``. |
-| `mep/electricalCableSize` | projectRoot, nominalVoltage, mode, designCurrentA, lengthM, phases, installationMethod, insulation, conductor, ambientC, groupedCircuits, vdLimitPct | `electrical_cable_size` (worker) |  |
-| `mep/electricalLighting` | **projectRoot**, luminaireType, maintenanceFactor, workPlaneM, reflectance | `electrical_lighting` (worker) |  |
+| `mep/electricalCableSize` | projectRoot, nominalVoltage, mode, designCurrentA, lengthM, phases, installationMethod, insulation, conductor, ambientC, groupedCircuits, vdLimitPct | `electrical_cable_size` (worker) | Cable sizing & voltage drop check: project circuit schedule OR standalone calculator. |
+| `mep/electricalLighting` | **projectRoot**, luminaireType, maintenanceFactor, workPlaneM, reflectance | `electrical_lighting` (worker) | Run lumen-method interior lighting design even when electrical.lighting isn't enabled yet. |
 | `mep/electricalOpenings` | **projectRoot**, mepText | `electrical_openings` | The openings the risers and trays still need (07 MEP openings no opening of 07 MEP already gives): ``{openings, notes}`` or ``{problems}``. |
 | `mep/electricalProposeEquipment` | **projectRoot**, mepText | `electrical_propose_equipment` | The electrical equipment SAEngine proposes (07 MEP ``electrical.equipment``, ``sized``): ``{equipment, notes}`` or ``{problems}``. |
 | `mep/electricalReport` | **projectRoot**, mepText | `electrical_report` | The electrical report of 7 MEP (``saengine.electrical.report.electrical_report``: demand, substation, generator, rooms, risers, trays, lightning protection), JSON-safe; never raises. |
 | `mep/electricalUses` | — | `electrical_uses` | The code pack's occupancies of minimum load densities (W/m²; the default pack's Part 8 Table 8.1.17 in the default pack): ``{uses: [{key, label, nonAc, ac, source}]}``. |
 | `mep/exportBcf` | **projectRoot**, **path**, mepText, issues | `mep_export_bcf` | Writes the coordination issues (``issues``: their ids, else all) to the BCF 3.0 file ``path``: ``{"path", "topics"}`` or ``{"problems"}``. |
-| `mep/fireAlarm` | **projectRoot**, standbyHours, alarmMinutes, ageingFactor | `fire_alarm` (worker) |  |
+| `mep/fireAlarm` | **projectRoot**, standbyHours, alarmMinutes, ageingFactor | `fire_alarm` (worker) | Fire alarm device layout and battery capacity sizing with optional standby/alarm overrides. |
 | `mep/fireChapter` | **projectRoot** | `fire_chapter` (worker) | The fire protection chapter of the project report as the report prints it (:func:`saengine.fire.chapter.fire_chapter`, from the saved 07 MEP): ``{"available": False, "problem"}`` while 07 MEP has no fire section or a part cannot be read; never raises. |
 | `mep/fireOpenings` | **projectRoot**, mepText | `fire_openings` | The sleeves the fire risers and mains still need (07 MEP openings no opening of 07 MEP already gives): ``{openings, notes}`` or ``{problems}``. |
 | `mep/fireProposals` | **projectRoot**, mepText | `fire_propose` | The fire tanks and pumps SAEngine proposes (07 MEP ``fire.tanks`` and ``fire.pumps``, ``sized``): ``{tanks, pumps, notes}`` or ``{problems}``. |
 | `mep/fireReport` | **projectRoot**, mepText | `fire_report` (worker) | The fire protection report of 7 MEP (``saengine.fire.report.fire_report``: the systems the default pack's Part 4 requires, sprinklers, hydraulics, water, pumps, the fire tanks' designs, missing sleeves), JSON-safe; never raises. |
-| `mep/fireSprinklers` | **projectRoot**, hazard, material, ceiling | `fire_sprinklers` (worker) |  |
+| `mep/fireSprinklers` | **projectRoot**, hazard, material, ceiling | `fire_sprinklers` (worker) | Sprinkler head placement and NFPA/BNBC pipe schedule per story (without running tank FE). |
 | `mep/hvacCancelLoads` | — | `hvac_cancel_loads` | Stops the EnergyPlus runs in progress: ``{cancelled: n}``. |
 | `mep/hvacConstructions` | — | `hvac_constructions` | The envelope constructions SAEngine knows (typical Bangladeshi walls and roofs, glazing from EnergyPlus version 26.2.0's data sets) with their U-values: ``{wall, roof, glazing}`` lists of ``{key, label, u, shgc?}``. |
 | `mep/hvacDuctOpenings` | **projectRoot**, mepText | `hvac_duct_openings` | The openings the ducts need through beams and slabs (07 MEP openings, each passing its checks; ``replaces`` an accepted one when a duct moved), the conflicts with their options and the ``stale`` openings: ``{openings, conflicts, stale, notes}`` or ``{problems}``. |
-| `mep/hvacDuctPressure` | **projectRoot**, material, supplyDeltaT, frictionRate, method | `hvac_duct_pressure` (worker) |  |
+| `mep/hvacDuctPressure` | **projectRoot**, material, supplyDeltaT, frictionRate, method | `hvac_duct_pressure` (worker) | Duct network friction/fitting/critical-path pressure loss and velocity check. |
 | `mep/hvacLoads` | **projectRoot**, mepText | `hvac_report` (worker) | The HVAC report of 7 MEP: the cooling loads (``saengine.hvac.report.hvac_loads``) at the top level and the air side, plant, shafts and duct openings (``saengine.hvac.air.hvac_air``) under ``air``. ``calculate`` False (the editor after each edit, Run All): EnergyPlus is not started; its cached run is used when it matches the input, else the estimate, with ``calculated`` False. ``calculate`` True: EnergyPlus version 26.2.0 runs (a separate process, about half a minute; :func:`hvac_cancel_loads` stops it). Never raises. |
-| `mep/hvacLoadsDetailed` | **projectRoot**, zoning, epw, useEnergyPlus, annual | `hvac_loads_detailed` (worker) |  |
+| `mep/hvacLoadsDetailed` | **projectRoot**, zoning, epw, useEnergyPlus, annual | `hvac_loads_detailed` (worker) | Cooling/heating loads (room or story zoning), envelope compliance, and optional annual simulation. |
 | `mep/hvacProposePlant` | **projectRoot**, mepText | `hvac_propose_plant` | The plant SAEngine proposes (07 MEP ``hvac.plant`` entries, ``sized``) for the loads last calculated (else the estimate): ``{plant, notes, ...}`` or ``{problems}``. |
 | `mep/hvacReport` | **projectRoot**, mepText | `hvac_report` | The HVAC report of 7 MEP: the cooling loads (``saengine.hvac.report.hvac_loads``) at the top level and the air side, plant, shafts and duct openings (``saengine.hvac.air.hvac_air``) under ``air``. ``calculate`` False (the editor after each edit, Run All): EnergyPlus is not started; its cached run is used when it matches the input, else the estimate, with ``calculated`` False. ``calculate`` True: EnergyPlus version 26.2.0 runs (a separate process, about half a minute; :func:`hvac_cancel_loads` stops it). Never raises. |
-| `mep/hvacRouteDucts` | **projectRoot**, story, material, applyToMep, system, shape, method, frictionRate, beamPenalty | `hvac_route_ducts` (worker) |  |
+| `mep/hvacRouteDucts` | **projectRoot**, story, material, applyToMep, system, shape, method, frictionRate, beamPenalty | `hvac_route_ducts` (worker) | Auto-route HVAC ducts from AHU/shaft to each room diffuser on ``story``. |
 | `mep/hvacTables` | — | `hvac_tables` | The default pack's Part 8 Table 8.2.2's stations (2 % cooling design conditions, Sec 2.12.2.1) and Table 8.2.3's occupancies: ``{cities: [{key, label, db, wb, range}], uses: [{key, label, perPerson, perArea, density, source}]}``. |
 | `mep/importBcf` | **projectRoot**, **path**, mepText | `mep_import_bcf` | Merges the topics of the BCF file ``path`` into the coordination issues: ``{"coordination", "counts"}`` or ``{"problems"}``. |
 | `mep/importIfc` | **projectRoot**, **path**, copy | `mep_import_ifc` | What an MEP IFC model holds (its discipline and elements), for 07 MEP's model list. |
-| `mep/plumbingGas` | **projectRoot**, fuel, supplyPressureKpa, maxDropKpa | `plumbing_gas` (worker) |  |
-| `mep/plumbingHotWater` | **projectRoot**, supplyTempC, coldTempC, loopLengthM, material | `plumbing_hot_water` (worker) |  |
+| `mep/plumbingGas` | **projectRoot**, fuel, supplyPressureKpa, maxDropKpa | `plumbing_gas` (worker) | Fuel gas (Pole's formula) and medical gas piping sizing. |
+| `mep/plumbingHotWater` | **projectRoot**, supplyTempC, coldTempC, loopLengthM, material | `plumbing_hot_water` (worker) | Domestic hot water heater sizing and recirculation loop hydraulics. |
 | `mep/plumbingOccupancies` | — | `plumbing_occupancies` | The default pack's Part 8 Table 8.5.1's occupancies: ``{occupancies: [{key, label, lpcd, ...}]}``. |
 | `mep/plumbingReport` | **projectRoot**, mepText, designs | `plumbing_report` (worker) | The plumbing report (the default pack's Part 8 sizing, tank designs, hydraulics), JSON-safe (``saengine.plumbing.project.full_report``); never raises. ``designs="cached"``: the quick first pass, with the tank designs not yet cached listed as pending. |
 | `mep/plumbingSizeTanks` | **projectRoot**, mepText | `plumbing_size_tanks` | The tanks SAEngine proposes, in 07 MEP's ``plumbing.tanks`` format: ``{tanks, notes}`` or ``{problems}``. |
@@ -333,10 +333,24 @@ Python API version **1.2.0** (`saengine.api.API_VERSION`). The guide, the versio
 | `mep/report` | **projectRoot**, outDir, mepText | `mep_report` | The MEP coordination report (``saengine.mep.mep_report``), or ``{"problems"}``. |
 | `mep/suggestSleeves` | **projectRoot**, mepText, allowance | `mep_suggest_sleeves` | Sleeves and openings that would coordinate the clashes (``{openings, notes}``). |
 | `mep/systems` | **projectRoot**, mepText | `mep_systems` | Connector-based MEP systems, totals, critical paths and connectivity checks (``saengine.mep.systems.mep_systems_report``), or ``{"problems"}``. |
+| `office/applyOptimisation` | — | `apply_optimisation` |  |
+| `office/calibrate` | — | `calibrate` |  |
 | `office/cancel` | — |  |  |
+| `office/compareOptions` | — | `compare_options` (worker) |  |
+| `office/daylight` | — | `daylight` (worker) |  |
+| `office/exportSchedule` | — | `export_schedule` (worker) |  |
+| `office/fabrication` | — | `fabrication` (worker) |  |
 | `office/info` | — |  |  |
+| `office/noise` | — | `noise` (worker) |  |
+| `office/optimise` | — | `optimise` (worker) |  |
+| `office/phaseBill` | — | `phase_bill` (worker) |  |
+| `office/productivityTemplate` | — | `productivity_template` |  |
+| `office/reschedule` | — | `reschedule` |  |
+| `office/schedule` | — | `schedule` (worker) |  |
 | `office/status` | — |  |  |
 | `office/submit` | — |  |  |
+| `office/sun` | — | `sun` (worker) |  |
+| `office/takeoff` | — | `takeoff` |  |
 | `office/terrainImport` | — | `terrain_import` (worker) | The project's terrain from a survey file (``projectRoot``, ``path``, ``units``, ``crs``, ``datum``, ``platform``). |
 | `office/terrainMesh` | — | `terrain_mesh` (worker) | The terrain's surface for the 3D view (``projectRoot``). |
 | `office/terrainRecompute` | — | `terrain_recompute` (worker) | The terrain worked out again from its survey points (``projectRoot``, ``platform``). |
@@ -344,7 +358,7 @@ Python API version **1.2.0** (`saengine.api.API_VERSION`). The guide, the versio
 | `project/importArchive` | **path**, **destParent**, name, currentVersion, overwrite, migrate | `project_import_archive` (worker) | Unpacks a ``.civil`` file into ``<dest_parent>/<name>``: ``{root, name, files, problems (warnings), migrated, pending, renamed?}``, or a refusal (nothing is left behind). |
 | `project/inspectArchive` | **path**, currentVersion, verify | `project_inspect_archive` | What a ``.civil`` file holds: ``{manifest\|null, problems, ok, files, size}``. |
 | `project/validate` | — | `validate_project` | Load ``path`` with the opensees-studio schema and check its references. |
-| `project/validateAll` | — | `project_validate_all` (worker) |  |
+| `project/validateAll` | — | `project_validate_all` (worker) | Validate every part of the project using :func:`saengine.pipeline.validate.validate_project`. |
 | `report/build` | **projectRoot**, outPdf, template, format | `build_report` (worker) | The design report of the project, PDF or Word (see ``saengine.report.build_report``). |
 | `report/createTemplate` | **projectRoot**, **id**, base, name | `report_template_create` | Writes a new report template ``template_id`` into the project, a copy of ``base`` (a built-in or project template; the default when not given): ``{"path"}`` or ``{"problems"}``. An existing file is never overwritten. |
 | `report/templates` | — | `report_templates` | The report templates the project can print (built-in and its own) and the one its settings name: ``{"templates": [{id, name, source, path?}], "current"}``. |
@@ -358,8 +372,8 @@ Python API version **1.2.0** (`saengine.api.API_VERSION`). The guide, the versio
 | `saengine/info` | — | `info` | Versions of the backend stack, for the workbench's runtime check. |
 | `saengine/jobs` | — |  |  |
 | `section/analyse` | **text**, materialsText, projectRoot, capacity, surface, momentCurvature, contourAt |  |  |
-| `settings/hazardSummary` | — | `settings_hazard_summary` |  |
-| `settings/towns` | — | `settings_towns` |  |
+| `settings/hazardSummary` | — | `settings_hazard_summary` | Derived seismic & wind parameters, soil sources, and available online hazard providers. |
+| `settings/towns` | — | `settings_towns` | List towns from the active code pack's hazard tables (seismic zone Z and wind speed V). |
 | `share/connect` | **projectRoot**, **location**, author | `share_connect` (worker) | Shares the project at a shared folder or git server address, then syncs. |
 | `share/disconnect` | **projectRoot** | `share_disconnect` (worker) | Stops syncing this copy. |
 | `share/heartbeat` | **projectRoot**, user, part, leaving | `share_heartbeat` (worker) | Keeps (or with ``leaving`` ends) this engineer's presence: ``{available, people}``. |
@@ -395,36 +409,36 @@ Python API version **1.2.0** (`saengine.api.API_VERSION`). The guide, the versio
 | `structure/runScript` | **structureText**, **scriptPath** | `run_script` | Runs a structural model script (see ``saengine.library.script``). |
 | `structure/shapeGeometry` | — | `shape_geometry` | The members, areas and supports of a parametric shape, to preview and insert. |
 | `studies/apply` | — |  |  |
-| `studies/batchCheck` | **projectRoot** | `studies_batch_check` |  |
+| `studies/batchCheck` | **projectRoot** | `studies_batch_check` | List SAEngine batch editing actions and check completeness across all 11 project folders. |
 | `studies/cancel` | — |  |  |
-| `studies/daylightSolar` | **projectRoot**, day | `studies_daylight_solar` (worker) |  |
+| `studies/daylightSolar` | **projectRoot**, day | `studies_daylight_solar` (worker) | Run solar shadow hours and average daylight factor studies for project massing. |
 | `studies/list` | — |  |  |
-| `studies/noiseStudy` | **projectRoot** | `studies_noise_study` (worker) |  |
-| `studies/phasingSummary` | **projectRoot** | `studies_phasing_summary` |  |
-| `studies/plotPlanning` | **projectRoot** | `studies_plot_planning` |  |
-| `studies/specialStructures` | **projectRoot** | `studies_special_structures` |  |
+| `studies/noiseStudy` | **projectRoot** | `studies_noise_study` (worker) | Run road-traffic facade acoustic noise evaluation for project site roads. |
+| `studies/phasingSummary` | **projectRoot** | `studies_phasing_summary` | Inspect construction phases, design option sets, and phased BOQ split if available. |
+| `studies/plotPlanning` | **projectRoot** | `studies_plot_planning` | Check site plot geometry, municipal setbacks, FAR/GC coverage, and encroachments. |
+| `studies/specialStructures` | **projectRoot** | `studies_special_structures` | Inspect chimneys, silos, cooling towers, bridges, and special shell structure analyses. |
 | `studies/start` | — |  |  |
 | `studies/status` | — |  |  |
-| `studies/verificationStatus` | **projectRoot** | `studies_verification_status` |  |
-| `substructure/basementLoads` | — | `substructure_basement_loads` |  |
+| `studies/verificationStatus` | **projectRoot** | `studies_verification_status` | List benchmark verification manual suites and check cached verification outputs. |
+| `substructure/basementLoads` | — | `substructure_basement_loads` | At-rest earth and water pressures (Load Case H) acting on basement walls. |
 | `substructure/design` | — | `substructure_design` (worker) | Run All's foundation step (``saengine.substructure.run.design_foundations``): moves the building model's footings in while the substructure is the placeholder, gives foundations without bars the minimum mesh (``summary["barsAdded"]``) and checks them. The same answer as :func:`substructure_report`, with ``sources`` taken after the bars were written (they are part of what was checked), or ``{"problems"}``. |
-| `substructure/downdrag` | **projectRoot**, borehole, settlingDepthM, kind, diameterMm, lengthM, headDepthM, sustainedKn | `substructure_downdrag` |  |
-| `substructure/embeddedWall` | **projectRoot**, waterTableM, heightM, kind, support, propDepthM, surchargeKpa | `substructure_embedded_wall` |  |
+| `substructure/downdrag` | **projectRoot**, borehole, settlingDepthM, kind, diameterMm, lengthM, headDepthM, sustainedKn | `substructure_downdrag` | Negative skin friction (neutral point and dragload) and swelling soil uplift check. |
+| `substructure/embeddedWall` | **projectRoot**, waterTableM, heightM, kind, support, propDepthM, surchargeKpa | `substructure_embedded_wall` | Embedded excavation wall embedment, bending moment, prop force, uplift and seepage checks. |
 | `substructure/ensure` | — | `substructure_ensure` | Writes the building model's footings into ``substructure.json`` while it is still the placeholder (``saengine.project.foundation_handover.ensure_migrated``). |
-| `substructure/groundSlab` | **projectRoot**, thicknessMm, fcMpa, subgradeKnM3, pointLoadKn, contactSideMm, fyMpa | `substructure_ground_slab` |  |
-| `substructure/limitState` | — | `substructure_limit_state` |  |
-| `substructure/loadTests` | **projectRoot**, curveText, diameterMm, lengthM, epMpa | `substructure_load_tests` |  |
+| `substructure/groundSlab` | **projectRoot**, thicknessMm, fcMpa, subgradeKnM3, pointLoadKn, contactSideMm, fyMpa | `substructure_ground_slab` | Ground-bearing slab Westergaard flexural stresses, punching shear, and shrinkage check. |
+| `substructure/limitState` | — | `substructure_limit_state` | Inspect active code pack geotechnical limit-state partial factors and correlation factors. |
+| `substructure/loadTests` | **projectRoot**, curveText, diameterMm, lengthM, epMpa | `substructure_load_tests` | Interpret saved pile load tests and optional load:settlement curve (Davisson, Butler-Hoy, Brinch Hansen). |
 | `substructure/migrate` | — | `substructure_migrate` | The saved substructure with the building model's footings added (nothing is written): ``{"substructure", "notes", "count"}`` or ``{"problems"}``. |
-| `substructure/pileCapacity` | **projectRoot**, diametersMm, lengthsM, kind, headLevelMm | `substructure_pile_capacity` |  |
-| `substructure/pileDetailing` | **projectRoot**, kind, diameterMm, fcMpa, fyMpa, placement | `substructure_pile_detailing` |  |
-| `substructure/pileGroupInteraction` | **projectRoot**, borehole, positionsM, kind, diameterMm, lengthM, headDepthM, nx, ny, spacingMm, totalLoadKn, mxKnm, myKnm, soilModulusMpa, capStiffness, pileModulusMpa, structureType | `substructure_pile_group_interaction` |  |
-| `substructure/pileLateral` | **projectRoot**, borehole, kind, diameterMm, lengthM, headDepthM, fixity, myKnm, epMpa | `substructure_pile_lateral` |  |
-| `substructure/pileSettlement` | **projectRoot**, borehole, kind, diameterMm, lengthM, headDepthM, loadKn, count, bgM, lgM, modulusMpa | `substructure_pile_settlement` |  |
-| `substructure/piledRaft` | **projectRoot**, borehole, raftQaKpa, pileQaKn, pileQultKn, positionsM, raftBM, raftLM, raftThicknessMm, foundingDepthM, totalLoadKn, kind, diameterMm, lengthM, nx, ny, spacingMm, soilModulusMpa, concreteFcMpa, springModel, targetPileSharePct, structureType | `substructure_piled_raft` |  |
+| `substructure/pileCapacity` | **projectRoot**, diametersMm, lengthsM, kind, headLevelMm | `substructure_pile_capacity` | Single-pile compression and tension capacity table by diameter and length from soil boreholes. |
+| `substructure/pileDetailing` | **projectRoot**, kind, diameterMm, fcMpa, fyMpa, placement | `substructure_pile_detailing` | Pile reinforcement detailing checks, minimum concrete strength, and tremie/dry mix guidance. |
+| `substructure/pileGroupInteraction` | **projectRoot**, borehole, positionsM, kind, diameterMm, lengthM, headDepthM, nx, ny, spacingMm, totalLoadKn, mxKnm, myKnm, soilModulusMpa, capStiffness, pileModulusMpa, structureType | `substructure_pile_group_interaction` | Pile group settlement, tilt and load share by elastic interaction factors. |
+| `substructure/pileLateral` | **projectRoot**, borehole, kind, diameterMm, lengthM, headDepthM, fixity, myKnm, epMpa | `substructure_pile_lateral` | Lateral pile head stiffness, Broms soil failure capacity Hu, and p-y curve summary. |
+| `substructure/pileSettlement` | **projectRoot**, borehole, kind, diameterMm, lengthM, headDepthM, loadKn, count, bgM, lgM, modulusMpa | `substructure_pile_settlement` | Single-pile elastic/tip/shaft settlement and pile-group equivalent raft settlement. |
+| `substructure/piledRaft` | **projectRoot**, borehole, raftQaKpa, pileQaKn, pileQultKn, positionsM, raftBM, raftLM, raftThicknessMm, foundingDepthM, totalLoadKn, kind, diameterMm, lengthM, nx, ny, spacingMm, soilModulusMpa, concreteFcMpa, springModel, targetPileSharePct, structureType | `substructure_piled_raft` | Piled raft analysis by the Poulos-Davis-Randolph (PDR) method. |
 | `substructure/report` | — | `substructure_report` (worker) | The design checks of the project's saved substructure (see ``saengine.substructure.substructure_report``), or ``{"problems"}`` when a part of the project cannot be read. |
 | `substructure/size` | **projectRoot**, columns, substructureText | `substructure_size` (worker) | Footings proposed for ``columns`` (default: the columns without a foundation) from the reactions and the soil report, with the editor's substructure ``substructure_text`` when given: ``{"foundations", "designs", "notes"}`` or ``{"problems"}``. |
-| `verification/cases` | — | `verification_cases` |  |
-| `verification/run` | outDir, ids, fastOnly, pdf | `verification_run` (worker) |  |
+| `verification/cases` | — | `verification_cases` | List SAEngine verification benchmark cases. |
+| `verification/run` | outDir, ids, fastOnly, pdf | `verification_run` (worker) | Run selected/fast verification cases and optionally compile ``verification-manual.pdf``. |
 | `versions/diff` | **projectRoot**, fromVersion, toVersion | `versions_diff` (worker) | Two versions (or a version and the current files, ``b`` omitted) compared part by part. |
 | `versions/list` | **projectRoot**, limit | `versions_list` (worker) | The versions, newest first: ``{versions, count, more}``. |
 | `versions/markIssued` | **projectRoot**, **version**, **label**, author | `versions_mark_issued` (worker) | Marks ``version`` as issued with ``label``: ``{version, tag}``. |

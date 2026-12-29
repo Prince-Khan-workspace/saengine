@@ -80,11 +80,11 @@ def test_progress_names_every_running_case(tmp_path: Path, monkeypatch) -> None:
         def wait(self) -> int:
             return 0
 
-    handlers = SimpleNamespace(
-        validate_project=lambda path: {"ok": True, "summary": {"analyses": [{"id": 2}, {"id": 3}]}}
+    monkeypatch.setattr(
+        "saengine.rpc.common.validate_project",
+        lambda path: {"ok": True, "summary": {"analyses": [{"id": 2}, {"id": 3}]}},
     )
-    monkeypatch.setattr(run_all, "_handlers", lambda: handlers)
-    monkeypatch.setattr(run_all.subprocess, "Popen", Child)
+    monkeypatch.setattr("saengine.pipeline.analysis_run.subprocess.Popen", Child)
     shown: list[str] = []
     model = tmp_path / "pushover.osmodel"
     model.write_text("{}", encoding="utf-8")

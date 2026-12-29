@@ -2,8 +2,9 @@
 """Which program of the suite a file belongs to, read from paths.json (docs/app-split-plan.md).
 
 An entry is a file, a folder ending in "/", or the start of a path ending in "*"; the longest entry
-that matches a file decides. The groups are the shared ``core`` and ``shell``, one per program that
-is built on its own, and ``saengine`` for what only the single app has.
+that matches a file decides. The groups are the shared ``core`` and ``shell``, the 3D view of the
+programs that show it (``viewer3d``), one per program that is built on its own, and ``saengine`` for
+what only the single app has.
 """
 
 from __future__ import annotations
