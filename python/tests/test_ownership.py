@@ -14,6 +14,7 @@ from saengine.actions import list_actions, registry
 from saengine.actions import run as actions
 from saengine.pipeline.steps import FEM_STEPS
 from saengine.project import ownership
+from saengine.project.folder import write_text
 from saengine.project.saving import like_file, read_part, save_part
 
 REPO = Path(__file__).resolve().parents[2]
@@ -75,6 +76,13 @@ def test_a_program_writes_its_own_part_and_the_values_it_may_edit(root, program)
     with pytest.raises(ownership.NotOwned):
         change(root, SETTINGS, lambda d: d["site"].update(windSpeed=63))
     assert (root / SETTINGS).read_bytes() == before
+
+
+def test_a_temporary_copy_may_be_changed_whole(root, program):
+    """As Size Steel Members does with its trial sections."""
+    program("fem")
+    write_text(root / SETTINGS, "{}", whole=True)
+    assert (root / SETTINGS).read_text(encoding="utf-8") == "{}"
 
 
 def test_a_service_program_writes_its_branch(root, program):

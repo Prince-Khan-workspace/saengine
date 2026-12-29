@@ -72,7 +72,7 @@ Python API version **1.2.0** (`saengine.api.API_VERSION`). The guide, the versio
 
 ### `list_actions(kind: 'str | None' = None) -> 'list[ActionInfo]'`
 
-`saengine.actions.list_actions`: The actions (of ``kind``: edit, run or query), by name.
+`saengine.actions.list_actions`: The actions this program has (of ``kind``: edit, run or query), by name.
 
 ### `list_packages(project_root: 'Path | None' = None, kind: 'Kind | None' = 'designCode') -> 'list[PackInfo]'`
 
