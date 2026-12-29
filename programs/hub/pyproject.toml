@@ -56,3 +56,6 @@ markers = ["slow: end-to-end runs of several minutes (Run All on the sample)"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+
+[tool.ruff.lint.isort]
+known-first-party = ["saengine", "tests"]  # also what only the other programs have

@@ -107,9 +107,7 @@ to this file.
 
 Source code offer (AGPL-3.0 section 6 and 13): the complete corresponding source of this build,
 including the build scripts that produced it, is available at
-    {source}
-({commits}). In a checkout of it
-    python scripts/split/assemble.py --program {id} --out <folder> --commit <commit>
+{offer}
 puts together the files this program was built from. The same source is available from the
 SAEngine contributors on request.
 
@@ -118,6 +116,17 @@ The third-party software here:
 {groups}
 
 """
+#: Where the source is, when all of it is in saengine.
+OFFER = """\
+    {source}
+({commits}). In a checkout of it
+    python scripts/split/assemble.py --program {id} --out <folder> --commit <commit>"""
+#: The same for a program built in its own repository, from the commits of its suite.lock.json.
+OFFER_PINS = """\
+{repositories}
+In a checkout of {source} at its commit
+    python scripts/fetch_pins.py
+    python .pins/shell/scripts/split/assemble.py --program {id} --checkout . --out <folder>"""
 GROUP_WORKBENCH = """\
 The Code - OSS workbench (MIT, Copyright Microsoft Corporation) and its Node.js
    dependencies: see resources/app/LICENSE.txt and resources/app/ThirdPartyNotices.txt."""
@@ -461,6 +470,15 @@ def source_commits(split: dict) -> str:
     return text + (", with uncommitted changes" if split["source"]["modified"] else "")
 
 
+def source_offer(program: str, split: dict) -> str:
+    """Where the source of the program is, and how to put it together."""
+    source = split["source"]["repository"]
+    if not (repositories := split.get("repositories")):
+        return OFFER.format(source=source, commits=source_commits(split), id=program)
+    lines = (f"    {url} (commit {split['commits'][n]})" for n, url in repositories.items())
+    return OFFER_PINS.format(repositories="\n".join(lines), source=source, id=program)
+
+
 def copilot_sdk(tree: Path) -> str:
     """The version of the Copilot SDK in the program's window; "" when it has none."""
     package = tree / "workbench/package.json"
@@ -498,11 +516,9 @@ def program_header(
     )
     text = PROGRAM_HEADER.format(
         name=definition["name"],
-        id=definition["id"],
         version=version,
         rule=RULE,
-        source=source,
-        commits=source_commits(split),
+        offer=source_offer(definition["id"], split),
         groups="\n".join(f"{i}. {group}" for i, group in enumerate(groups, 1)),
     )
     shipped = dists | ({"web-ifc"} if "fem-viewer" in viewers else set())

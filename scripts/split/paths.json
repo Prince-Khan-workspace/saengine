@@ -169,6 +169,9 @@
 			"scripts/ci/ts-import-baseline.json",
 			"scripts/installer/",
 			"scripts/signing/",
+			"scripts/split/assemble.py",
+			"scripts/split/paths.json",
+			"scripts/split/split_paths.py",
 			"workbench/",
 			"workbench/src/vs/workbench/contrib/saengineFeedback/",
 			"workbench/src/vs/workbench/contrib/saengineModel/",
@@ -286,6 +289,10 @@
 			"workbench/src/vs/workbench/contrib/saengineProject/browser/exports.*",
 			"workbench/src/vs/workbench/contrib/saengineProject/browser/exportsEditor.*",
 			"workbench/src/vs/workbench/contrib/saengineProject/browser/importReport*",
+			"workbench/src/vs/workbench/contrib/saengineProject/browser/media/drawings.css",
+			"workbench/src/vs/workbench/contrib/saengineProject/browser/media/exportsEditor.css",
+			"workbench/src/vs/workbench/contrib/saengineProject/browser/media/importReport.css",
+			"workbench/src/vs/workbench/contrib/saengineProject/browser/media/newBuilding.css",
 			"workbench/src/vs/workbench/contrib/saengineProject/browser/newBuilding*",
 			"workbench/src/vs/workbench/contrib/saengineProject/browser/revitLink*",
 			"workbench/src/vs/workbench/contrib/saengineProject/browser/structuralImport*",
@@ -306,6 +313,8 @@
 	"old": {
 		"core": [
 			"python/src/saengine/boq/costing.py",
+			"python/src/saengine/boq/data/carbon-factors.json",
+			"python/src/saengine/boq/data/rates-sample.json",
 			"python/src/saengine/boq/precast.py",
 			"python/src/saengine/drawings/bbs.py",
 			"python/src/saengine/drawings/detailing.py",
@@ -391,6 +400,29 @@
 		],
 		"shell": [
 			"workbench/src/vs/workbench/contrib/saengineLibrary/browser/media/modelEditors.css"
+		],
+		"saengine": [
+			".gitmodules",
+			"extensions/",
+			"point/",
+			"pyproject.toml",
+			"python/src/saengine/design/connection_fe.py",
+			"python/src/saengine/design/cost_optimisation.py",
+			"python/src/saengine/design/footing.py",
+			"python/src/saengine/design/proposal.py",
+			"python/src/saengine/design/steel_sizing.py",
+			"python/src/saengine/library/architecture_ifc.py",
+			"python/src/saengine/library/ifc.py",
+			"python/src/saengine/library/ifc_fabrication.py",
+			"python/src/saengine/library/ifc_rebar.py",
+			"python/src/saengine/library/ifc_structural.py",
+			"python/src/saengine/project/phasing.py",
+			"src/",
+			"tests/",
+			"third_party/opensees-studio",
+			"uniform/",
+			"videos/",
+			"workbench/src/vs/workbench/contrib/structuralEngineering/"
 		]
 	}
 }

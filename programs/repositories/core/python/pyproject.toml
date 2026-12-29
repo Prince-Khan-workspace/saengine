@@ -1,0 +1,81 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+# The shared core alone, to work on it and test it. No program is built with this file: each brings
+# its own list of packages (programs/<id>/pyproject.toml), usually a shorter one.
+[project]
+name = "saengine"
+dynamic = ["version"]  # saengine.__version__
+description = "The Python library that the programs of the SAEngine suite share."
+license = "AGPL-3.0-only"
+requires-python = "==3.12.*"  # OpenSeesPy 3.8 Windows builds link python312.dll
+dependencies = [
+    # Ground motions, spectra, the result store. Installed from third_party. OpenSees and HDF5.
+    "opensees-studio[run]",
+    "pydantic>=2.5",
+    "pygls>=2.1,<3",
+    "numpy>=1.26",
+    "scipy>=1.11",  # section solving, terrain surfaces (BSD-3-Clause)
+    "shapely>=2,<3",  # outlines and areas (BSD-3-Clause)
+    "sectionproperties>=3.10,<4",  # section constants of object profiles (MIT)
+    "concreteproperties>=0.8,<0.9",  # RC section capacities for the design checks (MIT)
+    "networkx>=3,<4",  # routes of pipes and ducts (BSD-3-Clause)
+    "dulwich>=1.2.17,<1.3",  # the project's version history in git (Apache-2.0; dual-licensed, used under Apache-2.0)
+    "pyproj>=3.8,<3.9",  # site coordinates (MIT; PROJ inside)
+    "openpyxl>=3.1,<4",  # Excel tables (MIT)
+    # Readers of drawings, models and scans that the floor plan and object library use.
+    "ezdxf>=1.3,<2",  # DXF (MIT)
+    "ifcopenshell>=0.8,<1",  # IFC (LGPL-3.0)
+    "rhino3dm>=8.17,<9",  # Rhino .3dm (MIT)
+    "pypdf>=5,<7",  # PDF underlays (BSD-3-Clause)
+    "lazrs>=0.8,<0.9",  # LAZ point clouds (MIT)
+    "pye57>=0.4,<0.5",  # E57 point clouds (MIT; libE57Format inside, BSL-1.0)
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.dynamic]
+version = { attr = "saengine.__version__" }
+
+[tool.setuptools.package-data]
+"saengine.codes" = [
+    "packs/*/pack.json",
+    "packs/*/data/*.json",
+    "packs/*/*.md",
+    "packs/*/*.png",
+    "packs/*/templates/*.json",
+    "packs/*/spec.json",
+    "schemas/*.json",
+    "generic/pack.json",
+    "generic/data/*.json",
+]
+"saengine.library" = ["data/*.json", "keynotes.json"]  # input guardrails and drawing keynotes
+"saengine.i18n" = ["*.json"]
+"saengine.features" = ["index.json"]  # feature id -> module
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: end-to-end runs of several minutes (Run All on the sample)"]
+# Tests in the core's files that also need another program's modules or tests. They run in saengine;
+# each goes from this list when it moves to a file of the program it needs.
+addopts = [
+    "--deselect=tests/test_cold_formed_purlins.py::test_purlins_girts_ribbon_feature",  # fem
+    "--deselect=tests/test_feature_bindings.py::test_a_feature_that_may_write_files_is_known_from_its_code",  # fem
+    "--deselect=tests/test_project_archive.py::test_footings_of_a_placeholder_substructure_are_migrated_on_import",  # substructure
+    "--deselect=tests/test_shell_buckling.py::test_not_covered_on_the_default_pack",  # fem
+    "--deselect=tests/test_store.py::test_formats_are_those_of_the_models",  # every part's models
+    "--deselect=tests/test_timber_joints_serviceability.py::test_ribbon_feature_says_not_covered_on_the_default_pack",  # fem
+    "--deselect=tests/test_units.py::test_bbs_csv_si_unchanged_and_us",  # drawings
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint.isort]
+known-first-party = ["saengine", "tests"]  # also the tests of the programs, which are not here

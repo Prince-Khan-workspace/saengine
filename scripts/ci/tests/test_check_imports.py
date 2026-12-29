@@ -52,6 +52,17 @@ def test_finds_every_form_of_import(package):
     assert rule.wrong_way() == {"soil.a -> fem", "soil.b -> actions.jobs", "soil.c -> fem"}
 
 
+def test_a_program_that_is_not_here_counts_too(package):
+    write(package, "library/a.py", "from saengine.bim import importer\n")
+    write(package, "library/b.py", "def f():\n    from saengine import hvac, __version__\n")
+    write(package, "library/c.py", "from saengine.boq.costs import total\nimport saengine.units\n")
+    assert rule.wrong_way() == {
+        "library.a -> bim",
+        "library.b -> hvac",
+        "library.c -> boq.costs",
+    }
+
+
 def test_shared_code_and_tools(package):
     write(package, "library/a.py", "from saengine.soil import x\n")
     write(package, "cli/a.py", "from saengine.soil import x\nfrom saengine.fem import y\n")

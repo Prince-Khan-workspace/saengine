@@ -6,7 +6,8 @@
 
 Every module of ``python/src/saengine`` belongs to the shared core, to one program, or to the tools
 (command line and verification, which may import anything). Shared code imports only shared code; a
-program imports shared code and itself. Imports inside functions count too.
+program imports shared code and itself. Imports inside functions count too, and so does an import
+of a program that is not here: the core's repository and an assembled tree have only their own.
 
 ``import-baseline.json`` lists the wrong-way imports that existed when the rule started, as
 "importing module -> imported module". A new one fails. A repaired one that is still listed fails
@@ -182,7 +183,7 @@ def imports_of(path: Path, package: Path, modules: set[str]) -> set[str]:
                 # "from saengine.rpc import jobs" imports the module jobs; "from saengine.units
                 # import mm" a name of the module units.
                 full = ".".join([*base, alias.name])
-                found.add(full if full in modules else ".".join(base))
+                found.add(full if full in modules or full in OWNERS else ".".join(base))
     return found - {name}
 
 
@@ -195,7 +196,7 @@ def wrong_way(package: Path = PACKAGE) -> set[str]:
         source = module_name(file, package)
         source_owner = owner(source)
         for target in imports_of(file, package, modules):
-            if target in modules and not allowed(source_owner, owner(target)):
+            if not allowed(source_owner, owner(target)):
                 found.add(f"{source} -> {target}")
     return found
 

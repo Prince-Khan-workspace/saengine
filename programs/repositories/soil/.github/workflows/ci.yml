@@ -1,0 +1,181 @@
+# SAEngine Soil, put together from this repository and the commits of the core and the shell in
+# suite.lock.json. This file is edited in saengine (programs/repositories/soil).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      setup:
+        description: Also build the setup (kept with the run, not released)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# A newer push cancels the run it supersedes; a run started by hand is left alone.
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Ruff, import rules, tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TREE: ${{ github.workspace }}/../soil  # must lie outside the checkout
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0  # assemble.py compares with the exported commit
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            suite.lock.json
+            programs/soil/pyproject.toml
+
+      - name: Put the program together
+        run: |
+          python scripts/fetch_pins.py
+          python .pins/shell/scripts/split/assemble.py --program soil --checkout . --out "$TREE"
+
+      - name: Install Soil's Python (pinned like the setup)
+        run: |
+          cd "$TREE"
+          python -m pip install -c scripts/installer/constraints.txt -e third_party/opensees-studio -e "python[dev]"
+
+      - name: Ruff and the import rules
+        run: |
+          cd "$TREE"
+          python -m ruff check python
+          python -m ruff format --check python
+          python "$TREE/scripts/ci/check_imports.py"
+          python "$TREE/scripts/ci/check_ts_imports.py"
+
+      # The core's tests run in its own repository.
+      - name: Soil's tests
+        run: |
+          tests=$(git ls-files 'python/tests/*test_*.py' | sed 's#^python/##')
+          cd "$TREE/python"
+          python -m pytest -q --durations=15 $tests
+
+  setup:
+    name: Setup
+    if: github.event_name == 'workflow_dispatch' && inputs.setup
+    needs: test
+    runs-on: windows-2022  # newer images have no Visual Studio 2022
+    timeout-minutes: 300
+    env:
+      NPM_ARCH: x64
+      VSCODE_ARCH: x64
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python (for the scripts and node-gyp)
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+
+      - name: Put the program together
+        shell: pwsh
+        run: |
+          python scripts/fetch_pins.py; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # It must lie outside the checkout.
+          $tree = Join-Path (Split-Path $env:GITHUB_WORKSPACE) 'soil'
+          python .pins/shell/scripts/split/assemble.py --program soil --checkout . --out $tree
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Add-Content -Path $env:GITHUB_ENV -Value "TREE=$tree"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: ../soil/workbench/.nvmrc
+
+      # node-gyp builds the native modules with the newest Visual Studio it finds and the first
+      # Python on PATH unless told otherwise; pin both, and fail in seconds (not after 20 minutes
+      # of npm ci) when the image has no VS 2022 x64 toolset with delayimp.lib.
+      - name: C++ build tools for node-gyp
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          & $vswhere -products '*' -format text -nologo | Select-String 'displayName|installationVersion|installationPath'
+          $vs = & $vswhere -products '*' -version '[17.0,18.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'No Visual Studio 2022 with the x64 C++ tools (VC.Tools.x86.x64) on this runner.' }
+          $libs = @(Get-ChildItem -Path (Join-Path $vs 'VC\Tools\MSVC') -Filter delayimp.lib -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Directory.Name -eq 'x64' -and $_.Directory.Parent.Name -eq 'lib' })
+          $libs | ForEach-Object { Write-Host "delayimp.lib: $($_.FullName)" }
+          if ($libs.Count -eq 0) { throw "Visual Studio 2022 at $vs has no MSVC lib\x64\delayimp.lib." }
+          # #275: node-gyp's MSBuild still did not find delayimp.lib (LNK1181) on windows-2022:
+          # build in the x64 developer environment, whose LIB holds the MSVC and SDK lib folders.
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          $vars = cmd /c "`"$vcvars`" >nul && set"
+          if ($LASTEXITCODE -ne 0) { throw "vcvars64.bat failed ($LASTEXITCODE)." }
+          foreach ($line in $vars) {
+            if ($line -match '^(?<name>LIB|LIBPATH|INCLUDE|PATH|VCINSTALLDIR|VCToolsInstallDir|VCToolsVersion|WindowsSdkDir|WindowsSDKVersion|UCRTVersion|UniversalCRTSdkDir|VSINSTALLDIR|VisualStudioVersion)=(?<value>.*)$') {
+              Add-Content -Path $env:GITHUB_ENV -Value "$($Matches.name)=$($Matches.value)"
+            }
+          }
+          Write-Host "LIB: $(($vars | Where-Object { $_ -like 'LIB=*' }) -replace '^LIB=', '')"
+          Add-Content -Path $env:GITHUB_ENV -Value 'npm_config_msvs_version=2022'
+          Add-Content -Path $env:GITHUB_ENV -Value "npm_config_python=$(Join-Path $env:pythonLocation 'python.exe')"
+
+      - name: npm ci (workbench)
+        shell: pwsh
+        working-directory: ${{ env.TREE }}\workbench
+        timeout-minutes: 75
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location build
+          npm ci; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          # As Code - OSS's Windows CI: the preinstall step first, so that native modules build
+          # against the patched Electron headers.
+          node build/npm/preinstall.ts; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          for ($i = 1; $i -le 3; $i++) {
+            npm ci
+            if ($LASTEXITCODE -eq 0) { break }
+            if ($i -eq 3) { exit 1 }
+            Start-Sleep -Seconds 10
+          }
+        env:
+          npm_config_arch: ${{ env.NPM_ARCH }}
+          npm_config_foreground_scripts: 'true'
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+          # #275, see release.yml: the C++ targets link with the LIB set above.
+          UseEnv: 'true'
+
+      - name: Build the setup
+        shell: powershell
+        timeout-minutes: 150
+        run: '& "$env:TREE\scripts\build-installer.ps1" -MinFreeGB 12'
+
+      - name: Keep the setup
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: SAEngine-Soil-setup
+          path: |
+            ${{ env.TREE }}\dist\SAEngine-Soil-x64-user-setup-*.exe
+            ${{ env.TREE }}\dist\SAEngine-Soil-x64-user-setup-*.exe.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Smoke test (silent install, bundled Python, app start, uninstall)
+        shell: powershell
+        timeout-minutes: 30
+        run: |
+          $setup = Get-ChildItem "$env:TREE\dist" -Filter 'SAEngine-Soil-x64-user-setup-*.exe'
+          & "$env:TREE\scripts\installer\smoke-test.ps1" -Setup $setup.FullName

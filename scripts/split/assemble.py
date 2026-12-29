@@ -4,6 +4,7 @@
     python scripts/split/assemble.py --program soil --out <folder>                # from HEAD
     python scripts/split/assemble.py --program soil --out <folder> --commit <ref>
     python scripts/split/assemble.py --program soil --out <folder> --worktree     # local use
+    python .pins/shell/scripts/split/assemble.py --program soil --out <folder> --checkout .
 
 The tree has today's folder layout with the files of the other programs missing: the shared core,
 the shared interface (for a program with screens) and the program's own files, as paths.json lists
@@ -20,6 +21,11 @@ packages in package.json) keep only what the tree has. ``split.json`` at the roo
 the tree was made from. The result is committed in a git repository of its own in the folder, since
 the build ships only files that git tracks. The same commit always gives the same tree and commit.
 
+The last form runs in the program's own repository and needs no saengine: the shared files come from
+the commits that its suite.lock.json names, fetched into .pins by scripts/fetch_pins.py, and the
+program's own from the commit that is checked out. It gives the same files, except split.json. A
+file that was edited there instead of in saengine is refused.
+
 The source checkout is only read. A folder that is not empty is refused, unless an earlier run made
 it for the same program and nothing in it was edited or committed since; then only what differs is
 written, and what git ignores there (installed packages, build output) stays.
@@ -28,6 +34,7 @@ written, and what git ignores there (installed packages, build output) stays.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import shutil
@@ -35,7 +42,7 @@ import stat
 import subprocess
 import sys
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -70,6 +77,9 @@ PACKAGE = "workbench/package.json"
 PACKAGE_LOCK = "workbench/package-lock.json"
 VIEWERS = "packages/"
 SCREENS = "workbench/src/vs/workbench/"
+#: In a program's own repository: the commits it is built from, and the folder they are fetched to.
+LOCK = "suite.lock.json"
+PINS = ".pins"
 SCREEN_LISTS = ("saengine.programs.common.ts", "saengine.programs.desktop.ts")
 
 
@@ -115,6 +125,7 @@ class Source:
     modified: bool
     #: Where git finds the objects of an uncommitted tree.
     env: dict
+    url: str = SOURCE_URL
 
     def entries(self) -> dict[str, tuple[str, str]]:
         """Path -> (mode, object id) of every file."""
@@ -143,6 +154,67 @@ class Source:
             at = start + int(size) + 1
         return files
 
+    def chosen(self, program: str) -> dict[str, tuple[str, str]]:
+        """The files of the program's tree, as entries() gives them."""
+        everything = self.entries()
+        paths = self._paths(everything)
+        if program not in paths.programs:
+            raise AssembleError(f"{PATHS} has no program {program}: {', '.join(paths.programs)}.")
+        try:
+            return {path: everything[path] for path in paths.files(program, everything)}
+        except split_paths.UnknownFile as error:
+            raise AssembleError(str(error)) from None
+
+    def origin(self, program: str) -> dict:
+        """What split.json says about where the files come from."""
+        source = {"repository": self.url, "commit": self.commit, "modified": self.modified}
+        groups = self._paths(self.entries()).programs[program]
+        return {"source": source, "commits": {group: self.commit for group in groups}}
+
+    def _paths(self, everything: dict[str, tuple[str, str]]) -> split_paths.PathList:
+        if PATHS not in everything:
+            raise AssembleError(f"{self.commit} has no {PATHS}.")
+        [listing] = self.read({PATHS: everything[PATHS]}).values()
+        return split_paths.PathList(json.loads(listing.data))
+
+
+@dataclass(frozen=True)
+class Suite:
+    """The commit checked out in a program's own repository, with the ones its lock file names."""
+
+    own: Source
+    #: Every repository of the lock file, the program's own included.
+    repositories: dict[str, Source]
+    #: The files each of those in the tree brings.
+    parts: dict[str, dict[str, tuple[str, str]]]
+
+    commit = property(lambda self: self.own.commit)
+    time = property(lambda self: self.own.time)
+    modified = property(lambda self: self.own.modified)
+    url = property(lambda self: self.own.url)
+
+    def chosen(self, _program: str) -> dict[str, tuple[str, str]]:
+        found: dict[str, tuple[str, str]] = {}
+        for name, entries in self.parts.items():
+            if twice := found.keys() & entries.keys():
+                raise AssembleError(f"{min(twice)} is in {name} and in another repository.")
+            found |= entries
+        return found
+
+    def read(self, wanted: dict[str, tuple[str, str]]) -> Files:
+        files: Files = {}
+        for name, entries in self.parts.items():
+            files |= self.repositories[name].read({p: e for p, e in wanted.items() if p in entries})
+        return files
+
+    def origin(self, _program: str) -> dict:
+        source = {"repository": self.url, "commit": self.commit, "modified": self.modified}
+        return {
+            "source": source,
+            "commits": {name: r.commit for name, r in self.repositories.items()},
+            "repositories": {name: r.url for name, r in self.repositories.items()},
+        }
+
 
 def open_source(repo: Path, ref: str, worktree: bool, scratch: Path) -> Source:
     commit = git(repo, "rev-parse", "--verify", f"{ref}^{{commit}}").decode().strip()
@@ -165,6 +237,59 @@ def open_source(repo: Path, ref: str, worktree: bool, scratch: Path) -> Source:
     git(repo, "add", "--all", "--", ":/", env=env)
     tree = git(repo, "write-tree", env=env).decode().strip()
     return Source(repo, commit, time, tree, tree != committed, env)
+
+
+def open_suite(checkout: Path, program: str, scratch: Path) -> Suite:
+    own = open_source(checkout, "HEAD", False, scratch)
+    here = own.entries()
+    if LOCK not in here:
+        raise AssembleError(f"{checkout} has no {LOCK} in its commit {own.commit}.")
+    lock = json.loads(own.read({LOCK: here[LOCK]})[LOCK].data)
+    if lock["program"] != program:
+        raise AssembleError(f"{checkout} is the repository of {lock['program']}, not of {program}.")
+    # The list beside this file, which is the pinned shell's.
+    paths = split_paths.load()
+    pins = lock["repositories"]
+    if missing := set(paths.programs[program]) - pins.keys():
+        raise AssembleError(f"{LOCK} does not name {', '.join(sorted(missing))}.")
+
+    repositories = {}
+    for name, pin in pins.items():
+        folder = checkout if name == program else checkout / PINS / name
+        try:
+            if not (folder / ".git").exists():  # git would take the repository around it
+                raise AssembleError(f"{folder} is no repository.")
+            repositories[name] = open_source(folder, pin["commit"], False, scratch)
+            # This script and the build scripts are run from there.
+            if name != program and (
+                (head := git(folder, "rev-parse", "HEAD").decode().strip()) != pin["commit"]
+            ):
+                raise AssembleError(f"{folder} is at {head}.")
+        except AssembleError as error:
+            how = (
+                "fetch the whole history of this repository"
+                if name == program
+                else "run scripts/fetch_pins.py"
+            )
+            raise AssembleError(f"{name} {pin['commit']} is not here: {how}.\n{error}") from None
+        repositories[name] = replace(repositories[name], url=pin["repository"])
+
+    # The lock names the export that this checkout has, so that an edit made here shows.
+    exported = repositories[program].entries()
+    edited = {path for path, entry in exported.items() if here.get(path) != entry}
+    for path in here.keys() - exported.keys():
+        with contextlib.suppress(split_paths.UnknownFile):
+            if paths.owner(path) == program:
+                edited.add(path)
+    if edited:
+        raise AssembleError(
+            "These files are edited in saengine and come here with an export. Make the change "
+            "there and undo it here:\n" + "\n".join(sorted(edited))
+        )
+    own = replace(own, url=pins[program]["repository"])
+    repositories[program] = own
+    parts = {name: repositories[name].entries() for name in paths.programs[program]}
+    return Suite(own, repositories, parts | {program: exported})
 
 
 # ---- the program's own files over the shared ones ------------------------------------------------
@@ -270,25 +395,14 @@ def lay_program(files: Files, own: Files, definition: dict) -> None:
             files[place] = Entry(entry.data, files[place].executable)
 
 
-def build(source: Source, program: str) -> Files:
+def build(source: Source | Suite, program: str) -> Files:
     """Every file of the program's tree."""
-    everything = source.entries()
-    [listing] = source.read({PATHS: everything[PATHS]}).values() if PATHS in everything else [None]
-    if listing is None:
-        raise AssembleError(f"{source.commit} has no {PATHS}.")
-    paths = split_paths.PathList(json.loads(listing.data))
-    if program not in paths.programs:
-        raise AssembleError(f"{PATHS} has no program {program}: {', '.join(paths.programs)}.")
-    try:
-        chosen = paths.files(program, everything)
-    except split_paths.UnknownFile as error:
-        raise AssembleError(str(error)) from None
+    chosen = source.chosen(program)
     folder = f"programs/{program}/"
-    own = {p.removeprefix(folder): e for p, e in everything.items() if p.startswith(folder)}
-    if "program.json" not in own:
+    if f"{folder}program.json" not in chosen:
         raise AssembleError(f"{folder}program.json is missing.")
-    files = source.read({path: everything[path] for path in chosen})
-    laid = source.read(own)
+    files = source.read(chosen)
+    laid = {p.removeprefix(folder): e for p, e in files.items() if p.startswith(folder)}
     definition = json.loads(laid["program.json"].data)
     if definition["id"] != program:
         raise AssembleError(f"{folder}program.json is for {definition['id']}.")
@@ -300,12 +414,7 @@ def build(source: Source, program: str) -> Files:
             {
                 "program": program,
                 "version": definition["version"],
-                "source": {
-                    "repository": SOURCE_URL,
-                    "commit": source.commit,
-                    "modified": source.modified,
-                },
-                "commits": {group: source.commit for group in paths.programs[program]},
+                **source.origin(program),
             }
         )
     )
@@ -411,7 +520,7 @@ def mark(out: Path, program: str, complete: bool) -> None:
     (out / ".git" / MARKER).write_text(text + "\n", encoding="utf-8")
 
 
-def commit(out: Path, files: Files, source: Source, message: str) -> str:
+def commit(out: Path, files: Files, source: Source | Suite, message: str) -> str:
     """Commits exactly ``files``; ignored files that git tracks in the source are tracked here."""
     git(out, "read-tree", "--empty")
     names = "\0".join(files).encode("utf-8")
@@ -428,11 +537,14 @@ def commit(out: Path, files: Files, source: Source, message: str) -> str:
 
 
 def assemble(program: str, out: Path, *, repo: Path = REPO, ref: str = "HEAD",
-             worktree: bool = False) -> str:  # fmt: skip
+             worktree: bool = False, checkout: Path | None = None) -> str:  # fmt: skip
     """Makes the tree of ``program`` in ``out``; the id of the commit it made there."""
-    out, repo = Path(os.path.abspath(out)), repo.resolve()
+    out, repo = Path(os.path.abspath(out)), (checkout or repo).resolve()
     with tempfile.TemporaryDirectory(prefix="saengine-assemble-") as scratch:
-        source = open_source(repo, ref, worktree, Path(scratch))
+        if checkout:
+            source = open_suite(repo, program, Path(scratch))
+        else:
+            source = open_source(repo, ref, worktree, Path(scratch))
         files = build(source, program)
         before = prepare(out, repo, program)
         mark(out, program, False)
@@ -444,7 +556,7 @@ def assemble(program: str, out: Path, *, repo: Path = REPO, ref: str = "HEAD",
             for path, entry in files.items():
                 (out / path).chmod(0o755 if entry.executable else 0o644)
         state = f"{source.commit}{' with uncommitted changes' if source.modified else ''}"
-        made = commit(out, files, source, f"{program}: assembled from {SOURCE_URL} {state}")
+        made = commit(out, files, source, f"{program}: assembled from {source.url} {state}")
         mark(out, program, True)
     print(f"{len(files)} files of {program} from {state}, {changed} written: {out} ({made})")
     return made
@@ -461,13 +573,24 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
         action="store_true",
         help="take the files as they are now, with uncommitted changes and new files",
     )
+    which.add_argument(
+        "--checkout",
+        type=Path,
+        help="the program's own repository, with the pins of its lock file fetched",
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = arguments(argv)
     try:
-        assemble(args.program, args.out, ref=args.commit, worktree=args.worktree)
+        assemble(
+            args.program,
+            args.out,
+            ref=args.commit,
+            worktree=args.worktree,
+            checkout=args.checkout,
+        )
     except AssembleError as error:
         print(error, file=sys.stderr)
         return 1

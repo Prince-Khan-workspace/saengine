@@ -62,10 +62,15 @@ addopts = [
     "--deselect=tests/test_cold_formed_purlins.py::test_purlins_girts_ribbon_feature",  # design
     "--deselect=tests/test_feature_bindings.py::test_a_feature_that_may_write_files_is_known_from_its_code",  # design
     "--deselect=tests/test_project_archive.py::test_footings_of_a_placeholder_substructure_are_migrated_on_import",  # design
+    "--deselect=tests/test_shell_buckling.py::test_not_covered_on_the_default_pack",  # design
     "--deselect=tests/test_store.py::test_formats_are_those_of_the_models",  # every part's models
+    "--deselect=tests/test_timber_joints_serviceability.py::test_ribbon_feature_says_not_covered_on_the_default_pack",  # design
     "--deselect=tests/test_units.py::test_bbs_csv_si_unchanged_and_us",  # drawings
 ]
 
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+
+[tool.ruff.lint.isort]
+known-first-party = ["saengine", "tests"]  # also the tests of the other programs, which are not here

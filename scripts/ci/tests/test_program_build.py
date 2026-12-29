@@ -67,6 +67,21 @@ def test_notices_of_the_hubs_engine(tmp_path: Path) -> None:
     assert "GEOS" in text and "gmsh" not in text
 
 
+def test_notices_of_a_program_built_from_pins_name_every_repository(tmp_path: Path) -> None:
+    commits = {"core": "a" * 40, "shell": "b" * 40, "soil": "c" * 40}
+    folder = tree(tmp_path / "soil", "soil", commits)
+    split = json.loads((folder / "split.json").read_text(encoding="utf-8"))
+    split["source"] = {"repository": f"{URL}-soil", "commit": "c" * 40, "modified": False}
+    split["repositories"] = {name: f"{URL}-{name}" for name in commits}
+    (folder / "split.json").write_text(json.dumps(split), encoding="utf-8")
+    text = header(folder, {"saengine"})
+    for name, commit in commits.items():
+        assert f"    {URL}-{name} (commit {commit})\n" in text
+    assert f"In a checkout of {URL}-soil at its commit\n    python scripts/fetch_pins.py\n" in text
+    assert ".pins/shell/scripts/split/assemble.py --program soil --checkout . --out" in text
+    assert "--commit <commit>" not in text and "{" not in text
+
+
 def test_single_apps_header_has_every_note() -> None:
     for note in notices.NOTES.values():
         assert notices.HEADER.count(note) == 1
