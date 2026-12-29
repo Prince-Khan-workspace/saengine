@@ -50,6 +50,10 @@ version = { attr = "saengine.__version__" }
     "generic/data/*.json",
 ]
 "saengine.library" = ["data/*.json", "keynotes.json"]  # input guardrails and drawing keynotes
+"saengine.boq" = ["data/*.json"]
+"saengine.special" = ["data/*.json"]
+"saengine.environment" = ["data/*.json"]
+"saengine.importers" = ["data/freecad-profiles.csv", "data/freecad-profiles.LICENSE.txt"]
 "saengine.i18n" = ["*.json"]
 "saengine.features" = ["index.json"]  # feature id -> module: a run imports only its module
 
