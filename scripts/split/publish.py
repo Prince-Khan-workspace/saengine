@@ -569,7 +569,9 @@ def publish(
     git(scratch, "push", "--quiet", url, *push_refs)
     summary["pushed"] = True
     if release:
-        notes = Path(tempfile.mkstemp(suffix=".md")[1])
+        fd, name = tempfile.mkstemp(suffix=".md")
+        os.close(fd)
+        notes = Path(name)
         notes.write_text(release_notes(repo_id, source_commit), encoding="utf-8")
         try:
             result = subprocess.run(
