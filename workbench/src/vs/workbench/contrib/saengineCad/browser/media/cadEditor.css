@@ -788,3 +788,144 @@
 .sa-types-browser .sa-tb-btn-row { display: flex; gap: 8px; margin-top: 4px; }
 .sa-types-browser .sa-tb-btn-row .monaco-button { width: auto; padding: 3px 12px; }
 .sa-types-browser .sa-tb-empty { padding: 16px; color: var(--vscode-descriptionForeground); }
+
+/* ── AutoCAD Architecture In-Canvas Viewport Controls (top-left of 2D canvas) ── */
+.saengine-cad-editor .acad-viewport-controls {
+	position: absolute;
+	top: 8px;
+	left: 10px;
+	z-index: 6;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 6px;
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--vscode-editorWidget-background, #1e242b) 88%, transparent);
+	border: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.35));
+	backdrop-filter: blur(4px);
+	font-size: 11px;
+	font-family: var(--monaco-monospace-font, monospace);
+	color: var(--vscode-foreground);
+	user-select: none;
+}
+
+.saengine-cad-editor .acad-vp-tag {
+	color: var(--vscode-textLink-foreground, #3794ff);
+	font-weight: 600;
+	padding: 0 2px;
+}
+
+.saengine-cad-editor .acad-vp-select {
+	appearance: auto;
+	background: transparent;
+	color: var(--vscode-textLink-foreground, #3794ff);
+	border: 1px solid transparent;
+	border-radius: 2px;
+	font-size: 11px;
+	font-family: inherit;
+	font-weight: 600;
+	padding: 1px 4px;
+	cursor: pointer;
+	outline: none;
+}
+
+.saengine-cad-editor .acad-vp-select:hover,
+.saengine-cad-editor .acad-vp-select:focus {
+	background: var(--vscode-toolbar-hoverBackground, rgba(255, 255, 255, 0.08));
+	border-color: var(--vscode-focusBorder, #007fd4);
+}
+
+.saengine-cad-editor .acad-vp-select option {
+	background: var(--vscode-dropdown-background, #252526);
+	color: var(--vscode-dropdown-foreground, #cccccc);
+}
+
+.saengine-cad-editor .acad-vp-btn {
+	background: transparent;
+	border: 1px solid transparent;
+	border-radius: 2px;
+	color: var(--vscode-descriptionForeground, #cccccc);
+	font-size: 11px;
+	font-family: inherit;
+	padding: 1px 6px;
+	cursor: pointer;
+}
+
+.saengine-cad-editor .acad-vp-btn:hover {
+	background: var(--vscode-toolbar-hoverBackground, rgba(255, 255, 255, 0.1));
+	color: var(--vscode-foreground);
+}
+
+.saengine-cad-editor .acad-vp-btn.active {
+	background: var(--vscode-inputOption-activeBackground, rgba(0, 127, 212, 0.25));
+	color: var(--vscode-inputOption-activeForeground, #ffffff);
+	border-color: var(--vscode-focusBorder, #007fd4);
+	font-weight: 600;
+}
+
+/* ── AutoCAD Architecture Model / Layout Tab Strip (above bottom CAD bar) ── */
+.saengine-cad-editor.with-layout-tabs .cad-host,
+.saengine-cad-editor.with-layout-tabs .cad-3d-pane,
+.saengine-cad-editor.with-layout-tabs .cad-split-sash {
+	bottom: 50px;
+}
+
+.saengine-cad-editor .acad-layout-tabs {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 26px;
+	height: 24px;
+	z-index: 5;
+	display: flex;
+	align-items: flex-end;
+	gap: 2px;
+	padding: 0 6px;
+	background: var(--vscode-editorGroupHeader-tabsBackground, #252526);
+	border-top: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.25));
+	overflow-x: auto;
+	overflow-y: hidden;
+	scrollbar-width: none;
+	user-select: none;
+	box-sizing: border-box;
+}
+
+.saengine-cad-editor .acad-layout-tabs::-webkit-scrollbar {
+	display: none;
+}
+
+.saengine-cad-editor .acad-layout-tab {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 20px;
+	padding: 0 10px;
+	border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.28));
+	border-bottom: none;
+	border-radius: 3px 3px 0 0;
+	background: var(--vscode-tab-inactiveBackground, transparent);
+	color: var(--vscode-tab-inactiveForeground, var(--vscode-descriptionForeground));
+	font-size: 11px;
+	font-family: var(--monaco-monospace-font, monospace);
+	white-space: nowrap;
+	cursor: pointer;
+	outline: none;
+}
+
+.saengine-cad-editor .acad-layout-tab:hover {
+	background: var(--vscode-toolbar-hoverBackground, rgba(255, 255, 255, 0.08));
+	color: var(--vscode-foreground);
+}
+
+.saengine-cad-editor .acad-layout-tab.active {
+	background: var(--vscode-editor-background, #1e1e1e);
+	color: var(--vscode-tab-activeForeground, var(--vscode-foreground));
+	border-top: 2px solid var(--vscode-focusBorder, #007fd4);
+	font-weight: 600;
+}
+
+.saengine-cad-editor .acad-layout-tab.acad-layout-add {
+	padding: 0 7px;
+	font-weight: 700;
+	opacity: 0.85;
+}

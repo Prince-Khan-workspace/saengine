@@ -164,6 +164,10 @@ export class ArchCadBar extends Disposable {
 		return this.displayOptions;
 	}
 
+	toggleDisplayOption(key: keyof IArchDisplayOptions): void {
+		this.toggleDisplay(key);
+	}
+
 	focusCommand(initialChar?: string): void {
 		this.cmdInput.focus();
 		if (initialChar) {

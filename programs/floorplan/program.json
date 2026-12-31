@@ -77,7 +77,7 @@
 			"dulwich"
 		]
 	},
-	"viewers": ["cad-editor", "fem-viewer"],
+	"viewers": ["cad-editor", "fem-viewer", "bim-kernel", "arch-planner"],
 	"extensions": [
 		"configuration-editing",
 		"json",

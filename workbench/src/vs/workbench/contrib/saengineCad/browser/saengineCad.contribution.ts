@@ -28,7 +28,7 @@ import { IEditorService } from '../../../services/editor/common/editorService.js
 import { IEditorResolverService, RegisteredEditorPriority } from '../../../services/editor/common/editorResolverService.js';
 import { IWorkspaceContextService } from '../../../../platform/workspace/common/workspace.js';
 import { ISaengineProjectService, PROJECT_PARTS, partById } from '../../../services/saengineProject/common/saengineProject.js';
-import { registerRibbonItemHint, RibbonButtonSize, RibbonMenus } from '../../saengineRibbon/browser/ribbonRegistry.js';
+import { ARCHITECTURE_WHEN, registerRibbonGroupLabel, registerRibbonItemHint, RibbonButtonSize, RibbonMenus } from '../../saengineRibbon/browser/ribbonRegistry.js';
 import { CadEditorPane } from './cadEditor.js';
 import { CadEditorInput, CadEditorInputSerializer } from './cadEditorInput.js';
 import { VSBuffer } from '../../../../base/common/buffer.js';
@@ -468,6 +468,26 @@ registerPlanCommand('saengine.floorPlan.workbook.export', localize2('plan.rib.ex
 registerPlanCommand('saengine.floorPlan.workbook.import', localize2('plan.rib.impXlsxTitle', "Import Floor Plan from Excel..."), localize('plan.rib.impXlsx', "Import Excel"), Codicon.cloudDownload, RibbonMenus.Plan, '5_ModelData', 5, 'small', e => e.importWorkbook());
 
 
+// AutoCAD Architecture ribbon group labels
+for (const [key, label] of [
+	['Build', localize('arch.grp.build', "Build")],
+	['RoomsAndRoofs', localize('arch.grp.roomsRoofs', "Rooms & Roofs")],
+	['SectionElevation', localize('arch.grp.secElev', "Section & Elevation")],
+	['ComponentsAndMass', localize('arch.grp.compMass', "Components & 3D")],
+	['TypesAndImport', localize('arch.grp.typesImport', "Library & Import")],
+	['ArchImport', localize('arch.grp.archImport', "Import")],
+	['ArchContent', localize('arch.grp.archContent', "Content & Library")],
+	['ArchDetailing', localize('arch.grp.archDetailing', "Dimensions & Tags")],
+	['ArchSchedules', localize('arch.grp.archSchedules', "Schedules & Index")],
+	['ArchModelViews', localize('arch.grp.archModelViews', "Model Views")],
+	['ArchElevations', localize('arch.grp.archElevations', "Building Elevations")],
+	['ArchViewports', localize('arch.grp.archViewports', "Viewport & 3D")],
+	['ArchSheetSet', localize('arch.grp.archSheetSet', "Sheet Set")],
+	['ArchPlotExport', localize('arch.grp.archPlotExport', "Plot & Export")],
+] as const) {
+	registerRibbonGroupLabel(key, label);
+}
+
 function registerArchCommand(
 	id: string,
 	title: ReturnType<typeof localize2>,
@@ -477,17 +497,19 @@ function registerArchCommand(
 	order: number,
 	size: RibbonButtonSize,
 	runWithEditor: (editor: ArchitectureEditor) => Promise<void> | void,
+	menuId: MenuId = RibbonMenus.Architecture,
+	when = menuId === RibbonMenus.Architecture ? undefined : ARCHITECTURE_WHEN,
 ): void {
 	registerAction2(class extends Action2 {
 		constructor() {
 			super({
 				id,
 				title,
-				category: localize2('saengine.bimCategory', "BIM"),
+				category: localize2('saengine.bimCategory', "Architecture"),
 				icon,
 				f1: false,
 				precondition: projectOpen,
-				menu: { id: RibbonMenus.Architecture, group, order },
+				menu: { id: menuId, group, order, ...(when ? { when } : {}) },
 			});
 		}
 
@@ -498,33 +520,81 @@ function registerArchCommand(
 			}
 		}
 	});
-	registerRibbonItemHint(id, { size, label: shortLabel }, RibbonMenus.Architecture);
+	registerRibbonItemHint(id, { size, label: shortLabel }, menuId);
 }
 
+// ── Architecture [ARCH] tab (AutoCAD Architecture Build + Modify + Views) ──
 for (const [group, order, tool, title, shortLabel, icon, size] of [
-	['1_Build', 1, 'select', localize2('arch.rib.selectTitle', "Select Architectural Element"), localize('arch.rib.select', "Select"), Codicon.inspect, 'small'],
-	['1_Build', 2, 'wall', localize2('arch.rib.wallTitle', "Draw Wall"), localize('arch.rib.wall', "Wall"), Codicon.splitHorizontal, 'large'],
-	['1_Build', 3, 'door', localize2('arch.rib.doorTitle', "Place Door"), localize('arch.rib.door', "Door"), Codicon.signIn, 'large'],
-	['1_Build', 4, 'window', localize2('arch.rib.windowTitle', "Place Window"), localize('arch.rib.window', "Window"), Codicon.window, 'large'],
-	['1_Build', 5, 'curtainWall', localize2('arch.rib.curtainTitle', "Draw Curtain Wall"), localize('arch.rib.curtain', "Curtain Wall"), Codicon.layoutPanelJustify, 'small'],
+	['1_Build', 1, 'wall', localize2('arch.rib.wallTitle', "Draw Wall (W)"), localize('arch.rib.wall', "Wall"), Codicon.splitHorizontal, 'large'],
+	['1_Build', 2, 'door', localize2('arch.rib.doorTitle', "Place Door (DR)"), localize('arch.rib.door', "Door"), Codicon.signIn, 'large'],
+	['1_Build', 3, 'window', localize2('arch.rib.windowTitle', "Place Window (WN)"), localize('arch.rib.window', "Window"), Codicon.window, 'large'],
+	['1_Build', 4, 'curtainWall', localize2('arch.rib.curtainTitle', "Draw Curtain Wall"), localize('arch.rib.curtain', "Curtain Wall"), Codicon.layoutPanelJustify, 'small'],
+	['1_Build', 5, 'select', localize2('arch.rib.selectTitle', "Select Architectural Element"), localize('arch.rib.select', "Select"), Codicon.inspect, 'small'],
 	['1_Build', 6, 'delete', localize2('arch.rib.deleteTitle', "Delete Element Tool"), localize('arch.rib.delete', "Delete"), Codicon.trash, 'small'],
-	['2_RoomsAndRoofs', 1, 'room', localize2('arch.rib.roomTitle', "Place Room"), localize('arch.rib.room', "Room"), Codicon.symbolNamespace, 'large'],
-	['2_RoomsAndRoofs', 2, 'separator', localize2('arch.rib.sepTitle', "Draw Room Separator"), localize('arch.rib.sep', "Separator"), Codicon.dash, 'small'],
-	['2_RoomsAndRoofs', 3, 'ceiling', localize2('arch.rib.ceilTitle', "Place Ceiling"), localize('arch.rib.ceil', "Ceiling"), Codicon.layers, 'small'],
-	['2_RoomsAndRoofs', 4, 'roof', localize2('arch.rib.roofTitle', "Draw Roof"), localize('arch.rib.roof', "Roof"), Codicon.home, 'large'],
+	['2_RoomsAndRoofs', 1, 'room', localize2('arch.rib.roomTitle', "Place Room (RM)"), localize('arch.rib.room', "Room"), Codicon.symbolNamespace, 'large'],
+	['2_RoomsAndRoofs', 2, 'roof', localize2('arch.rib.roofTitle', "Draw Roof"), localize('arch.rib.roof', "Roof"), Codicon.home, 'large'],
+	['2_RoomsAndRoofs', 3, 'separator', localize2('arch.rib.sepTitle', "Draw Room Separator"), localize('arch.rib.sep', "Separator"), Codicon.dash, 'small'],
+	['2_RoomsAndRoofs', 4, 'ceiling', localize2('arch.rib.ceilTitle', "Place Ceiling"), localize('arch.rib.ceil', "Ceiling"), Codicon.layers, 'small'],
 	['2_RoomsAndRoofs', 5, 'ramp', localize2('arch.rib.rampTitle', "Draw Ramp"), localize('arch.rib.ramp', "Ramp"), Codicon.arrowUp, 'small'],
 	['2_RoomsAndRoofs', 6, 'railing', localize2('arch.rib.railingTitle', "Draw Railing"), localize('arch.rib.railing', "Railing"), Codicon.symbolArray, 'small'],
-	['3_ComponentsAndMass', 1, 'component', localize2('arch.rib.compTitle', "Place Component"), localize('arch.rib.comp', "Component"), Codicon.symbolProperty, 'large'],
-	['3_ComponentsAndMass', 2, 'mass', localize2('arch.rib.massTitle', "Draw Conceptual Mass"), localize('arch.rib.mass', "Mass"), Codicon.package, 'large'],
+	['4_ComponentsAndMass', 1, 'component', localize2('arch.rib.compTitle', "Place Component"), localize('arch.rib.comp', "Component"), Codicon.symbolProperty, 'large'],
+	['4_ComponentsAndMass', 2, 'mass', localize2('arch.rib.massTitle', "Draw Conceptual Mass"), localize('arch.rib.mass', "Mass"), Codicon.package, 'small'],
 ] as readonly [string, number, ArchTool, ReturnType<typeof localize2>, string, ThemeIcon, RibbonButtonSize][]) {
 	registerArchCommand(`saengine.architecture.tool.${tool}`, title, shortLabel, icon, group, order, size, e => e.selectTool(tool));
 }
 
-registerArchCommand('saengine.architecture.toggleStructure', localize2('arch.rib.structTitle', "Show or Hide Structure Overlay"), localize('arch.rib.struct', "Structure Overlay"), Codicon.eye, '3_ComponentsAndMass', 3, 'small', e => e.toggleStructureOverlay());
-registerArchCommand('saengine.architecture.zoomExtents', localize2('arch.rib.zoomTitle', "Zoom Architecture to Extents"), localize('arch.rib.zoom', "Zoom Extents"), Codicon.screenFull, '3_ComponentsAndMass', 4, 'small', e => e.zoomToExtents());
-registerArchCommand('saengine.architecture.open3d', localize2('arch.rib.open3dTitle', "Show Architecture in 3D View"), localize('arch.rib.open3d', "3D View"), Codicon.globe, '3_ComponentsAndMass', 5, 'small', e => e.open3dView());
-registerArchCommand('saengine.architecture.openFloorPlan', localize2('arch.rib.floorPlanTitle', "Open Structural Floor Plan"), localize('arch.rib.floorPlan', "Floor Plan"), Codicon.layoutPanel, '3_ComponentsAndMass', 6, 'small', e => e.openFloorPlanView());
+registerArchCommand('saengine.architecture.view.plan', localize2('arch.rib.planViewTitle', "Switch to 2D Floor Plan"), localize('arch.rib.planView', "2D Plan"), Codicon.layout, '3_SectionElevation', 1, 'large', e => e.setPlannerView('plan'));
+registerArchCommand('saengine.architecture.view.sectionA', localize2('arch.rib.secATitle', "Live Building Section A-A"), localize('arch.rib.secA', "Section A-A"), Codicon.splitVertical, '3_SectionElevation', 2, 'large', e => e.setPlannerView('section'));
+registerArchCommand('saengine.architecture.view.sectionB', localize2('arch.rib.secBTitle', "Live Building Section B-B"), localize('arch.rib.secB', "Section B-B"), Codicon.splitHorizontal, '3_SectionElevation', 3, 'small', e => e.setPlannerView('sectionB'));
+registerArchCommand('saengine.architecture.view.wallElev', localize2('arch.rib.wallElevTitle', "Selected Wall Elevation"), localize('arch.rib.wallElev', "Wall Elev"), Codicon.browser, '3_SectionElevation', 4, 'small', e => e.setPlannerView('elevation'));
+registerArchCommand('saengine.architecture.view.elev4', localize2('arch.rib.elev4Title', "Exterior Building Elevations (N/S/E/W)"), localize('arch.rib.elev4', "Elevations"), Codicon.layoutPanel, '3_SectionElevation', 5, 'small', e => e.openPaperSpaceWithViewport('elevations4'));
 
-registerArchCommand('saengine.architecture.typesLibrary', localize2('arch.rib.typesTitle', "Open Architectural Types Library"), localize('arch.rib.types', "Types Library"), Codicon.library, '4_TypesAndImport', 1, 'large', e => e.openTypesLibraryPanel());
-registerArchCommand('saengine.architecture.importIfc', localize2('arch.rib.impIfcTitle', "Import Architect's IFC..."), localize('arch.rib.impIfc', "Import IFC"), Codicon.cloudDownload, '4_TypesAndImport', 2, 'small', e => e.importIfcFile());
-registerArchCommand('saengine.architecture.importDrawing', localize2('arch.rib.impDwgTitle', "Import Architect's DWG/DXF..."), localize('arch.rib.impDwg', "Import DWG/DXF"), Codicon.fileMedia, '4_TypesAndImport', 3, 'small', e => e.importDrawingFile());
+registerArchCommand('saengine.architecture.toggleSplit3d', localize2('arch.rib.split3dTitle', "Toggle Live 2D/3D Split View"), localize('arch.rib.split3d', "3D Split"), Codicon.globe, '4_ComponentsAndMass', 3, 'large', e => e.toggle3dSplitView());
+registerArchCommand('saengine.architecture.toggleStructure', localize2('arch.rib.structTitle', "Show or Hide Structure Overlay"), localize('arch.rib.struct', "Structure Overlay"), Codicon.eye, '4_ComponentsAndMass', 4, 'small', e => e.toggleStructureOverlay());
+registerArchCommand('saengine.architecture.zoomExtents', localize2('arch.rib.zoomTitle', "Zoom Architecture to Extents"), localize('arch.rib.zoom', "Zoom Extents"), Codicon.screenFull, '4_ComponentsAndMass', 5, 'small', e => e.zoomToExtents());
+registerArchCommand('saengine.architecture.open3d', localize2('arch.rib.open3dTitle', "Show Architecture in 3D View"), localize('arch.rib.open3d', "3D Model"), Codicon.symbolStructure, '4_ComponentsAndMass', 6, 'small', e => e.open3dView());
+registerArchCommand('saengine.architecture.openFloorPlan', localize2('arch.rib.floorPlanTitle', "Open Structural Floor Plan"), localize('arch.rib.floorPlan', "Floor Plan"), Codicon.layoutSidebarLeft, '4_ComponentsAndMass', 7, 'small', e => e.openFloorPlanView());
+
+registerArchCommand('saengine.architecture.typesLibrary', localize2('arch.rib.typesTitle', "Open Architectural Types Library"), localize('arch.rib.types', "Types Library"), Codicon.library, '5_TypesAndImport', 1, 'large', e => e.openTypesLibraryPanel());
+registerArchCommand('saengine.architecture.importIfc', localize2('arch.rib.impIfcTitle', "Import Architect's IFC..."), localize('arch.rib.impIfc', "Import IFC"), Codicon.cloudDownload, '5_TypesAndImport', 2, 'small', e => e.importIfcFile());
+registerArchCommand('saengine.architecture.importDrawing', localize2('arch.rib.impDwgTitle', "Import Architect's DWG/DXF..."), localize('arch.rib.impDwg', "Import DWG/DXF"), Codicon.fileMedia, '5_TypesAndImport', 3, 'small', e => e.importDrawingFile());
+
+// ── Insert tab (AutoCAD Architecture) ──
+registerArchCommand('saengine.architecture.insert.ifc', localize2('arch.ins.ifcTitle', "Import IFC Model..."), localize('arch.ins.ifc', "Import IFC"), Codicon.cloudDownload, '1_ArchImport', 1, 'large', e => e.importIfcFile(), RibbonMenus.Insert);
+registerArchCommand('saengine.architecture.insert.dwg', localize2('arch.ins.dwgTitle', "Import DWG / DXF Drawing..."), localize('arch.ins.dwg', "Import DWG/DXF"), Codicon.fileMedia, '1_ArchImport', 2, 'large', e => e.importDrawingFile(), RibbonMenus.Insert);
+registerArchCommand('saengine.architecture.insert.types', localize2('arch.ins.typesTitle', "Open Architectural Types Library"), localize('arch.ins.types', "Types Library"), Codicon.library, '2_ArchContent', 1, 'large', e => e.openTypesLibraryPanel(), RibbonMenus.Insert);
+registerArchCommand('saengine.architecture.insert.component', localize2('arch.ins.compTitle', "Place Architectural Component"), localize('arch.ins.comp', "Component"), Codicon.symbolProperty, '2_ArchContent', 2, 'small', e => e.selectTool('component'), RibbonMenus.Insert);
+registerArchCommand('saengine.architecture.insert.mass', localize2('arch.ins.massTitle', "Draw Conceptual Mass"), localize('arch.ins.mass', "Mass"), Codicon.package, '2_ArchContent', 3, 'small', e => e.selectTool('mass'), RibbonMenus.Insert);
+
+// ── Annotate tab (AutoCAD Architecture) ──
+registerArchCommand('saengine.architecture.annotate.dims', localize2('arch.ann.dimsTitle', "Toggle Automatic Exterior & Interior Dimensions"), localize('arch.ann.dims', "Auto Dims"), Codicon.symbolRuler, '1_ArchDetailing', 1, 'large', e => e.toggleDisplayOption('showAutoDims'), RibbonMenus.Annotate);
+registerArchCommand('saengine.architecture.annotate.rooms', localize2('arch.ann.roomsTitle', "Toggle Room Tags & Area Labels"), localize('arch.ann.rooms', "Room Tags"), Codicon.tag, '1_ArchDetailing', 2, 'large', e => e.toggleDisplayOption('showRooms'), RibbonMenus.Annotate);
+registerArchCommand('saengine.architecture.annotate.anno', localize2('arch.ann.annoTitle', "Toggle Structural Grids & Section/Elevation Callouts"), localize('arch.ann.anno', "Grids & Callouts"), Codicon.compass, '1_ArchDetailing', 3, 'large', e => e.toggleDisplayOption('showAnnotations'), RibbonMenus.Annotate);
+registerArchCommand('saengine.architecture.annotate.hatch', localize2('arch.ann.hatchTitle', "Toggle Architectural Wall Material Hatches"), localize('arch.ann.hatch', "Wall Hatch"), Codicon.symbolColor, '1_ArchDetailing', 4, 'small', e => e.toggleDisplayOption('showHatch'), RibbonMenus.Annotate);
+registerArchCommand('saengine.architecture.annotate.sheetIndex', localize2('arch.ann.idxTitle', "Toggle Drawing Sheet Index Table"), localize('arch.ann.idx', "Sheet Index"), Codicon.table, '2_ArchSchedules', 1, 'large', e => e.toggleCurrentSheetIndex(), RibbonMenus.Annotate);
+
+// ── View tab (AutoCAD Architecture) ──
+registerArchCommand('saengine.architecture.viewTab.plan', localize2('arch.vt.planTitle', "2D Architectural Plan"), localize('arch.vt.plan', "2D Plan"), Codicon.layout, '1_ArchModelViews', 1, 'large', e => e.setPlannerView('plan'), RibbonMenus.View);
+registerArchCommand('saengine.architecture.viewTab.secA', localize2('arch.vt.secATitle', "Section A-A"), localize('arch.vt.secA', "Section A-A"), Codicon.splitVertical, '1_ArchModelViews', 2, 'large', e => e.setPlannerView('section'), RibbonMenus.View);
+registerArchCommand('saengine.architecture.viewTab.secB', localize2('arch.vt.secBTitle', "Section B-B"), localize('arch.vt.secB', "Section B-B"), Codicon.splitHorizontal, '1_ArchModelViews', 3, 'small', e => e.setPlannerView('sectionB'), RibbonMenus.View);
+registerArchCommand('saengine.architecture.viewTab.wallElev', localize2('arch.vt.wallElevTitle', "Wall Elevation"), localize('arch.vt.wallElev', "Wall Elevation"), Codicon.browser, '1_ArchModelViews', 4, 'small', e => e.setPlannerView('elevation'), RibbonMenus.View);
+registerArchCommand('saengine.architecture.viewTab.elev4', localize2('arch.vt.elev4Title', "All 4 Building Elevations (N/S/E/W)"), localize('arch.vt.elev4', "4-Up Elevations"), Codicon.layoutPanel, '2_ArchElevations', 1, 'large', e => e.openPaperSpaceWithViewport('elevations4'), RibbonMenus.View);
+registerArchCommand('saengine.architecture.viewTab.elevN', localize2('arch.vt.elevNTitle', "North Elevation"), localize('arch.vt.elevN', "North"), Codicon.arrowUp, '2_ArchElevations', 2, 'small', e => e.setPlannerView('elevN'), RibbonMenus.View);
+registerArchCommand('saengine.architecture.viewTab.elevS', localize2('arch.vt.elevSTitle', "South Elevation"), localize('arch.vt.elevS', "South"), Codicon.arrowDown, '2_ArchElevations', 3, 'small', e => e.setPlannerView('elevS'), RibbonMenus.View);
+registerArchCommand('saengine.architecture.viewTab.elevE', localize2('arch.vt.elevETitle', "East Elevation"), localize('arch.vt.elevE', "East"), Codicon.arrowRight, '2_ArchElevations', 4, 'small', e => e.setPlannerView('elevE'), RibbonMenus.View);
+registerArchCommand('saengine.architecture.viewTab.elevW', localize2('arch.vt.elevWTitle', "West Elevation"), localize('arch.vt.elevW', "West"), Codicon.arrowLeft, '2_ArchElevations', 5, 'small', e => e.setPlannerView('elevW'), RibbonMenus.View);
+registerArchCommand('saengine.architecture.viewTab.split3d', localize2('arch.vt.split3dTitle', "Toggle 2D/3D Split Viewport"), localize('arch.vt.split3d', "3D Split"), Codicon.globe, '3_ArchViewports', 1, 'large', e => e.toggle3dSplitView(), RibbonMenus.View);
+registerArchCommand('saengine.architecture.viewTab.sheet', localize2('arch.vt.sheetTitle', "Paper Space Layout Sheet"), localize('arch.vt.sheet', "Paper Space"), Codicon.filePdf, '3_ArchViewports', 2, 'large', e => e.setPlannerView('sheet'), RibbonMenus.View);
+registerArchCommand('saengine.architecture.viewTab.fit', localize2('arch.vt.fitTitle', "Zoom Extents"), localize('arch.vt.fit', "Zoom Extents"), Codicon.screenFull, '3_ArchViewports', 3, 'small', e => e.zoomToExtents(), RibbonMenus.View);
+
+// ── Output tab (AutoCAD Architecture Sheet Set & Plotting) ──
+registerArchCommand('saengine.architecture.out.sheet', localize2('arch.out.sheetTitle', "Open Paper Space Layout"), localize('arch.out.sheet', "Paper Space"), Codicon.layout, '1_ArchSheetSet', 1, 'large', e => e.setPlannerView('sheet'), RibbonMenus.Output);
+registerArchCommand('saengine.architecture.out.addSheet', localize2('arch.out.addTitle', "Add New Sheet to Drawing Set"), localize('arch.out.add', "New Sheet"), Codicon.add, '1_ArchSheetSet', 2, 'small', e => e.addNewDrawingSheet(), RibbonMenus.Output);
+registerArchCommand('saengine.architecture.out.dupSheet', localize2('arch.out.dupTitle', "Duplicate Active Sheet"), localize('arch.out.dup', "Duplicate"), Codicon.copy, '1_ArchSheetSet', 3, 'small', e => e.duplicateCurrentSheet(), RibbonMenus.Output);
+registerArchCommand('saengine.architecture.out.moveUp', localize2('arch.out.upTitle', "Move Active Sheet Up"), localize('arch.out.up', "Move Up"), Codicon.arrowUp, '1_ArchSheetSet', 4, 'small', e => e.moveCurrentSheet(-1), RibbonMenus.Output);
+registerArchCommand('saengine.architecture.out.moveDown', localize2('arch.out.downTitle', "Move Active Sheet Down"), localize('arch.out.down', "Move Down"), Codicon.arrowDown, '1_ArchSheetSet', 5, 'small', e => e.moveCurrentSheet(1), RibbonMenus.Output);
+registerArchCommand('saengine.architecture.out.sheetIndex', localize2('arch.out.idxTitle', "Toggle Drawing Sheet Index Table"), localize('arch.out.idx', "Sheet Index"), Codicon.table, '1_ArchSheetSet', 6, 'small', e => e.toggleCurrentSheetIndex(), RibbonMenus.Output);
+registerArchCommand('saengine.architecture.out.plotPdf', localize2('arch.out.pdfTitle', "Plot Active Sheet to PDF"), localize('arch.out.pdf', "Plot PDF"), Codicon.filePdf, '2_ArchPlotExport', 1, 'large', e => e.plotActiveSheetPdf(), RibbonMenus.Output);
+registerArchCommand('saengine.architecture.out.plotSetPdf', localize2('arch.out.setPdfTitle', "Plot Full Multi-Sheet Drawing Set to PDF"), localize('arch.out.setPdf', "Plot Set PDF"), Codicon.files, '2_ArchPlotExport', 2, 'large', e => e.plotFullSetPdf(), RibbonMenus.Output);
+registerArchCommand('saengine.architecture.out.exportDxf', localize2('arch.out.dxfTitle', "Export Active Sheet to DXF R12"), localize('arch.out.dxf', "Export DXF"), Codicon.export, '2_ArchPlotExport', 3, 'large', e => e.exportActiveSheetDxf(), RibbonMenus.Output);
+registerArchCommand('saengine.architecture.out.plotStyle', localize2('arch.out.styleTitle', "Toggle Color / Monochrome Plot Style"), localize('arch.out.style', "Color / Mono"), Codicon.symbolColor, '2_ArchPlotExport', 4, 'small', e => e.toggleCurrentPlotStyle(), RibbonMenus.Output);

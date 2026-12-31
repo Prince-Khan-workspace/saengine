@@ -531,6 +531,7 @@ const BASE_TABS: readonly IRibbonTabDescriptor[] = [
 		label: localize('ribbon.tab.architecture', "Architecture"),
 		menuId: RibbonMenus.Architecture,
 		contextual: true,
+		contextualTag: localize('ribbon.tab.archTag', "ARCH"),
 		when: ARCHITECTURE_WHEN,
 	},
 	{
@@ -868,14 +869,14 @@ const BASE_TABS: readonly IRibbonTabDescriptor[] = [
 		label: localize('ribbon.tab.insert', "Insert"),
 		menuId: RibbonMenus.Insert,
 		contextual: true,
-		when: DRAFT_WHEN,
+		when: anyOf([DRAFT_WHEN, ARCHITECTURE_WHEN]),
 	},
 	{
 		id: 'annotate',
 		label: localize('ribbon.tab.annotate', "Annotate"),
 		menuId: RibbonMenus.Annotate,
 		contextual: true,
-		when: DRAFT_WHEN,
+		when: anyOf([DRAFT_WHEN, ARCHITECTURE_WHEN]),
 	},
 	{
 		id: 'parametric',
@@ -889,7 +890,7 @@ const BASE_TABS: readonly IRibbonTabDescriptor[] = [
 		label: localize('ribbon.tab.view', "View"),
 		menuId: RibbonMenus.View,
 		contextual: true,
-		when: DRAFT_WHEN,
+		when: anyOf([DRAFT_WHEN, ARCHITECTURE_WHEN]),
 	},
 	{
 		id: 'manage',
@@ -903,7 +904,7 @@ const BASE_TABS: readonly IRibbonTabDescriptor[] = [
 		label: localize('ribbon.tab.output', "Output"),
 		menuId: RibbonMenus.Output,
 		contextual: true,
-		when: anyOf([EXPORTS_WHEN, DRAFT_WHEN]),
+		when: anyOf([EXPORTS_WHEN, DRAFT_WHEN, ARCHITECTURE_WHEN]),
 	},
 	{
 		id: 'exportsExchange',

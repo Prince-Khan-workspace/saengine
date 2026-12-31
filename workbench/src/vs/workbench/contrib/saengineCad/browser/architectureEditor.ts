@@ -234,6 +234,10 @@ export class ArchitectureEditor extends EditorPane {
 	private sheetTitleInput!: HTMLInputElement;
 	private sheetNumberInput!: HTMLInputElement;
 	private sheetRevInput!: HTMLInputElement;
+	private vpModeSelect!: HTMLSelectElement;
+	private vpSplitBtn!: HTMLButtonElement;
+	private layoutTabsEl!: HTMLElement;
+	private readonly layoutTabsDisposables = this._register(new DisposableStore());
 	private cadBar!: ArchCadBar;
 	private message!: HTMLElement;
 	private storyControl!: RibbonSelectModel;
@@ -369,13 +373,15 @@ export class ArchitectureEditor extends EditorPane {
 		}));
 		this._register(frame.addToolControl(this.typeControl));
 
-		const cad = this.cadContainer = append(frame.main, $('.saengine-cad-editor'));
+		const cad = this.cadContainer = append(frame.main, $('.saengine-cad-editor.with-cad-bar.with-layout-tabs'));
 		this.host = append(cad, $('.cad-host'));
+		this.createViewportOverlay();
 		this.splitSash = append(cad, $('.cad-split-sash'));
 		this.pane3d = append(cad, $('.cad-3d-pane'));
 		this.host3d = append(this.pane3d, $('.cad-3d-host'));
 		this.create3dToolbar();
 		this.createSheetToolbar();
+		this.createLayoutTabs();
 		this.registerSplitSash();
 		this.cadBar = this._register(new ArchCadBar(cad, this.storageService, {
 			onSnapSettingsChanged: settings => this.editor?.setSnapSettings(settings),
@@ -417,6 +423,113 @@ export class ArchitectureEditor extends EditorPane {
 			this.storyScopeBtn.classList.toggle('active', !this.allStories3d);
 			this.render3d();
 		});
+	}
+
+	/** AutoCAD Architecture in-canvas viewport controls: `[Plan ▾] [3D Split] [Fit]`. */
+	private createViewportOverlay(): void {
+		const bar = append(this.cadContainer, $('.acad-viewport-controls'));
+		const tag = append(bar, $('span.acad-vp-tag'));
+		tag.textContent = '[-]';
+
+		const sel = this.vpModeSelect = append(bar, $('select.acad-vp-select')) as HTMLSelectElement;
+		sel.title = localize('archVp.modeTip', "Switch active architectural view (Plan, Section, Elevation, or Paper Space)");
+		const modes: readonly { readonly value: PlannerViewMode; readonly label: string }[] = [
+			{ value: 'plan', label: localize('archVp.plan', "[2D Plan]") },
+			{ value: 'elevation', label: localize('archVp.wallElev', "[Wall Elevation]") },
+			{ value: 'section', label: localize('archVp.secA', "[Section A-A]") },
+			{ value: 'sectionB', label: localize('archVp.secB', "[Section B-B]") },
+			{ value: 'elevN', label: localize('archVp.elevN', "[North Elevation]") },
+			{ value: 'elevS', label: localize('archVp.elevS', "[South Elevation]") },
+			{ value: 'elevE', label: localize('archVp.elevE', "[East Elevation]") },
+			{ value: 'elevW', label: localize('archVp.elevW', "[West Elevation]") },
+			{ value: 'sheet', label: localize('archVp.sheet', "[Paper Space]") },
+		];
+		for (const m of modes) {
+			const opt = append(sel, $('option')) as HTMLOptionElement;
+			opt.value = m.value;
+			opt.textContent = m.label;
+		}
+		this._register(addDisposableListener(sel, EventType.CHANGE, () => {
+			this.setPlannerView(sel.value as PlannerViewMode);
+		}));
+
+		const splitBtn = this.vpSplitBtn = append(bar, $('button.acad-vp-btn')) as HTMLButtonElement;
+		splitBtn.type = 'button';
+		splitBtn.textContent = localize('archVp.split3d', "3D Split");
+		splitBtn.title = localize('archVp.split3dTip', "Toggle live 2D/3D split viewport");
+		this._register(addDisposableListener(splitBtn, EventType.CLICK, () => void this.toggleSplit3d()));
+
+		const fitBtn = append(bar, $('button.acad-vp-btn')) as HTMLButtonElement;
+		fitBtn.type = 'button';
+		fitBtn.textContent = localize('archVp.fit', "Fit");
+		fitBtn.title = localize('archVp.fitTip', "Zoom Extents");
+		this._register(addDisposableListener(fitBtn, EventType.CLICK, () => this.zoomToExtents()));
+	}
+
+	private syncViewportOverlay(): void {
+		if (this.vpModeSelect) {
+			this.vpModeSelect.value = this.viewMode;
+		}
+		if (this.vpSplitBtn) {
+			this.vpSplitBtn.classList.toggle('active', this.split3d);
+		}
+	}
+
+	/** AutoCAD Architecture bottom Model / Layout tab strip (`Model | A-101 | A-200 | A-301 | +`). */
+	private createLayoutTabs(): void {
+		this.layoutTabsEl = append(this.cadContainer, $('.acad-layout-tabs'));
+		this.refreshLayoutTabs();
+	}
+
+	private refreshLayoutTabs(): void {
+		if (!this.layoutTabsEl) {
+			return;
+		}
+		this.layoutTabsDisposables.clear();
+		clearNode(this.layoutTabsEl);
+
+		const modelBtn = append(this.layoutTabsEl, $('button.acad-layout-tab')) as HTMLButtonElement;
+		modelBtn.type = 'button';
+		modelBtn.textContent = localize('archTabs.model', "Model");
+		modelBtn.classList.toggle('active', this.viewMode !== 'sheet');
+		this.layoutTabsDisposables.add(addDisposableListener(modelBtn, EventType.CLICK, () => {
+			if (this.viewMode === 'sheet') {
+				this.setPlannerView('plan');
+			}
+		}));
+
+		const sheets = this.editor?.getDrawingSet() ?? [];
+		const activeId = this.editor?.getActiveSheetId();
+		for (const sh of sheets) {
+			const tab = append(this.layoutTabsEl, $('button.acad-layout-tab')) as HTMLButtonElement;
+			tab.type = 'button';
+			const num = sh.config.titleBlock.sheetNumber || 'SHEET';
+			const title = sh.config.titleBlock.sheetTitle || 'Layout';
+			const shortTitle = title.length > 18 ? `${title.slice(0, 18)}…` : title;
+			tab.textContent = `${num} ${shortTitle}`;
+			tab.title = `${num} — ${title}`;
+			tab.classList.toggle('active', this.viewMode === 'sheet' && sh.id === activeId);
+			this.layoutTabsDisposables.add(addDisposableListener(tab, EventType.CLICK, () => {
+				if (!this.editor) {
+					return;
+				}
+				this.editor.selectSheet(sh.id);
+				if (this.viewMode !== 'sheet') {
+					this.toggleSheetMode();
+				} else {
+					this.syncSheetControls();
+				}
+				this.schedulePersistDrawingSet(true);
+			}));
+		}
+
+		const addBtn = append(this.layoutTabsEl, $('button.acad-layout-tab.acad-layout-add')) as HTMLButtonElement;
+		addBtn.type = 'button';
+		addBtn.textContent = '+';
+		addBtn.title = localize('archTabs.addSheet', "Add new layout sheet");
+		this.layoutTabsDisposables.add(addDisposableListener(addBtn, EventType.CLICK, () => {
+			this.addNewDrawingSheet();
+		}));
 	}
 
 	private createSheetToolbar(): void {
@@ -689,6 +802,8 @@ export class ArchitectureEditor extends EditorPane {
 		if (this.sheetRemoveBtn) {
 			this.sheetRemoveBtn.disabled = sheets.length <= 1;
 		}
+		this.refreshLayoutTabs();
+		this.syncViewportOverlay();
 	}
 
 	private syncSheetControls(): void {
@@ -891,6 +1006,8 @@ export class ArchitectureEditor extends EditorPane {
 		this.fitPending = true;
 		this.userView = false;
 		this.render();
+		this.refreshLayoutTabs();
+		this.syncViewportOverlay();
 	}
 
 	override clearInput(): void {
@@ -1451,6 +1568,7 @@ export class ArchitectureEditor extends EditorPane {
 		this.split3dAction.label = this.split3d
 			? localize('arch.hide3d', "Hide 3D")
 			: localize('arch.split3d', "3D Split");
+		this.syncViewportOverlay();
 		this.applySplitRatio();
 		if (this.split3d) {
 			await this.ensure3dViewer();
@@ -1892,6 +2010,8 @@ export class ArchitectureEditor extends EditorPane {
 		this.sectionBModeAction.label = localize('arch.viewSectionB', "Section B-B");
 		this.buildingElevAction.label = localize('arch.viewBuildingElevNext', "Elevation {0} (Next)", dir);
 		this.editor.setMode(this.viewMode);
+		this.syncViewportOverlay();
+		this.refreshLayoutTabs();
 		this.setNotice(localize('arch.buildingElevHint', "Live {0} Building Elevation — click again to cycle N → S → E → W → Plan, or type NORTH / SOUTH / EAST / WEST.", nameMap[dir]));
 	}
 
@@ -1944,6 +2064,8 @@ export class ArchitectureEditor extends EditorPane {
 			this.notice = undefined;
 			this.updateStatus();
 		}
+		this.syncViewportOverlay();
+		this.refreshLayoutTabs();
 	}
 
 	private sheetExportBaseName(): string {
@@ -3235,6 +3357,141 @@ export class ArchitectureEditor extends EditorPane {
 	clearSelection(): void {
 		this.selected = undefined;
 		this.render();
+	}
+
+	setPlannerView(mode: PlannerViewMode): void {
+		if (!this.editor) {
+			return;
+		}
+		if (mode === 'sheet') {
+			if (this.viewMode !== 'sheet') {
+				this.toggleSheetMode();
+			}
+			return;
+		}
+		if (mode === 'elevN') { this.openBuildingElevation('N'); return; }
+		if (mode === 'elevS') { this.openBuildingElevation('S'); return; }
+		if (mode === 'elevE') { this.openBuildingElevation('E'); return; }
+		if (mode === 'elevW') { this.openBuildingElevation('W'); return; }
+		if (mode === 'section') {
+			if (this.viewMode !== 'section') { this.toggleSectionMode(); }
+			this.syncViewportOverlay();
+			this.refreshLayoutTabs();
+			return;
+		}
+		if (mode === 'sectionB') {
+			if (this.viewMode !== 'sectionB') { this.toggleSectionBMode(); }
+			this.syncViewportOverlay();
+			this.refreshLayoutTabs();
+			return;
+		}
+		if (mode === 'elevation') {
+			if (this.viewMode !== 'elevation') { this.toggleViewMode(); }
+			this.syncViewportOverlay();
+			this.refreshLayoutTabs();
+			return;
+		}
+		this.viewMode = 'plan';
+		this.editor.setMode('plan');
+		this.sheetBar?.classList.remove('visible');
+		this.sheetModeAction.label = localize('arch.viewSheet', "Paper Space");
+		this.viewModeAction.label = localize('arch.viewElevation', "Wall Elevation");
+		this.sectionModeAction.label = localize('arch.viewSection', "Section A-A");
+		this.sectionBModeAction.label = localize('arch.viewSectionB', "Section B-B");
+		this.buildingElevAction.label = localize('arch.viewBuildingElev', "Elevations (N/S/E/W)");
+		this.syncViewportOverlay();
+		this.refreshLayoutTabs();
+	}
+
+	openPaperSpaceWithViewport(mode: SheetViewportMode): void {
+		if (!this.editor) {
+			return;
+		}
+		if (this.viewMode !== 'sheet') {
+			this.toggleSheetMode();
+		}
+		this.editor.setSheetConfig({ viewportMode: mode });
+		this.syncSheetControls();
+		this.schedulePersistDrawingSet(true);
+	}
+
+	toggle3dSplitView(): Promise<void> {
+		return this.toggleSplit3d();
+	}
+
+	toggleDisplayOption(key: 'showHatch' | 'showAutoDims' | 'showRooms' | 'showAnnotations'): void {
+		this.cadBar.toggleDisplayOption(key);
+	}
+
+	addNewDrawingSheet(): void {
+		if (!this.editor) {
+			return;
+		}
+		this.editor.addSheet();
+		if (this.viewMode !== 'sheet') {
+			this.toggleSheetMode();
+		} else {
+			this.syncSheetControls();
+		}
+		this.schedulePersistDrawingSet(true);
+	}
+
+	duplicateCurrentSheet(): void {
+		if (!this.editor) {
+			return;
+		}
+		this.editor.duplicateActiveSheet();
+		if (this.viewMode !== 'sheet') {
+			this.toggleSheetMode();
+		} else {
+			this.syncSheetControls();
+		}
+		this.schedulePersistDrawingSet(true);
+	}
+
+	moveCurrentSheet(delta: -1 | 1): void {
+		if (this.editor && this.editor.moveSheet(this.editor.getActiveSheetId(), delta)) {
+			this.syncSheetControls();
+			this.schedulePersistDrawingSet(true);
+		}
+	}
+
+	toggleCurrentSheetIndex(): void {
+		if (!this.editor) {
+			return;
+		}
+		if (this.viewMode !== 'sheet') {
+			this.toggleSheetMode();
+		}
+		const cur = !!this.editor.getSheetConfig().showSheetIndex;
+		this.editor.setSheetConfig({ showSheetIndex: !cur });
+		this.syncSheetControls();
+		this.schedulePersistDrawingSet(true);
+	}
+
+	toggleCurrentPlotStyle(): void {
+		if (!this.editor) {
+			return;
+		}
+		if (this.viewMode !== 'sheet') {
+			this.toggleSheetMode();
+		}
+		const cur = this.editor.getSheetConfig().plotStyle ?? 'color';
+		this.editor.setSheetConfig({ plotStyle: cur === 'monochrome' ? 'color' : 'monochrome' });
+		this.syncSheetControls();
+		this.schedulePersistDrawingSet(true);
+	}
+
+	plotActiveSheetPdf(): Promise<void> {
+		return this.exportSheetPdf();
+	}
+
+	plotFullSetPdf(): Promise<void> {
+		return this.exportDrawingSetPdf();
+	}
+
+	exportActiveSheetDxf(): Promise<void> {
+		return this.exportSheetDxf();
 	}
 
 	async runRampChecks(): Promise<void> {
