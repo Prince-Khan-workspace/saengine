@@ -375,6 +375,7 @@
 			"python/src/saengine/features/plan_*",
 			"python/src/saengine/rpc/programs/floorplan.py",
 			"python/tests/features_known_answers/test_plan.py",
+			"python/tests/test_site_grid.py",
 			"python/tests/test_structure.py",
 			"workbench/src/vs/workbench/contrib/saengineCad/",
 			"workbench/src/vs/workbench/contrib/saengineLibrary/browser/grids*",

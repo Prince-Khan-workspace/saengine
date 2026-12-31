@@ -381,6 +381,7 @@ export function createArchPlanner(options) {
             detectedRooms: showRooms ? detectedRooms : [],
             gridAxes: showAnnotations ? gridAxes : [],
             callouts: showAnnotations ? callouts : [],
+            siteBoundaryMm: model.siteBoundaryMm,
             showHatch,
             snap: lastSnap,
             hoveredGripId,
@@ -558,11 +559,17 @@ export function createArchPlanner(options) {
                 scheduleRender();
                 return;
             }
-            const snap = resolveSnap(rawWorld, {
+            const rawSnap = resolveSnap(rawWorld, {
                 graph: buildWallGraph(model.walls, wallTypeMap),
                 gridPoints: model.gridPoints,
                 basePoint: g.world,
             }, { ...snapSettings, radiusMm: 18 * cam.unitsPerPixel() });
+            const bounded = enforceSiteBoundary(rawSnap.point, model.siteBoundaryMm, 14 * cam.unitsPerPixel());
+            const snap = bounded.clamped
+                ? { ...rawSnap, point: bounded.point, kind: 'endpoint', label: 'SITE BOUNDARY' }
+                : bounded.edgeSnapped
+                    ? { ...rawSnap, point: bounded.point, kind: 'perpendicular', label: 'BOUNDARY EDGE' }
+                    : rawSnap;
             lastSnap = snap;
             activeDrag.currentWorld = snap.point;
             const baseGraph = buildWallGraph(model.walls, wallTypeMap);
@@ -599,11 +606,17 @@ export function createArchPlanner(options) {
         }
         if (mode === 'plan') {
             const rawWorld = cam.toWorld(sx, sy);
-            const snap = resolveSnap(rawWorld, {
+            const rawSnap = resolveSnap(rawWorld, {
                 graph,
                 gridPoints: model.gridPoints,
                 basePoint: drawingBase,
             }, { ...snapSettings, radiusMm: 18 * cam.unitsPerPixel() });
+            const bounded = enforceSiteBoundary(rawSnap.point, model.siteBoundaryMm, 14 * cam.unitsPerPixel());
+            const snap = bounded.clamped
+                ? { ...rawSnap, point: bounded.point, kind: 'endpoint', label: 'SITE BOUNDARY' }
+                : bounded.edgeSnapped
+                    ? { ...rawSnap, point: bounded.point, kind: 'perpendicular', label: 'BOUNDARY EDGE' }
+                    : rawSnap;
             lastSnap = snap;
             callbacks?.onHover?.(snap.point, snap);
             scheduleRender();
@@ -615,7 +628,9 @@ export function createArchPlanner(options) {
             pendingClick = undefined;
             if (e.button === 0 && start && mode === 'plan' && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 5) {
                 const [sx, sy] = screenPos(e);
-                callbacks?.onClick?.(cam.toWorld(sx, sy), e.detail >= 2);
+                const rawPt = cam.toWorld(sx, sy);
+                const bounded = enforceSiteBoundary(rawPt, model.siteBoundaryMm, 14 * cam.unitsPerPixel());
+                callbacks?.onClick?.(bounded.point, e.detail >= 2);
             }
             return;
         }
@@ -950,5 +965,56 @@ export function createArchPlanner(options) {
             root.remove();
         },
     };
+}
+function closestPointOnSegment2D(p, a, b) {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len2 = dx * dx + dy * dy;
+    if (len2 < 1e-9) {
+        return a;
+    }
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
+    return [a[0] + t * dx, a[1] + t * dy];
+}
+function isPointInsidePolygon2D(p, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const xi = poly[i][0], yi = poly[i][1];
+        const xj = poly[j][0], yj = poly[j][1];
+        if ((yi > p[1]) !== (yj > p[1])) {
+            const xInt = xi + ((p[1] - yi) * (xj - xi)) / (yj - yi);
+            if (p[0] < xInt) {
+                inside = !inside;
+            }
+        }
+    }
+    return inside;
+}
+/**
+ * Enforces the strict Soil site boundary polygon in 2D Plan view:
+ * - Snaps points near angled boundary edges onto the edge (edge-parallel snapping)
+ * - Strictly clamps any point outside the polygon back onto the nearest boundary edge.
+ */
+function enforceSiteBoundary(pt, poly, edgeSnapTolMm) {
+    if (!poly || poly.length < 3) {
+        return { point: pt, clamped: false, edgeSnapped: false };
+    }
+    let bestPt = pt;
+    let bestDist = Infinity;
+    for (let i = 0; i < poly.length; i++) {
+        const c = closestPointOnSegment2D(pt, poly[i], poly[(i + 1) % poly.length]);
+        const d = Math.hypot(pt[0] - c[0], pt[1] - c[1]);
+        if (d < bestDist) {
+            bestDist = d;
+            bestPt = c;
+        }
+    }
+    if (!isPointInsidePolygon2D(pt, poly)) {
+        return { point: bestPt, clamped: true, edgeSnapped: false };
+    }
+    if (bestDist <= edgeSnapTolMm) {
+        return { point: bestPt, clamped: false, edgeSnapped: true };
+    }
+    return { point: pt, clamped: false, edgeSnapped: false };
 }
 //# sourceMappingURL=planner.js.map

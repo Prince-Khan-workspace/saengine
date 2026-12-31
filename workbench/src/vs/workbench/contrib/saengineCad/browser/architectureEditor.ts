@@ -257,6 +257,8 @@ export class ArchitectureEditor extends EditorPane {
 	private planModel: ITextModel | undefined;
 	private objects: ITextModel | undefined;
 	private arch: IArchitecture | undefined;
+	/** Strict site boundary polygon in local project mm loaded from 01 Soil Report/soil.json. */
+	private siteBoundaryMm: readonly Point2D[] | undefined;
 	private lastHydratedDrawingSetJson: string | undefined;
 	private readonly sheetSaveScheduler = this._register(new RunOnceScheduler(() => this.persistDrawingSet(), 350));
 	private lastHydratedSectionCutsJson: string | undefined;
@@ -1008,6 +1010,87 @@ export class ArchitectureEditor extends EditorPane {
 		this.render();
 		this.refreshLayoutTabs();
 		this.syncViewportOverlay();
+		void this.loadSoilSiteBoundary(input.resource);
+	}
+
+	/**
+	 * Imports the site boundary polygon defined in `01 Soil Report/soil.json` as a strict
+	 * CAD boundary in local project millimetres (WGS84 `site.boundary` or `site.plot.points`).
+	 */
+	private async loadSoilSiteBoundary(archResource: URI): Promise<void> {
+		this.siteBoundaryMm = undefined;
+		const soilPart = PROJECT_PARTS.find(p => p.id === 'soil');
+		if (!soilPart?.mainFile) {
+			return;
+		}
+		const projectRoot = dirname(dirname(archResource));
+		const soilUri = joinPath(projectRoot, soilPart.folder, soilPart.mainFile);
+		try {
+			if (!await this.fileService.exists(soilUri)) {
+				return;
+			}
+			const raw = (await this.fileService.readFile(soilUri)).value.toString();
+			const parsed = JSON.parse(raw) as {
+				readonly site?: {
+					readonly lat?: number;
+					readonly lon?: number;
+					readonly x?: number;
+					readonly y?: number;
+					readonly rotation?: number;
+					readonly boundary?: readonly (readonly number[])[];
+					readonly plot?: { readonly points?: readonly (readonly number[])[] };
+				};
+			};
+			const site = parsed?.site;
+			if (!site) {
+				return;
+			}
+			if (Array.isArray(site.boundary) && site.boundary.length >= 3) {
+				const ring = site.boundary.filter(p => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+				if (ring.length >= 3) {
+					const refLat = typeof site.lat === 'number' && Number.isFinite(site.lat)
+						? site.lat
+						: ring.reduce((s, p) => s + p[1], 0) / ring.length;
+					const refLon = typeof site.lon === 'number' && Number.isFinite(site.lon)
+						? site.lon
+						: ring.reduce((s, p) => s + p[0], 0) / ring.length;
+					const a = 6378137.0;
+					const f = 1 / 298.257223563;
+					const e2 = 2 * f - f * f;
+					const phi = refLat * Math.PI / 180;
+					const sinPhi = Math.sin(phi);
+					const denom = 1 - e2 * sinPhi * sinPhi;
+					const mPerLat = (a * (1 - e2) / Math.pow(denom, 1.5)) * (Math.PI / 180);
+					const mPerLon = (a / Math.sqrt(denom)) * Math.cos(phi) * (Math.PI / 180);
+					const rotRad = (typeof site.rotation === 'number' ? site.rotation : 0) * Math.PI / 180;
+					const cosR = Math.cos(rotRad);
+					const sinR = Math.sin(rotRad);
+					const originXMm = typeof site.x === 'number' && Number.isFinite(site.x) ? site.x : 0;
+					const originYMm = typeof site.y === 'number' && Number.isFinite(site.y) ? site.y : 0;
+					const ptsMm: Point2D[] = ring.map(([lon, lat]) => {
+						const eastM = (lon - refLon) * mPerLon;
+						const northM = (lat - refLat) * mPerLat;
+						const xM = eastM * cosR - northM * sinR;
+						const yM = eastM * sinR + northM * cosR;
+						return [originXMm + xM * 1000, originYMm + yM * 1000];
+					});
+					this.siteBoundaryMm = ptsMm;
+					this.render();
+					return;
+				}
+			}
+			if (Array.isArray(site.plot?.points) && site.plot.points.length >= 3) {
+				const ptsMm: Point2D[] = site.plot.points
+					.filter(p => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]))
+					.map(p => [p[0], p[1]]);
+				if (ptsMm.length >= 3) {
+					this.siteBoundaryMm = ptsMm;
+					this.render();
+				}
+			}
+		} catch {
+			// Soil file is optional; ignore if absent or malformed
+		}
 	}
 
 	override clearInput(): void {
@@ -1763,6 +1846,7 @@ export class ArchitectureEditor extends EditorPane {
 			stories: stackedStories,
 			gridPoints,
 			explicitGrids: layout?.grids,
+			siteBoundaryMm: this.siteBoundaryMm,
 		};
 	}
 

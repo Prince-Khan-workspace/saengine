@@ -818,11 +818,58 @@ function drawStructuralGridsAndCallouts(ctx, cam, gridAxes, callouts, theme) {
     }
     ctx.restore();
 }
+/** Renders the strict Soil site boundary (Property Line) with edge lengths and corner markers. */
+function drawSiteBoundary(ctx, cam, boundary, light) {
+    if (!boundary || boundary.length < 3) {
+        return;
+    }
+    ctx.save();
+    tracePolygon(ctx, cam, boundary);
+    ctx.fillStyle = light ? 'rgba(180, 45, 130, 0.035)' : 'rgba(232, 121, 249, 0.05)';
+    ctx.fill();
+    ctx.strokeStyle = light ? '#a21caf' : '#e879f9';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([14, 5, 3, 5, 3, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = light ? '#86198f' : '#f0abfc';
+    ctx.font = '600 10px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    let topX = 0;
+    let topY = Infinity;
+    for (let i = 0; i < boundary.length; i++) {
+        const a = boundary[i];
+        const b = boundary[(i + 1) % boundary.length];
+        const [ax, ay] = cam.toScreen(a);
+        const [bx, by] = cam.toScreen(b);
+        if (ay < topY) {
+            topY = ay;
+            topX = (ax + bx) * 0.5;
+        }
+        ctx.beginPath();
+        ctx.moveTo(ax, ay - 4);
+        ctx.lineTo(ax + 4, ay);
+        ctx.lineTo(ax, ay + 4);
+        ctx.lineTo(ax - 4, ay);
+        ctx.closePath();
+        ctx.fill();
+        const lenPx = Math.hypot(bx - ax, by - ay);
+        if (lenPx >= 56) {
+            const lenM = Math.hypot(b[0] - a[0], b[1] - a[1]) / 1000;
+            ctx.fillText(`${lenM.toFixed(2)} m`, (ax + bx) * 0.5, (ay + by) * 0.5 - 9);
+        }
+    }
+    ctx.fillStyle = light ? '#86198f' : '#f5d0fe';
+    ctx.fillText('STRICT SITE BOUNDARY (SOIL)', topX, Math.max(24, topY - 14));
+    ctx.restore();
+}
 /** Renders the complete 2D Architectural Plan frame and returns interactive grip & dimension hitboxes. */
 export function renderPlanFrame(ctx, cam, data, theme) {
     ctx.fillStyle = theme.background;
     ctx.fillRect(0, 0, cam.widthPx, cam.heightPx);
     drawAdaptiveGrid(ctx, cam, theme);
+    drawSiteBoundary(ctx, cam, data.siteBoundaryMm, data.light);
     drawDetectedRooms(ctx, cam, data.detectedRooms, theme, data.light);
     drawOverlay(ctx, cam, data.underlay, data.light, data.miteredWalls.length > 0, (data.detectedRooms?.length ?? 0) > 0);
     drawMiteredWalls(ctx, cam, data, theme);

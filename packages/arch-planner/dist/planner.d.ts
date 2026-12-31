@@ -21,6 +21,8 @@ export interface ArchPlannerModelInput {
     readonly stories?: readonly ArchPlannerStoryInput[];
     readonly gridPoints?: readonly Point2D[];
     readonly explicitGrids?: ExplicitGridInput;
+    /** Strict site boundary polygon in local project mm imported from 01 Soil Report. */
+    readonly siteBoundaryMm?: readonly Point2D[];
 }
 export interface ArchPlannerCallbacks {
     /** Called when the user drags a wall corner node (all connected walls stretch together). */

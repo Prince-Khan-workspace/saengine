@@ -64,6 +64,7 @@ export interface PlanRenderData {
     readonly detectedRooms?: readonly DetectedRoom[];
     readonly gridAxes?: readonly StructuralGridAxis[];
     readonly callouts?: readonly CalloutMarker[];
+    readonly siteBoundaryMm?: readonly Point2D[];
     readonly showHatch?: boolean;
     readonly snap?: SnapResult;
     readonly hoveredGripId?: string;
