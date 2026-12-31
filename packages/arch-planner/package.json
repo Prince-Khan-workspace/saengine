@@ -1,0 +1,18 @@
+{
+  "name": "@saengine/arch-planner",
+  "version": "0.1.0",
+  "description": "SAEngine interactive 2D architectural floor plan and wall elevation canvas editor (multi-pane, Trusted Types safe).",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test test/*.test.mjs"
+  }
+}

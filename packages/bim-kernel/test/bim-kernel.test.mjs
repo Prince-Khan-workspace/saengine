@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+	buildWallElevation,
+	buildWallGraph,
+	clampWindowSill,
+	computeMiteredWalls,
+	DEFAULT_SNAP_SETTINGS,
+	moveWallNode,
+	offsetWallSegment,
+	openingTempDimensions,
+	parseLengthInput,
+	resolveOpenings,
+	resolveSnap,
+	slideOpeningAlongWall,
+	wallTempDimensions,
+} from '../dist/index.js';
+
+const wallTypes = new Map([
+	['W250', {
+		id: 'W250',
+		name: '250mm Brick + Plaster',
+		layers: [
+			{ material: 'Cement Plaster', thickness: 12.5 },
+			{ material: 'Clay Brick', thickness: 225 },
+			{ material: 'Cement Plaster', thickness: 12.5 },
+		],
+	}],
+	['W125', {
+		id: 'W125',
+		name: '125mm Partition',
+		layers: [
+			{ material: 'Gypsum Plaster', thickness: 12.5 },
+			{ material: 'Brick', thickness: 100 },
+			{ material: 'Gypsum Plaster', thickness: 12.5 },
+		],
+	}],
+]);
+
+const doorTypes = new Map([
+	['D900', { id: 'D900', name: 'Single 900', style: 'single', width: 900, height: 2100, frame: 50, swing: 'left' }],
+]);
+
+const windowTypes = new Map([
+	['WIN1200', { id: 'WIN1200', name: 'Casement 1200', style: 'casement', width: 1200, height: 1200, sill: 900, frame: 50 }],
+]);
+
+test('L-corner wall mitering computes exact outer/inner corners and 3 layer polygons', () => {
+	const walls = [
+		{ id: 'W1', type: 'W250', base: 'GF', path: [[0, 0], [4000, 0]] },
+		{ id: 'W2', type: 'W250', base: 'GF', path: [[4000, 0], [4000, 3000]] },
+	];
+	const graph = buildWallGraph(walls, wallTypes);
+	assert.equal(graph.nodes.length, 3, 'shared corner should weld into one node');
+	assert.equal(graph.segments.length, 2);
+
+	const mitered = computeMiteredWalls(graph);
+	const w1 = mitered[0];
+	assert.equal(w1.layerPolygons.length, 3);
+	assert.equal(w1.layerPolygons[0].role, 'finish');
+	assert.equal(w1.layerPolygons[1].role, 'core');
+	assert.equal(w1.layerPolygons[2].role, 'finish');
+
+	// At (4000, 0), W1 goes East (normal +Y, left=+125, right=-125) and W2 goes North (normal -X, left=-125, right=+125).
+	// Inner corner (W1 endLeft) should miter to (3875, 125); outer corner (W1 endRight) to (4125, -125).
+	const [, endLeft, endRight] = w1.outline;
+	assert.ok(Math.abs(endLeft[0] - 3875) < 1e-3 && Math.abs(endLeft[1] - 125) < 1e-3, `got ${endLeft}`);
+	assert.ok(Math.abs(endRight[0] - 4125) < 1e-3 && Math.abs(endRight[1] - (-125)) < 1e-3, `got ${endRight}`);
+});
+
+test('connected corner drag stretches both walls meeting at the node', () => {
+	const walls = [
+		{ id: 'W1', type: 'W250', base: 'GF', path: [[0, 0], [4000, 0]] },
+		{ id: 'W2', type: 'W250', base: 'GF', path: [[4000, 0], [4000, 3000]] },
+	];
+	const graph = buildWallGraph(walls, wallTypes);
+	const corner = graph.nodes.find(n => n.point[0] === 4000 && n.point[1] === 0);
+	assert.ok(corner);
+
+	const moved = moveWallNode(walls, graph, corner.id, [4500, 200]);
+	assert.deepEqual(moved[0].path[1], [4500, 200]);
+	assert.deepEqual(moved[1].path[0], [4500, 200]);
+});
+
+test('parallel wall offset shifts segment perpendicular and stretches connected walls', () => {
+	const walls = [
+		{ id: 'W1', type: 'W250', base: 'GF', path: [[0, 0], [4000, 0]] },
+		{ id: 'W2', type: 'W250', base: 'GF', path: [[4000, 0], [4000, 3000]] },
+	];
+	const graph = buildWallGraph(walls, wallTypes);
+	// W1 normal is (0, 1); offsetting by +500 moves W1 to Y=500 and adjusts W2 start to (4000, 500)
+	const next = offsetWallSegment(walls, graph, 'W1:0', 500);
+	assert.deepEqual(next[0].path, [[0, 500], [4000, 500]]);
+	assert.deepEqual(next[1].path[0], [4000, 500]);
+});
+
+test('openings cut wall solid spans, compute jamb distances, and slide safely', () => {
+	const walls = [{ id: 'W1', type: 'W250', base: 'GF', path: [[0, 0], [4000, 0]] }];
+	const doors = [{ id: 'D1', type: 'D900', wall: 'W1', offset: 1500, flip: false }];
+	const windows = [{ id: 'WIN1', type: 'WIN1200', wall: 'W1', offset: 3000 }];
+
+	const graph = buildWallGraph(walls, wallTypes);
+	const { openings, cutoutsBySegment } = resolveOpenings(graph, doors, windows, doorTypes, windowTypes);
+	assert.equal(openings.length, 2);
+
+	const mitered = computeMiteredWalls(graph, cutoutsBySegment);
+	// Solid spans: [0, 1050], [1950, 2400], [3600, 4000]
+	assert.deepEqual(mitered[0].solidSpans, [[0, 1050], [1950, 2400], [3600, 4000]]);
+
+	const d1 = openings.find(o => o.id === 'D1');
+	assert.equal(d1.distFromStart, 1050);
+	assert.equal(d1.distFromEnd, 2050);
+
+	const dims = openingTempDimensions(d1, graph.segments[0]);
+	assert.equal(dims.length, 2);
+	assert.equal(dims[0].valueMm, 1050);
+
+	// Sliding past the start clamps to halfWidth + 50mm margin = 500mm
+	const clamped = slideOpeningAlongWall(graph, 'W1', 900, [-500, 0]);
+	assert.equal(clamped, 500);
+
+	// Elevation projection
+	const elev = buildWallElevation(walls[0], openings, 3000);
+	assert.equal(elev.lengthMm, 4000);
+	assert.equal(elev.openings.length, 2);
+	assert.equal(elev.openings[1].yBottomMm, 900);
+	assert.equal(elev.openings[1].yTopMm, 2100);
+	assert.equal(clampWindowSill(2500, 1200, 3000), 1750);
+});
+
+test('snapping resolves endpoints, polar angles, and OTRACK guides', () => {
+	const walls = [{ id: 'W1', type: 'W250', base: 'GF', path: [[0, 0], [4000, 0]] }];
+	const graph = buildWallGraph(walls, wallTypes);
+
+	const endSnap = resolveSnap([3950, 40], { graph }, { ...DEFAULT_SNAP_SETTINGS, radiusMm: 100 });
+	assert.equal(endSnap.kind, 'endpoint');
+	assert.deepEqual(endSnap.point, [4000, 0]);
+
+	const polarSnap = resolveSnap([1000, 980], { graph, basePoint: [0, 0] }, { ...DEFAULT_SNAP_SETTINGS, radiusMm: 100, polar: true, polarStepDeg: 45, otrack: false });
+	assert.equal(polarSnap.kind, 'polar');
+	assert.ok(Math.abs(polarSnap.point[0] - polarSnap.point[1]) < 1e-2);
+
+	const trackSnap = resolveSnap([3990, 2000], { graph, basePoint: [0, 2000] }, { ...DEFAULT_SNAP_SETTINGS, radiusMm: 100, polar: false, otrack: true });
+	assert.equal(trackSnap.kind, 'otrack');
+	assert.equal(trackSnap.point[0], 4000);
+	assert.ok(trackSnap.guides.length >= 1);
+});
+
+test('parseLengthInput handles metric and imperial formats', () => {
+	assert.equal(parseLengthInput('3500'), 3500);
+	assert.equal(parseLengthInput('3.5m'), 3500);
+	assert.equal(parseLengthInput('350 cm'), 3500);
+	assert.equal(parseLengthInput("10'"), 3048);
+	assert.equal(parseLengthInput("10'6\""), 3200.4);
+	assert.equal(parseLengthInput(''), undefined);
+	assert.equal(parseLengthInput('-500'), undefined);
+
+	const walls = [{ id: 'W1', type: 'W250', base: 'GF', path: [[0, 0], [4000, 0]] }];
+	const graph = buildWallGraph(walls, wallTypes);
+	const wDims = wallTempDimensions(graph.segments[0]);
+	assert.equal(wDims[0].label, '4000 mm');
+});

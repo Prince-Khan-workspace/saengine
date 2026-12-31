@@ -4,8 +4,10 @@
  *--------------------------------------------------------------------------------------------*/
 
 import './media/cadEditor.css';
-import type { CadEditor as CadEditorApi, CadEntitySpec, CadGeneratedDrawing, CadLayerSpec, CadPoint } from '@saengine/cad-editor';
-import { $, addDisposableListener, append, clearNode, Dimension, EventType, isEditableElement, isHTMLElement } from '../../../../base/browser/dom.js';
+import type { ArchPlanner, ArchPlannerModelInput, PlannerViewMode } from '@saengine/arch-planner';
+import type { ArchWallInput, TempDimension } from '@saengine/bim-kernel';
+import type { CadEntitySpec, CadGeneratedDrawing, CadLayerSpec, CadPoint } from '@saengine/cad-editor';
+import { $, addDisposableListener, append, clearNode, Dimension, EventType, isEditableElement } from '../../../../base/browser/dom.js';
 import { Button } from '../../../../base/browser/ui/button/button.js';
 import { InputBox } from '../../../../base/browser/ui/inputbox/inputBox.js';
 import { SelectBox } from '../../../../base/browser/ui/selectBox/selectBox.js';
@@ -44,14 +46,15 @@ import { PROJECT_PARTS } from '../../../services/saengineProject/common/saengine
 import { propertyLink } from '../../saengineModel/browser/propertySheetView.js';
 import { appendPropertyHeading, appendPropertyNote, appendPropertyRow, EditorFrame } from '../../saengineProject/browser/editorFrame.js';
 import { RibbonSelectModel } from '../../saengineRibbon/browser/ribbonControls.js';
-import { addCeiling, addCurtainWall, addOpening, addRailing, addRamp, addRoof, addRoom, addSeparator, addWall, ARCH_LAYER_SPECS, ArchKind, architectureDrawing, boundingWalls, centreLine, curtainWeight, elevationsOf, findRoom, GridLayout, IArchDrawing, IArchitecture, IArchRef, IArchWall, IBoundingWall, ICeiling, ICurtainGridRule, ICurtainWall, IDoor, IRailing, IRamp, IRoof, IRoom, itemOf, IWindow, nextId, openingSize, parseArchitecture, pathLength, pickItem, pointAlong, projectOnto, RAMP_KINDS, railingOf, rampGradient, RampKind, removeItem, roofEffectiveOutline, roofWeight, storyCounts, structureUnder, updateItem, updateType, wallLevels, wallsOnStory, wallSnapSegments, wallThickness, wallWeight } from './architectureModel.js';
+import { addCeiling, addCurtainWall, addOpening, addRailing, addRamp, addRoof, addRoom, addSeparator, addWall, ARCH_LAYER_SPECS, ARCH_LAYERS, ArchKind, architectureDrawing, boundingWalls, centreLine, curtainWeight, elevationsOf, findRoom, GridLayout, IArchDrawing, IArchitecture, IArchRef, IArchWall, IBoundingWall, ICeiling, ICurtainGridRule, ICurtainWall, IDoor, IRailing, IRamp, IRoof, IRoom, itemOf, IWindow, nextId, openingSize, parseArchitecture, pathLength, pickItem, pointAlong, projectOnto, RAMP_KINDS, railingOf, rampGradient, RampKind, removeItem, roofEffectiveOutline, roofWeight, storyCounts, structureUnder, updateItem, updateType, wallLevels, wallsOnStory, wallSnapSegments, wallThickness, wallWeight } from './architectureModel.js';
 import { addComponent, addMass, componentOutline, exportTypesLibrary, IComponentInstance, IConceptualMass, IInPlaceElement, importTypesLibrary, massFloorAreaSummary, massVolumeM3, mirrorComponent } from './architectureComponents.js';
 import { signedArea } from '../../../../platform/saengine/common/geometry.js';
 import { IDrawingImportOptions, IDrawingInfo } from './architectureDrawingImport.js';
 import { DrawingImportPanel } from './architectureDrawingImportPanel.js';
 import { ArchitectureTypesPanel } from './architectureTypesPanel.js';
 import { ArchitectureEditorInput } from './architectureEditorInput.js';
-import { acquireCadEditor, cadBackground, forCanvas, isLightCanvas, releaseCadEditor } from './cadHost.js';
+import { createArchPlannerInstance, disposeArchPlannerInstance } from './archPlannerHost.js';
+import { cadBackground, forCanvas, isLightCanvas } from './cadHost.js';
 import { FLOOR_PLAN_LAYERS, floorPlanDrawing, insidePolygon } from './floorPlanDrawing.js';
 import { siblingPartFile } from './floorPlanEditorInput.js';
 import { ISnap, SNAP_NAMES, snapLinear, snapMarker, squareMarker } from './floorPlanSnap.js';
@@ -59,11 +62,12 @@ import { defaultClause } from '../../../services/saengineProject/common/activeCo
 import { convertTextNodes } from '../../saengineProject/browser/displayUnitsTable.js';
 import { displayUnit, inputText, isConverted, parseQuantity } from '../../../services/saengineProject/common/displayUnits.js';
 
-/** Screen distances: snapping, picking and marker size [px]; travel below which a press is a click. */
+/** Screen distances: snapping, picking and marker size [px]. */
 const SNAP_PIXELS = 24;
 const PICK_PIXELS = 6;
 const MARKER_PIXELS = 8;
-const CLICK_PIXELS = 5;
+/** Layers rendered natively by `@saengine/arch-planner` (true mitered walls, cut openings, swings). */
+const NATIVE_ARCH_LAYERS: ReadonlySet<string> = new Set([ARCH_LAYERS.walls, ARCH_LAYERS.doors, ARCH_LAYERS.windows]);
 /** How far from a wall's centre (beyond half its thickness) a door or window still finds it [px]. */
 const HOST_PIXELS = 30;
 /** Below this editor width [px] the toolbar moves Undo, Redo and the structure toggle to "...". */
@@ -209,7 +213,8 @@ export class ArchitectureEditor extends EditorPane {
 	private storyControl!: RibbonSelectModel;
 	private typeControl!: RibbonSelectModel;
 
-	private editor: CadEditorApi | undefined;
+	private editor: ArchPlanner | undefined;
+	private viewMode: PlannerViewMode = 'plan';
 	private archModel: ITextModel | undefined;
 	private planModel: ITextModel | undefined;
 	private objects: ITextModel | undefined;
@@ -242,6 +247,7 @@ export class ArchitectureEditor extends EditorPane {
 	private writing = false;
 	private actionsKey = '';
 
+	private readonly viewModeAction = this._register(new Action('saengine.architecture.toggleViewMode', localize('arch.viewElevation', "Wall Elevation"), ThemeIcon.asClassName(Codicon.preview), true, () => this.toggleViewMode()));
 	private readonly textAction = this._register(new Action('saengine.architecture.openText', localize('arch.openText', "Edit Types as Text"), undefined, true, () => this.openText()));
 
 	private readonly inputDisposables = this._register(new DisposableStore());
@@ -357,20 +363,24 @@ export class ArchitectureEditor extends EditorPane {
 			}));
 		}
 		try {
-			const editor = this.editor = await acquireCadEditor(this.host, {
-				chrome: { commandLine: false, shortcutToolbar: false },
+			this.editor = await createArchPlannerInstance(this.host, {
+				light: this.lightCanvas,
 				background: cadBackground(this.themeService.getColorTheme()),
+				callbacks: {
+					onClick: (worldPoint, doubleClick) => this.click(worldPoint, doubleClick),
+					onWallsChanged: walls => this.applyDirectWallEdit(walls),
+					onOpeningSlide: (kind, id, offset) => this.applyDirectOpeningSlide(kind, id, offset),
+					onOpeningFlip: doorId => this.applyDirectDoorFlip(doorId),
+					onWindowSillChange: (windowId, sill) => this.applyDirectWindowSill(windowId, sill),
+					onDimensionEdit: (dim, valueMm) => this.applyDirectDimensionEdit(dim, valueMm),
+				},
 			});
 			if (token.isCancellationRequested || this.input !== input) {
 				this.release();
 				return;
 			}
-			if (!await editor.newDrawing({ readOnly: true })) {
-				this.showMessage(localize('arch.openFailed', "The architecture drawing could not be created."));
-				return;
-			}
 		} catch (error) {
-			this.showMessage(localize('arch.loadFailed', "The CAD editor could not start: {0}", String(error)));
+			this.showMessage(localize('arch.loadFailed', "The architectural planner could not start: {0}", String(error)));
 			return;
 		}
 		this.fitPending = true;
@@ -391,6 +401,7 @@ export class ArchitectureEditor extends EditorPane {
 			this.updateToolbar();
 		}
 		this.frame.layout(dimension.width, dimension.height);
+		this.editor?.layout();
 		if (!this.userView) {
 			this.fitScheduler.schedule();
 		}
@@ -405,6 +416,7 @@ export class ArchitectureEditor extends EditorPane {
 		super.updateStyles();
 		const theme = this.themeService.getColorTheme();
 		this.lightCanvas = isLightCanvas(theme);
+		this.editor?.setTheme(this.lightCanvas);
 		this.editor?.setBackground(cadBackground(theme));
 		if (this.editor && this.archModel) {
 			this.render();
@@ -424,11 +436,12 @@ export class ArchitectureEditor extends EditorPane {
 		this.drawing = undefined;
 		this.chain = [];
 		this.selected = undefined;
+		this.viewMode = 'plan';
 		this.lastImport = undefined;
 		this.closeDrawingImport();
 		this.closeTypesLibrary();
 		if (this.editor) {
-			releaseCadEditor(this.editor);
+			disposeArchPlannerInstance(this.editor);
 			this.editor = undefined;
 		}
 	}
@@ -436,24 +449,14 @@ export class ArchitectureEditor extends EditorPane {
 	// ───────────────────────────── input ─────────────────────────────
 
 	private registerMouse(): void {
-		let down: { x: number; y: number } | undefined;
-		const onCanvas = (e: MouseEvent) => isHTMLElement(e.target) && e.target.tagName === 'CANVAS';
 		this._register(addDisposableListener(this.host, EventType.WHEEL, () => this.userView = true, { passive: true }));
 		this._register(addDisposableListener(this.host, EventType.POINTER_DOWN, e => {
 			if (e.button === 1) {
 				this.userView = true;
 			}
-			down = e.button === 0 && onCanvas(e) ? { x: e.clientX, y: e.clientY } : undefined;
-		}, true));
-		this._register(addDisposableListener(this.host, EventType.POINTER_UP, e => {
-			const start = down;
-			down = undefined;
-			if (e.button === 0 && start && this.editor && Math.hypot(e.clientX - start.x, e.clientY - start.y) < CLICK_PIXELS) {
-				this.click(this.editor.toWorld(e.clientX, e.clientY), e.detail >= 2);
-			}
 		}, true));
 		this._register(addDisposableListener(this.host, EventType.POINTER_MOVE, e => {
-			if (this.editor) {
+			if (this.editor && this.viewMode === 'plan') {
 				this.hover = this.editor.toWorld(e.clientX, e.clientY);
 				this.renderPreview();
 			}
@@ -870,11 +873,16 @@ export class ArchitectureEditor extends EditorPane {
 			layers: structure.layers.map(l => GRID_LAYERS.has(l.name) ? l : { ...l, color: grey }),
 			entities: structure.entities.filter(e => this.showStructure || GRID_LAYERS.has(e.layer)),
 		};
-		const architecture = forCanvas({ layers: ARCH_LAYER_SPECS, entities: this.drawing?.entities ?? [] }, this.lightCanvas);
+		const architecture = forCanvas({
+			layers: ARCH_LAYER_SPECS,
+			entities: (this.drawing?.entities ?? []).filter(e => !NATIVE_ARCH_LAYERS.has(e.layer)),
+		}, this.lightCanvas);
+		this.editor.setModel(this.buildPlannerModel(story, elevations));
 		this.editor.setGenerated({
 			layers: [...forCanvas({ layers: underneath.layers.filter(l => GRID_LAYERS.has(l.name)), entities: [] }, this.lightCanvas).layers, ...underneath.layers.filter(l => !GRID_LAYERS.has(l.name)), ...architecture.layers],
 			entities: [...underneath.entities, ...architecture.entities],
 		});
+		this.syncPlannerSelection();
 		if (this.fitPending) {
 			this.fitPending = false;
 			this.editor.zoomExtents();
@@ -887,11 +895,201 @@ export class ArchitectureEditor extends EditorPane {
 		this.renderPreview();
 	}
 
+	private buildPlannerModel(story: string, elevations: ReadonlyMap<string, number>): ArchPlannerModelInput {
+		const arch = this.arch;
+		if (!arch || !story) {
+			return { walls: [], doors: [], windows: [], wallTypes: [], doorTypes: [], windowTypes: [], storyHeightMm: 3000 };
+		}
+		const storyWalls = wallsOnStory(arch, story, elevations);
+		const wallIds = new Set(storyWalls.map(w => w.wall.id));
+		const baseElev = elevations.get(story) ?? 0;
+		const aboveElevs = [...elevations.values()].filter(z => z > baseElev).sort((a, b) => a - b);
+		const storyHeightMm = aboveElevs.length ? Math.max(1000, aboveElevs[0] - baseElev) : 3000;
+		return {
+			walls: storyWalls.map(({ wall }) => ({
+				id: wall.id,
+				type: wall.type,
+				base: wall.base,
+				top: wall.top,
+				height: wall.height,
+				baseOffset: wall.baseOffset,
+				path: wall.path,
+				structuralRef: wall.structuralRef,
+			})),
+			doors: arch.doors.filter(d => wallIds.has(d.wall)).map(d => ({
+				id: d.id,
+				type: d.type,
+				wall: d.wall,
+				offset: d.offset,
+				flip: d.flip,
+			})),
+			windows: arch.windows.filter(w => wallIds.has(w.wall)).map(w => ({
+				id: w.id,
+				type: w.type,
+				wall: w.wall,
+				offset: w.offset,
+				sill: w.sill,
+			})),
+			wallTypes: arch.wallTypes.map(t => ({
+				id: t.id,
+				name: t.name,
+				layers: t.layers.map(l => ({ material: l.material, thickness: l.thickness })),
+			})),
+			doorTypes: arch.doorTypes.map(t => ({ id: t.id, name: t.name, width: t.width, height: t.height })),
+			windowTypes: arch.windowTypes.map(t => ({ id: t.id, name: t.name, width: t.width, height: t.height, sill: t.sill })),
+			storyHeightMm,
+		};
+	}
+
+	private syncPlannerSelection(): void {
+		if (!this.editor) {
+			return;
+		}
+		const sel = this.selected;
+		this.editor.setSelection({
+			wallId: sel?.kind === 'walls' ? sel.id : undefined,
+			openingId: sel?.kind === 'doors' || sel?.kind === 'windows' ? sel.id : undefined,
+		});
+		this.editor.setDrawingBase(this.chain[this.chain.length - 1]);
+	}
+
+	private toggleViewMode(): void {
+		if (!this.editor) {
+			return;
+		}
+		if (this.viewMode === 'plan') {
+			const wallId = this.selected?.kind === 'walls'
+				? this.selected.id
+				: (this.selected?.kind === 'doors'
+					? this.arch?.doors.find(d => d.id === this.selected!.id)?.wall
+					: this.selected?.kind === 'windows'
+						? this.arch?.windows.find(w => w.id === this.selected!.id)?.wall
+						: undefined);
+			this.viewMode = 'elevation';
+			this.editor.setMode('elevation', wallId);
+			this.viewModeAction.label = localize('arch.viewPlan', "2D Plan");
+			this.setNotice(localize('arch.elevationHint', "Wall Elevation view: drag windows vertically to change sill height or horizontally to slide along the wall."));
+		} else {
+			this.viewMode = 'plan';
+			this.editor.setMode('plan');
+			this.viewModeAction.label = localize('arch.viewElevation', "Wall Elevation");
+			this.notice = undefined;
+			this.updateStatus();
+		}
+	}
+
+	private applyDirectWallEdit(updatedWalls: readonly ArchWallInput[]): void {
+		if (!this.arch) {
+			return;
+		}
+		const byId = new Map(updatedWalls.map(w => [w.id, w]));
+		const nextWalls = this.arch.walls.map(w => {
+			const patch = byId.get(w.id);
+			return patch ? { ...w, path: patch.path.map(p => [Math.round(p[0]), Math.round(p[1])] as CadPoint) } : w;
+		});
+		this.write({ ...this.arch, walls: nextWalls });
+		this.setNotice(localize('arch.wallsAdjusted', "Updated wall geometry."));
+	}
+
+	private applyDirectOpeningSlide(kind: 'door' | 'window', id: string, newOffset: number): void {
+		if (!this.arch) {
+			return;
+		}
+		const ref: IArchRef = { kind: kind === 'door' ? 'doors' : 'windows', id };
+		const rounded = Math.max(0, Math.round(newOffset));
+		this.write(updateItem(this.arch, ref, { offset: rounded }));
+		this.setNotice(localize('arch.offsetChanged', "{0} is {1} mm along its wall.", id, rounded));
+	}
+
+	private applyDirectDoorFlip(doorId: string): void {
+		if (!this.arch) {
+			return;
+		}
+		const door = this.arch.doors.find(d => d.id === doorId);
+		if (!door) {
+			return;
+		}
+		this.write(updateItem(this.arch, { kind: 'doors', id: doorId }, { flip: door.flip ? undefined : true }));
+		this.setNotice(localize('arch.flipped', "{0} swings to the other side.", doorId));
+	}
+
+	private applyDirectWindowSill(windowId: string, newSill: number): void {
+		if (!this.arch) {
+			return;
+		}
+		const rounded = Math.max(0, Math.round(newSill));
+		this.write(updateItem(this.arch, { kind: 'windows', id: windowId }, { sill: rounded }));
+		this.setNotice(localize('arch.sillChanged', "{0}'s sill is {1}.", windowId, `${rounded} mm`));
+	}
+
+	private applyDirectDimensionEdit(dim: TempDimension, valueMm: number): void {
+		if (!this.arch || !Number.isFinite(valueMm) || valueMm <= 0) {
+			return;
+		}
+		const rounded = Math.round(valueMm);
+		if (dim.id === 'dim:draw') {
+			const last = this.chain[this.chain.length - 1];
+			const target = this.hoverSnap?.point ?? this.hover;
+			if (!last || !target) {
+				return;
+			}
+			const dx = target[0] - last[0];
+			const dy = target[1] - last[1];
+			const len = Math.hypot(dx, dy);
+			if (len < 1e-6) {
+				return;
+			}
+			const nextPt: CadPoint = [Math.round(last[0] + (dx / len) * rounded), Math.round(last[1] + (dy / len) * rounded)];
+			this.chain.push(nextPt);
+			this.updateStatus();
+			this.renderPreview();
+			return;
+		}
+		if ((dim.kind === 'openingStart' || dim.kind === 'openingEnd') && dim.targetId) {
+			const door = this.arch.doors.find(d => d.id === dim.targetId);
+			const win = !door ? this.arch.windows.find(w => w.id === dim.targetId) : undefined;
+			const opening = door ?? win;
+			const kind = door ? 'doors' : 'windows';
+			if (!opening) {
+				return;
+			}
+			const size = openingSize(this.arch, kind, opening);
+			const delta = rounded - dim.valueMm;
+			const nextOffset = Math.max(Math.round((size?.width ?? 0) / 2), Math.round(opening.offset + (dim.kind === 'openingEnd' ? -delta : delta)));
+			this.write(updateItem(this.arch, { kind, id: opening.id }, { offset: nextOffset }));
+			this.setNotice(localize('arch.offsetChanged', "{0} is {1} mm along its wall.", opening.id, nextOffset));
+			return;
+		}
+		if (dim.kind === 'wallLength' && dim.targetId) {
+			const wall = this.arch.walls.find(w => w.id === dim.targetId || dim.targetId?.startsWith(`${w.id}:`));
+			if (!wall || wall.path.length < 2) {
+				return;
+			}
+			const segIdx = dim.targetId.includes(':') ? Number(dim.targetId.split(':')[1]) || 0 : 0;
+			const a = wall.path[segIdx];
+			const b = wall.path[segIdx + 1];
+			if (!a || !b) {
+				return;
+			}
+			const dx = b[0] - a[0];
+			const dy = b[1] - a[1];
+			const len = Math.hypot(dx, dy);
+			if (len < 1e-6) {
+				return;
+			}
+			const nextEnd: CadPoint = [Math.round(a[0] + (dx / len) * rounded), Math.round(a[1] + (dy / len) * rounded)];
+			const nextPath = wall.path.map((p, i) => (i === segIdx + 1 ? nextEnd : p));
+			this.write(updateItem(this.arch, { kind: 'walls', id: wall.id }, { path: nextPath }));
+			this.setNotice(localize('arch.wallLengthChanged', "{0} is now {1} mm long.", wall.id, rounded));
+		}
+	}
+
 	private renderPreview(): void {
 		const editor = this.editor;
 		if (!editor) {
 			return;
 		}
+		this.syncPlannerSelection();
 		const units = editor.unitsPerPixel();
 		const [layer, deleteLayer, selectionLayer] = PREVIEW_LAYERS.map(l => l.name);
 		const entities: CadEntitySpec[] = [];
@@ -962,7 +1160,7 @@ export class ArchitectureEditor extends EditorPane {
 		}
 		if (!this.actionsKey) {
 			this.actionsKey = 'ribbon';
-			frame.setActions([frame.togglePropertiesAction], [this.textAction]);
+			frame.setActions([frame.togglePropertiesAction, this.viewModeAction], [this.textAction]);
 		}
 
 		const placing = TYPED_TOOLS.has(this.tool);
