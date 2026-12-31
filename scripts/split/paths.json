@@ -366,6 +366,8 @@
 		],
 		"floorplan": [
 			"docs/manual/05-floor-plan.md",
+			"packages/arch-planner/",
+			"packages/bim-kernel/",
 			"packages/cad-editor/",
 			"programs/floorplan/",
 			"python/src/saengine/features/architecture.py",
