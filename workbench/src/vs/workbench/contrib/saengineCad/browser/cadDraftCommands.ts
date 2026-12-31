@@ -35,9 +35,9 @@ export const DRAFT_RIBBON_GROUPS: readonly IDraftRibbonGroupSpec[] = [
 	{ menuId: RibbonMenus.Home, raw: '8_Layers', key: 'Layers', label: localize('draft.grp.layers', "Layers"), collapsePriority: 20, when: FLOOR_PLAN_WHEN },
 	{ menuId: RibbonMenus.Home, raw: '9_Properties', key: 'Properties', label: localize('draft.grp.properties', "Properties"), collapsePriority: 10, when: FLOOR_PLAN_WHEN },
 	{ menuId: RibbonMenus.Home, raw: '10_Groups', key: 'Groups', label: localize('draft.grp.groups', "Groups"), collapsePriority: 8, when: FLOOR_PLAN_WHEN },
-	// Draft tab
-	{ menuId: RibbonMenus.Draft, raw: '1_Draw', key: 'Draw', label: localize('draft.grp.draw', "Draw"), collapsePriority: 40 },
-	{ menuId: RibbonMenus.Draft, raw: '2_Modify', key: 'Modify', label: localize('draft.grp.modify', "Modify"), collapsePriority: 30 },
+	// Draft tab (and Home tab in Floor Plan) — Draw & Modify stay expanded first
+	{ menuId: RibbonMenus.Draft, raw: '1_Draw', key: 'Draw', label: localize('draft.grp.draw', "Draw"), collapsePriority: 200 },
+	{ menuId: RibbonMenus.Draft, raw: '2_Modify', key: 'Modify', label: localize('draft.grp.modify', "Modify"), collapsePriority: 190 },
 	{ menuId: RibbonMenus.Draft, raw: '3_Inquiry', key: 'Inquiry', label: localize('draft.grp.inquiry', "Inquiry"), collapsePriority: 25 },
 	{ menuId: RibbonMenus.Draft, raw: '4_Selection', key: 'Selection', label: localize('draft.grp.selection', "Selection"), collapsePriority: 22 },
 	{ menuId: RibbonMenus.Draft, raw: '5_Layers', key: 'Layers', label: localize('draft.grp.layers', "Layers"), collapsePriority: 20, when: CAD_ONLY_WHEN },

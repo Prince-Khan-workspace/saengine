@@ -46,7 +46,37 @@ const CAD_TAB_MENUS = new Set([
 	RibbonMenus.ArchitectureRender,
 ]);
 
-const MIRROR_TO_HOME_GROUPS = new Set(['1_Draw', '2_Modify', '3_Inquiry', '4_Selection']);
+const MIRROR_TO_HOME_GROUPS = new Set(['1_Draw', '2_Modify']);
+
+// Keep AutoCAD Home -> Draw & Modify compact so Line, Polyline, Circle, Arc, Rectangle, Polygon,
+// Ellipse, Spline, Hatch, Move, Copy, Rotate, Mirror, Offset, Trim, Extend, Fillet stay expanded.
+const HOME_CORE_SUBMENU_IDS = new Set([
+	'saengine.cad.circle',
+	'saengine.cad.arc',
+	'saengine.cad.hatch',
+	'saengine.cad.arrayrect',
+]);
+const HOME_CORE_COMMAND_IDS = new Set([
+	'saengine.cad.line',
+	'saengine.cad.pline',
+	'saengine.cad.rectang',
+	'saengine.cad.polygon',
+	'saengine.cad.ellipse',
+	'saengine.cad.spline',
+	'saengine.cad.point',
+	'saengine.cad.move',
+	'saengine.cad.copy',
+	'saengine.cad.trim',
+	'saengine.cad.rotate',
+	'saengine.cad.mirror',
+	'saengine.cad.scale',
+	'saengine.cad.stretch',
+	'saengine.cad.offset',
+	'saengine.cad.extend',
+	'saengine.cad.fillet',
+	'saengine.cad.chamfer',
+	'saengine.cad.explode',
+]);
 
 for (const group of DRAFT_RIBBON_GROUPS) {
 	registerRibbonGroupLabel(group.key, group.label);
@@ -60,7 +90,7 @@ for (const group of DRAFT_RIBBON_GROUPS) {
 }
 
 for (const sub of DRAFT_RIBBON_SUBMENUS) {
-	const mirrorToHome = sub.menuId === RibbonMenus.Draft && !sub.extraMenu && MIRROR_TO_HOME_GROUPS.has(sub.group);
+	const mirrorToHome = sub.menuId === RibbonMenus.Draft && !sub.extraMenu && MIRROR_TO_HOME_GROUPS.has(sub.group) && HOME_CORE_SUBMENU_IDS.has(sub.primaryCommandId);
 	MenuRegistry.appendMenuItem(sub.menuId, {
 		group: sub.group,
 		order: sub.order,
@@ -110,7 +140,7 @@ for (const sub of DRAFT_RIBBON_SUBMENUS) {
 }
 
 function registerCadDraftCommand(spec: ICadDraftCommandSpec): void {
-	const mirrorToHome = spec.menuId === RibbonMenus.Draft && !spec.extraMenu && MIRROR_TO_HOME_GROUPS.has(spec.group);
+	const mirrorToHome = spec.menuId === RibbonMenus.Draft && !spec.extraMenu && MIRROR_TO_HOME_GROUPS.has(spec.group) && HOME_CORE_COMMAND_IDS.has(spec.id);
 	const menus = spec.extraMenu
 		? [
 			{ id: spec.menuId, group: spec.group, order: spec.order, when: spec.when },
@@ -370,8 +400,8 @@ registerRibbonItemHint('saengine.cad.toggleCommandLine', {
 
 const EXTENDED_RIBBON_GROUPS: readonly { readonly menuId: typeof RibbonMenus[keyof typeof RibbonMenus]; readonly raw: string; readonly key: string; readonly label: string; readonly priority: number; readonly when?: typeof DRAFT_WHEN }[] = [
 	// Floor Plan Home: AutoCAD Annotation & Block panels
-	{ menuId: RibbonMenus.Home, raw: '7_HomeAnnotate', key: 'HomeAnnotate', label: localize('home.grp.annotate', "Annotation"), priority: 28, when: FLOOR_PLAN_WHEN },
-	{ menuId: RibbonMenus.Home, raw: '8a_HomeBlock', key: 'HomeBlock', label: localize('home.grp.block', "Block"), priority: 18, when: FLOOR_PLAN_WHEN },
+	{ menuId: RibbonMenus.Home, raw: '7_HomeAnnotate', key: 'HomeAnnotate', label: localize('home.grp.annotate', "Annotation"), priority: 150, when: FLOOR_PLAN_WHEN },
+	{ menuId: RibbonMenus.Home, raw: '11_HomeBlock', key: 'HomeBlock', label: localize('home.grp.block', "Block"), priority: 140, when: FLOOR_PLAN_WHEN },
 	// Insert: Complete AutoCAD Insert panels (Block + Reference already registered; add Point Cloud, Import, Data, Content)
 	{ menuId: RibbonMenus.Insert, raw: '3_PointCloud', key: 'InsertPointCloud', label: localize('insert.grp.pointCloud', "Point Cloud"), priority: 28, when: DRAFT_WHEN },
 	{ menuId: RibbonMenus.Insert, raw: '4_Import', key: 'InsertImport', label: localize('insert.grp.import', "Import"), priority: 26, when: DRAFT_WHEN },
@@ -444,9 +474,9 @@ const EXTENDED_RIBBON_ACTIONS: readonly IExtendedRibbonActionSpec[] = [
 	{ id: 'saengine.cad.home.dim', title: localize2('cad.home.dim', "Dimension"), label: localize('cad.home.dimLbl', "Dimension"), icon: Codicon.symbolRuler, menuId: RibbonMenus.Home, group: '7_HomeAnnotate', order: 2, size: 'large', when: FLOOR_PLAN_WHEN, cadCommand: 'DIMLINEAR' },
 	{ id: 'saengine.cad.home.leader', title: localize2('cad.home.leader', "Leader"), label: localize('cad.home.leaderLbl', "Leader"), icon: Codicon.arrowUp, menuId: RibbonMenus.Home, group: '7_HomeAnnotate', order: 3, size: 'small', when: FLOOR_PLAN_WHEN, cadCommand: 'QLEADER' },
 	{ id: 'saengine.cad.home.table', title: localize2('cad.home.table', "Table"), label: localize('cad.home.tableLbl', "Table"), icon: Codicon.table, menuId: RibbonMenus.Home, group: '7_HomeAnnotate', order: 4, size: 'small', when: FLOOR_PLAN_WHEN, cadCommand: 'TABLE' },
-	{ id: 'saengine.cad.home.insertBlock', title: localize2('cad.home.insertBlk', "Insert Block"), label: localize('cad.home.insertBlkLbl', "Insert"), icon: Codicon.symbolMisc, menuId: RibbonMenus.Home, group: '8a_HomeBlock', order: 1, size: 'large', when: FLOOR_PLAN_WHEN, cadCommand: 'INSERT' },
-	{ id: 'saengine.cad.home.createBlock', title: localize2('cad.home.createBlk', "Create Block"), label: localize('cad.home.createBlkLbl', "Create"), icon: Codicon.newFile, menuId: RibbonMenus.Home, group: '8a_HomeBlock', order: 2, size: 'small', when: FLOOR_PLAN_WHEN, cadCommand: 'BLOCK' },
-	{ id: 'saengine.cad.home.bedit', title: localize2('cad.home.bedit', "Block Editor"), label: localize('cad.home.beditLbl', "Block Editor"), icon: Codicon.edit, menuId: RibbonMenus.Home, group: '8a_HomeBlock', order: 3, size: 'small', when: FLOOR_PLAN_WHEN, cadCommand: 'BEDIT' },
+	{ id: 'saengine.cad.home.insertBlock', title: localize2('cad.home.insertBlk', "Insert Block"), label: localize('cad.home.insertBlkLbl', "Insert"), icon: Codicon.symbolMisc, menuId: RibbonMenus.Home, group: '11_HomeBlock', order: 1, size: 'large', when: FLOOR_PLAN_WHEN, cadCommand: 'INSERT' },
+	{ id: 'saengine.cad.home.createBlock', title: localize2('cad.home.createBlk', "Create Block"), label: localize('cad.home.createBlkLbl', "Create"), icon: Codicon.newFile, menuId: RibbonMenus.Home, group: '11_HomeBlock', order: 2, size: 'small', when: FLOOR_PLAN_WHEN, cadCommand: 'BLOCK' },
+	{ id: 'saengine.cad.home.bedit', title: localize2('cad.home.bedit', "Block Editor"), label: localize('cad.home.beditLbl', "Block Editor"), icon: Codicon.edit, menuId: RibbonMenus.Home, group: '11_HomeBlock', order: 3, size: 'small', when: FLOOR_PLAN_WHEN, cadCommand: 'BEDIT' },
 
 	// Insert -> Reference (joins Attach Xref), Point Cloud, Import, Data & Linking, Content
 	{ id: 'saengine.cad.insert.attachUnderlay', title: localize2('cad.ins.underlay', "Attach PDF / Raster Image"), label: localize('cad.ins.underlayLbl', "Attach PDF / Image"), icon: Codicon.fileMedia, menuId: RibbonMenus.Insert, group: '2_Reference', order: 2, size: 'large', when: DRAFT_WHEN, runFloorPlan: e => e.attachUnderlayFile() },
