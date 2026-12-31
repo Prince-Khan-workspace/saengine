@@ -268,6 +268,7 @@ export class ArchitectureEditor extends EditorPane {
 	private actionsKey = '';
 
 	private readonly viewModeAction = this._register(new Action('saengine.architecture.toggleViewMode', localize('arch.viewElevation', "Wall Elevation"), ThemeIcon.asClassName(Codicon.preview), true, () => this.toggleViewMode()));
+	private readonly sectionModeAction = this._register(new Action('saengine.architecture.toggleSectionMode', localize('arch.viewSection', "Section A-A"), ThemeIcon.asClassName(Codicon.splitVertical), true, () => this.toggleSectionMode()));
 	private readonly sheetModeAction = this._register(new Action('saengine.architecture.toggleSheetMode', localize('arch.viewSheet', "Paper Space"), ThemeIcon.asClassName(Codicon.filePdf), true, () => this.toggleSheetMode()));
 	private readonly split3dAction = this._register(new Action('saengine.architecture.toggleSplit3d', localize('arch.split3d', "3D Split"), ThemeIcon.asClassName(Codicon.splitHorizontal), true, () => void this.toggleSplit3d()));
 	private readonly textAction = this._register(new Action('saengine.architecture.openText', localize('arch.openText', "Edit Types as Text"), undefined, true, () => this.openText()));
@@ -1261,6 +1262,9 @@ export class ArchitectureEditor extends EditorPane {
 					case 'toggleElevation':
 						this.toggleViewMode();
 						return;
+					case 'toggleSection':
+						this.toggleSectionMode();
+						return;
 					case 'toggle3d':
 						void this.toggleSplit3d();
 						return;
@@ -1325,7 +1329,7 @@ export class ArchitectureEditor extends EditorPane {
 				return;
 			}
 			case 'unknown':
-				this.setNotice(localize('archCad.unknown', "Unknown command \"{0}\". Try W, DR, WN, RM, 3D, EL, ZE, @4000,0, or @3m<45.", cmd.raw));
+				this.setNotice(localize('archCad.unknown', "Unknown command \"{0}\". Try W, DR, WN, RM, 3D, EL, SEC, ZE, @4000,0, or @3m<45.", cmd.raw));
 				return;
 		}
 	}
@@ -1399,6 +1403,7 @@ export class ArchitectureEditor extends EditorPane {
 			this.viewMode = 'elevation';
 			this.sheetBar?.classList.remove('visible');
 			this.sheetModeAction.label = localize('arch.viewSheet', "Paper Space");
+			this.sectionModeAction.label = localize('arch.viewSection', "Section A-A");
 			this.editor.setMode('elevation', wallId);
 			this.viewModeAction.label = localize('arch.viewPlan', "2D Plan");
 			this.setNotice(localize('arch.elevationHint', "Wall Elevation view: drag windows vertically to change sill height or horizontally to slide along the wall."));
@@ -1406,6 +1411,27 @@ export class ArchitectureEditor extends EditorPane {
 			this.viewMode = 'plan';
 			this.editor.setMode('plan');
 			this.viewModeAction.label = localize('arch.viewElevation', "Wall Elevation");
+			this.notice = undefined;
+			this.updateStatus();
+		}
+	}
+
+	private toggleSectionMode(): void {
+		if (!this.editor) {
+			return;
+		}
+		if (this.viewMode !== 'section') {
+			this.viewMode = 'section';
+			this.sheetBar?.classList.remove('visible');
+			this.sheetModeAction.label = localize('arch.viewSheet', "Paper Space");
+			this.viewModeAction.label = localize('arch.viewElevation', "Wall Elevation");
+			this.editor.setMode('section');
+			this.sectionModeAction.label = localize('arch.viewPlan', "2D Plan");
+			this.setNotice(localize('arch.sectionHint', "Live Building Section A-A (looking North): shows cut walls, floor/roof slabs, parapets, grid axes, and projected opening heights."));
+		} else {
+			this.viewMode = 'plan';
+			this.editor.setMode('plan');
+			this.sectionModeAction.label = localize('arch.viewSection', "Section A-A");
 			this.notice = undefined;
 			this.updateStatus();
 		}
@@ -1429,6 +1455,7 @@ export class ArchitectureEditor extends EditorPane {
 			this.sheetBar?.classList.add('visible');
 			this.sheetModeAction.label = localize('arch.viewPlan', "2D Plan");
 			this.viewModeAction.label = localize('arch.viewElevation', "Wall Elevation");
+			this.sectionModeAction.label = localize('arch.viewSection', "Section A-A");
 			this.setNotice(localize('arch.sheetHint', "Paper Space sheet preview: choose paper size and scale, then click Plot PDF or Export DXF."));
 		} else {
 			this.viewMode = 'plan';
@@ -1659,7 +1686,7 @@ export class ArchitectureEditor extends EditorPane {
 		}
 		if (!this.actionsKey) {
 			this.actionsKey = 'ribbon';
-			frame.setActions([frame.togglePropertiesAction, this.viewModeAction, this.sheetModeAction, this.split3dAction], [this.textAction]);
+			frame.setActions([frame.togglePropertiesAction, this.viewModeAction, this.sectionModeAction, this.sheetModeAction, this.split3dAction], [this.textAction]);
 		}
 
 		const placing = TYPED_TOOLS.has(this.tool);

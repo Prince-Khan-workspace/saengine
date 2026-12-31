@@ -10,6 +10,7 @@ import {
 	AutoDimensionItem,
 	Bounds2D,
 	buildAutoDimensionChains,
+	buildBuildingSection,
 	buildDefaultCalloutMarkers,
 	buildSheetSchedules,
 	buildStructuralGridBubbles,
@@ -58,11 +59,12 @@ import {
 	OverlayDrawing,
 	renderElevationFrame,
 	renderPlanFrame,
+	renderSectionFrame,
 } from './renderer.js';
 import { renderSheetFrame } from './sheetRenderer.js';
 import { ArchPlannerTheme, DARK_THEME, LIGHT_THEME } from './theme.js';
 
-export type PlannerViewMode = 'plan' | 'elevation' | 'sheet';
+export type PlannerViewMode = 'plan' | 'elevation' | 'section' | 'sheet';
 
 export interface ArchPlannerModelInput {
 	readonly walls: readonly ArchWallInput[];
@@ -396,6 +398,14 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 			lastToElevMm = undefined;
 			return;
 		}
+		if (mode === 'section') {
+			const sec = buildBuildingSection(graph, openings, computeBounds(), model.storyHeightMm ?? 3000, undefined, showAnnotations ? gridAxes : []);
+			renderSectionFrame(ctx!, cam.widthPx, cam.heightPx, sec, theme, unitSystem, showHatch);
+			lastGrips = [];
+			lastDimPills = [];
+			lastToElevMm = undefined;
+			return;
+		}
 		if (mode === 'elevation') {
 			const wall = (dragPreviewWalls ?? model.walls).find(w => w.id === (elevationWallId ?? selectedWallId)) ?? model.walls[0];
 			if (wall) {
@@ -492,7 +502,7 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 	dimInput.addEventListener('blur', onDimBlur);
 
 	const onWheel = (e: WheelEvent) => {
-		if (mode === 'elevation') {
+		if (mode === 'elevation' || mode === 'section' || mode === 'sheet') {
 			return;
 		}
 		e.preventDefault();

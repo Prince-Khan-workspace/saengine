@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
 	buildAutoDimensionChains,
+	buildBuildingSection,
 	buildDefaultCalloutMarkers,
 	buildSheetSchedules,
 	buildStructuralGridBubbles,
@@ -372,4 +373,24 @@ test('schedules aggregate doors, windows, and room areas and plot tables into PD
 	assert.ok(dxfText.includes('A-ANNO-SCHD'));
 	assert.ok(dxfText.includes('ROOM AREA SCHEDULE'));
 	assert.ok(dxfText.includes('DOOR & WINDOW SCHEDULE'));
+});
+
+test('buildBuildingSection slices walls along Section A-A and projects north openings & grid markers', () => {
+	const walls = [
+		{ id: 'W1', type: 'W250', base: 'GF', path: [[0, 0], [6000, 0], [6000, 4000], [0, 4000], [0, 0]] },
+		{ id: 'W2', type: 'W250', base: 'GF', path: [[3500, 0], [3500, 4000]] },
+	];
+	const windows = [{ id: 'WN1', type: 'WN1200', wall: 'W1', offset: 12000, sill: 900 }]; // North wall
+	const graph = buildWallGraph(walls, wallTypes);
+	const resolved = resolveOpenings(graph, [], windows, doorTypes, windowTypes);
+	const bounds = { minX: 0, minY: 0, maxX: 6000, maxY: 4000 };
+	const gridAxes = buildStructuralGridBubbles(graph, bounds);
+	const sec = buildBuildingSection(graph, resolved.openings, bounds, 3000, 2000, gridAxes);
+	assert.equal(sec.label, 'SECTION A-A');
+	assert.equal(sec.cutWalls.length, 3); // Left exterior, center partition, right exterior
+	assert.equal(sec.gridMarkers.length, 3); // A, B, C
+	assert.equal(sec.openings.length, 1);
+	assert.equal(sec.openings[0].sillMm, 900);
+	assert.equal(sec.openings[0].headMm, 2100);
+	assert.equal(parseCadCommand('SEC').action, 'toggleSection');
 });
