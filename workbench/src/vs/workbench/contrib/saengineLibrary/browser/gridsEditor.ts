@@ -111,6 +111,8 @@ export class GridsEditor extends JsonDocumentEditor {
 
 	private container!: HTMLElement;
 	private problemBox: HTMLElement | undefined;
+	private planCanvas: HTMLCanvasElement | undefined;
+	private elevCanvas: HTMLCanvasElement | undefined;
 	private readonly form: SchemaForm;
 
 	/** The grids and stories last shown, to say what an undo, redo or Floor Plan edit changed. */
@@ -156,6 +158,7 @@ export class GridsEditor extends JsonDocumentEditor {
 				this.changed(structural);
 				if (!structural) {
 					this.renderSummary();
+					this.drawDatumPreviews();
 				}
 				this.renderStatus();
 			},
@@ -164,6 +167,7 @@ export class GridsEditor extends JsonDocumentEditor {
 			confirmRemove: (path, _index, entry) => this.confirmRemove(path, entry),
 		});
 		this._register({ dispose: () => this.form.dispose() });
+		this._register(themeService.onDidColorThemeChange(() => this.drawDatumPreviews()));
 	}
 
 	protected override createDocumentFrame(parent: HTMLElement): EditorFrame {
@@ -200,8 +204,8 @@ export class GridsEditor extends JsonDocumentEditor {
 	}
 
 	protected createBody(body: HTMLElement): void {
-		this.documentFrame!.setTitle(localize('grids.title', "Grids & Stories"));
-		this.documentFrame!.setHelp(localize('grids.intro', "Grid lines and stories of the floor plan. Columns, beams, walls, slabs and footings are placed on them in the Floor Plan; the building model is generated from it."));
+		this.documentFrame!.setTitle(localize('grids.title', "Building Datum Editor — Grids & Stories"));
+		this.documentFrame!.setHelp(localize('grids.intro', "Building datum infrastructure: structural and architectural grid systems (Linear, Skewed, Radial) and story levels with auto-calculated heights."));
 		this.container = append(body, $('.sa-form-page'));
 	}
 
@@ -502,13 +506,209 @@ export class GridsEditor extends JsonDocumentEditor {
 		this.viewDisposables.clear();
 		clearNode(this.container);
 		this.problemBox = undefined;
+		this.planCanvas = undefined;
+		this.elevCanvas = undefined;
 		if (!this.document) {
 			return;
 		}
 		this.problemBox = append(this.container, $('.library-problems'));
 		this.renderProblems();
+		this.renderDatumPreview(this.container);
 		this.renderSummary();
 		this.form.render(append(this.container, $('.library-form')), FLOOR_PLAN_SCHEMA, this.document, MEMBER_LISTS);
+		this.drawDatumPreviews();
+	}
+
+	/** Renders the interactive split Plan Grid + Story Elevation preview cards above the form. */
+	private renderDatumPreview(parent: HTMLElement): void {
+		const strip = append(parent, $('.sa-datum-preview'));
+
+		const planCard = append(strip, $('.sa-datum-card'));
+		const planHdr = append(planCard, $('.sa-datum-card-header'));
+		append(planHdr, $('span.sa-datum-card-title', undefined, localize('datum.planPreview', "Plan Grid Preview (X / Y & Systems)")));
+		append(planHdr, $('span.sa-datum-card-meta', undefined, localize('datum.planMeta', "Auto-dimensioned mm")));
+		this.planCanvas = append(planCard, $<HTMLCanvasElement>('canvas.sa-datum-canvas', { width: 460, height: 220 }));
+
+		const elevCard = append(strip, $('.sa-datum-card'));
+		const elevHdr = append(elevCard, $('.sa-datum-card-header'));
+		append(elevHdr, $('span.sa-datum-card-title', undefined, localize('datum.elevPreview', "Story Elevation Preview")));
+		append(elevHdr, $('span.sa-datum-card-meta', undefined, localize('datum.elevMeta', "Auto story heights")));
+		this.elevCanvas = append(elevCard, $<HTMLCanvasElement>('canvas.sa-datum-canvas', { width: 460, height: 220 }));
+	}
+
+	private drawDatumPreviews(): void {
+		if (!this.document) {
+			return;
+		}
+		const isDark = this.themeService.getColorTheme().type === 'dark' || this.themeService.getColorTheme().type === 'hcDark';
+		const palette = isDark
+			? { bg: '#181a1f', grid: '#4a5568', accent: '#60a5fa', text: '#e2e8f0', muted: '#94a3b8', bubbleBg: '#1e293b', bubbleBorder: '#60a5fa', level: '#38bdf8' }
+			: { bg: '#ffffff', grid: '#94a3b8', accent: '#0f6cbd', text: '#1e293b', muted: '#64748b', bubbleBg: '#eff6ff', bubbleBorder: '#0f6cbd', level: '#0f6cbd' };
+		this.drawPlanCanvas(palette);
+		this.drawElevationCanvas(palette);
+	}
+
+	private drawPlanCanvas(p: { bg: string; grid: string; accent: string; text: string; muted: string; bubbleBg: string; bubbleBorder: string; level: string }): void {
+		const canvas = this.planCanvas;
+		const ctx = canvas?.getContext('2d');
+		if (!canvas || !ctx) {
+			return;
+		}
+		const w = canvas.width;
+		const h = canvas.height;
+		ctx.clearRect(0, 0, w, h);
+		ctx.fillStyle = p.bg;
+		ctx.fillRect(0, 0, w, h);
+
+		const xs = [...this.grids.x].sort((a, b) => a.position - b.position);
+		const ys = [...this.grids.y].sort((a, b) => a.position - b.position);
+		if (!xs.length && !ys.length) {
+			ctx.fillStyle = p.muted;
+			ctx.font = '12px sans-serif';
+			ctx.fillText(localize('datum.noGrids', "Add X and Y grid lines below to preview plan layout."), 16, h / 2);
+			return;
+		}
+
+		const minX = xs.length ? xs[0].position : 0;
+		const maxX = xs.length > 1 ? xs[xs.length - 1].position : minX + 10000;
+		const minY = ys.length ? ys[0].position : 0;
+		const maxY = ys.length > 1 ? ys[ys.length - 1].position : minY + 10000;
+		const padL = 48, padR = 26, padT = 34, padB = 28;
+		const spanX = Math.max(1, maxX - minX);
+		const spanY = Math.max(1, maxY - minY);
+		const scale = Math.min((w - padL - padR) / spanX, (h - padT - padB) / spanY);
+		const ox = padL + ((w - padL - padR) - spanX * scale) / 2;
+		const oy = padT + ((h - padT - padB) - spanY * scale) / 2;
+		const toX = (mm: number) => ox + (mm - minX) * scale;
+		const toY = (mm: number) => oy + (maxY - mm) * scale;
+
+		ctx.strokeStyle = p.grid;
+		ctx.lineWidth = 1;
+		ctx.setLineDash([5, 3]);
+		for (const gx of xs) {
+			const cx = toX(gx.position);
+			ctx.beginPath();
+			ctx.moveTo(cx, padT - 6);
+			ctx.lineTo(cx, h - padB + 6);
+			ctx.stroke();
+		}
+		for (const gy of ys) {
+			const cy = toY(gy.position);
+			ctx.beginPath();
+			ctx.moveTo(padL - 6, cy);
+			ctx.lineTo(w - padR + 6, cy);
+			ctx.stroke();
+		}
+		ctx.setLineDash([]);
+
+		// Grid bubbles
+		ctx.font = '600 10px sans-serif';
+		ctx.textAlign = 'center';
+		ctx.textBaseline = 'middle';
+		for (const gx of xs) {
+			const cx = toX(gx.position);
+			ctx.fillStyle = p.bubbleBg;
+			ctx.strokeStyle = p.bubbleBorder;
+			ctx.beginPath();
+			ctx.arc(cx, 16, 10, 0, Math.PI * 2);
+			ctx.fill();
+			ctx.stroke();
+			ctx.fillStyle = p.text;
+			ctx.fillText(gx.label, cx, 16);
+		}
+		for (const gy of ys) {
+			const cy = toY(gy.position);
+			ctx.fillStyle = p.bubbleBg;
+			ctx.strokeStyle = p.bubbleBorder;
+			ctx.beginPath();
+			ctx.arc(20, cy, 10, 0, Math.PI * 2);
+			ctx.fill();
+			ctx.stroke();
+			ctx.fillStyle = p.text;
+			ctx.fillText(gy.label, 20, cy);
+		}
+
+		// Auto-dimension spacing labels along bottom
+		ctx.fillStyle = p.muted;
+		ctx.font = '10px sans-serif';
+		for (let i = 1; i < xs.length; i++) {
+			const mid = (toX(xs[i - 1].position) + toX(xs[i].position)) / 2;
+			ctx.fillText(formatMm(xs[i].position - xs[i - 1].position), mid, h - 10);
+		}
+	}
+
+	private drawElevationCanvas(p: { bg: string; grid: string; accent: string; text: string; muted: string; bubbleBg: string; bubbleBorder: string; level: string }): void {
+		const canvas = this.elevCanvas;
+		const ctx = canvas?.getContext('2d');
+		if (!canvas || !ctx) {
+			return;
+		}
+		const w = canvas.width;
+		const h = canvas.height;
+		ctx.clearRect(0, 0, w, h);
+		ctx.fillStyle = p.bg;
+		ctx.fillRect(0, 0, w, h);
+
+		const stories = [...this.stories].sort((a, b) => a.elevation - b.elevation);
+		if (!stories.length) {
+			ctx.fillStyle = p.muted;
+			ctx.font = '12px sans-serif';
+			ctx.fillText(localize('datum.noStories', "Add stories below to preview building elevation."), 16, h / 2);
+			return;
+		}
+
+		const minZ = stories[0].elevation;
+		const maxZ = stories.length > 1 ? stories[stories.length - 1].elevation : minZ + 3200;
+		const spanZ = Math.max(1, maxZ - minZ);
+		const padT = 22, padB = 22;
+		const toY = (z: number) => h - padB - ((z - minZ) / spanZ) * (h - padT - padB);
+
+		// Building massing silhouette
+		const bx = 92, bw = 180;
+		const topY = toY(maxZ), botY = toY(minZ);
+		ctx.fillStyle = p.bubbleBg;
+		ctx.strokeStyle = p.grid;
+		ctx.lineWidth = 1;
+		ctx.fillRect(bx, topY, bw, Math.max(4, botY - topY));
+		ctx.strokeRect(bx, topY, bw, Math.max(4, botY - topY));
+
+		for (let i = 0; i < stories.length; i++) {
+			const st = stories[i];
+			const y = toY(st.elevation);
+			ctx.strokeStyle = p.level;
+			ctx.lineWidth = i === 0 ? 1.8 : 1;
+			ctx.beginPath();
+			ctx.moveTo(60, y);
+			ctx.lineTo(w - 16, y);
+			ctx.stroke();
+
+			// Story name on left
+			ctx.fillStyle = p.text;
+			ctx.font = '600 10px sans-serif';
+			ctx.textAlign = 'right';
+			ctx.textBaseline = 'middle';
+			ctx.fillText(st.name || st.id, 54, y);
+
+			// Elevation on right
+			ctx.fillStyle = p.muted;
+			ctx.font = '10px monospace';
+			ctx.textAlign = 'left';
+			const sign = st.elevation >= 0 ? '+' : '';
+			const sim = st.similarTo ? ` (~${st.similarTo})` : '';
+			ctx.fillText(`${sign}${formatMm(st.elevation)} mm${sim}`, bx + bw + 12, y - 5);
+
+			// Auto-calculated story height between this level and the one below
+			if (i > 0) {
+				const prevY = toY(stories[i - 1].elevation);
+				const dh = st.elevation - stories[i - 1].elevation;
+				if (prevY - y >= 14) {
+					ctx.fillStyle = p.accent;
+					ctx.font = '600 9px sans-serif';
+					ctx.textAlign = 'center';
+					ctx.fillText(`h = ${formatMm(dh)} mm`, bx + bw / 2, (y + prevY) / 2);
+				}
+			}
+		}
 	}
 
 	protected renderProblems(): void {

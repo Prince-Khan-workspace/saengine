@@ -33,6 +33,7 @@ import { isPartSectionPane } from '../../../services/saengineProject/common/part
 import { IPartStatus, ISaenginePartStatusService } from '../../../services/saengineProject/common/partStatus.js';
 import { IProjectPart, ISaengineProjectService } from '../../../services/saengineProject/common/saengineProject.js';
 import { EXPORTS_SCHEME } from './exportsEditorInput.js';
+import { LIVE_START_COMMAND } from './liveCoEditing.js';
 import { IPartEntry, IPartSection, isPartEditor, isSectionActive, nextOwnStep, openPart, openPartSection, partGroups, partName, partResource, partSections, stateClass, stateLabel, stateText } from './projectParts.js';
 import { ProjectOverviewInput } from './projectOverviewInput.js';
 import { unsavedSummary } from './versionsModel.js';
@@ -43,6 +44,8 @@ import { DEVELOPER_MODE_SETTING } from '../../../services/saengineProject/common
 const SHOW_VERSIONS_COMMAND = 'saengine.project.showVersions';
 /** The height of the versions line under the parts. */
 const VERSIONS_LINE_HEIGHT = 28;
+/** The height of the Live Collab · Git footer bar under the parts. */
+const COLLAB_BAR_HEIGHT = 32;
 
 
 /** How deep the raw files of a part are listed in developer mode. */
@@ -173,18 +176,32 @@ class PartRenderer implements ITreeRenderer<NavigatorNode, void, IPartTemplate> 
 	disposeTemplate(): void { }
 }
 
-class SectionRenderer implements ITreeRenderer<NavigatorNode, void, HTMLElement> {
+interface ISectionTemplate {
+	readonly row: HTMLElement;
+	readonly label: HTMLElement;
+	readonly badge: HTMLElement;
+}
+
+class SectionRenderer implements ITreeRenderer<NavigatorNode, void, ISectionTemplate> {
 	readonly templateId = 'section';
 	constructor(private readonly isActive: (node: ISectionNode) => boolean) { }
-	renderTemplate(container: HTMLElement): HTMLElement {
-		return append(container, $('.sa-nav-section'));
+	renderTemplate(container: HTMLElement): ISectionTemplate {
+		const row = append(container, $('.sa-nav-section'));
+		return {
+			row,
+			label: append(row, $('span.sa-nav-section-label')),
+			badge: append(row, $('span.sa-nav-section-badge')),
+		};
 	}
-	renderElement(node: ITreeNode<NavigatorNode, void>, _index: number, row: HTMLElement): void {
+	renderElement(node: ITreeNode<NavigatorNode, void>, _index: number, template: ISectionTemplate): void {
 		if (node.element.kind !== 'section') {
 			return;
 		}
-		row.textContent = node.element.section.label;
-		row.classList.toggle('active', this.isActive(node.element));
+		template.label.textContent = node.element.section.label;
+		const badge = node.element.section.badge ?? '';
+		template.badge.textContent = badge;
+		template.badge.classList.toggle('hidden', !badge);
+		template.row.classList.toggle('active', this.isActive(node.element));
 	}
 	disposeTemplate(): void { }
 }
@@ -232,6 +249,8 @@ export class ProjectNavigatorView extends ViewPane {
 	private readonly autoExpanded = new Set<string>();
 	/** The entry being opened: an editor that works out its page first (the result charts) becomes active only then. */
 	private opening: ISectionNode | undefined;
+	/** Compact VS Code-style Live Collab · Git footer bar in the sidebar. */
+	private collabBar: HTMLElement | undefined;
 	/** "3 parts changed since v12", under the parts; opens the versions. */
 	private versionsLine: HTMLElement | undefined;
 	private versionsText: HTMLElement | undefined;
@@ -277,6 +296,7 @@ export class ProjectNavigatorView extends ViewPane {
 		super.renderBody(container);
 		container.classList.add('saengine-project-navigator');
 		const treeContainer = this.treeContainer = append(container, $('.sa-nav-tree'));
+		this.renderCollabBar(container);
 		this.renderVersionsLine(container);
 		this.tree = this._register(this.instantiationService.createInstance(WorkbenchObjectTree<NavigatorNode, void>, 'SaengineProjectNavigator', treeContainer, new Delegate(), [
 			new OverviewRenderer(() => this.editorService.activeEditor instanceof ProjectOverviewInput),
@@ -337,8 +357,9 @@ export class ProjectNavigatorView extends ViewPane {
 	protected override layoutBody(height: number, width: number): void {
 		super.layoutBody(height, width);
 		this.bodySize = { height, width };
+		const collab = this.collabBar && !this.collabBar.classList.contains('hidden') ? COLLAB_BAR_HEIGHT : 0;
 		const line = this.versionsLine && !this.versionsLine.classList.contains('hidden') ? VERSIONS_LINE_HEIGHT : 0;
-		this.tree?.layout(Math.max(0, height - line), width);
+		this.tree?.layout(Math.max(0, height - collab - line), width);
 		this.updateOverflowHint();
 	}
 
@@ -350,6 +371,20 @@ export class ProjectNavigatorView extends ViewPane {
 		const overflows = this.tree.scrollHeight > this.tree.renderHeight + 1;
 		this.treeContainer.classList.toggle('sa-nav-overflows', overflows);
 		this.treeContainer.classList.toggle('sa-nav-at-bottom', this.tree.scrollTop + this.tree.renderHeight >= this.tree.scrollHeight - 1);
+	}
+
+	/** Compact VS Code-style Live Collab · Git footer bar (replaces top-ribbon Collaborate tab). */
+	private renderCollabBar(container: HTMLElement): void {
+		const bar = this.collabBar = append(container, $('.sa-nav-collab-bar'));
+		const liveBtn = append(bar, $<HTMLButtonElement>('button.sa-nav-collab-btn', { type: 'button', title: localize('projectNavigator.liveCollabTip', "Start or join Live Co-Editing (VS Code Live Share style)") }));
+		append(liveBtn, $(`span${ThemeIcon.asCSSSelector(Codicon.liveShare)}`));
+		append(liveBtn, $('span', undefined, localize('projectNavigator.liveCollab', "Live Collab")));
+		this._register(addDisposableListener(liveBtn, EventType.CLICK, () => void this.commandService.executeCommand(LIVE_START_COMMAND)));
+
+		const gitBtn = append(bar, $<HTMLButtonElement>('button.sa-nav-collab-btn', { type: 'button', title: localize('projectNavigator.gitSyncTip', "Open Versions & Git sync (full GitHub/collaboration lives in Home Hub)") }));
+		append(gitBtn, $(`span${ThemeIcon.asCSSSelector(Codicon.sourceControl)}`));
+		append(gitBtn, $('span', undefined, localize('projectNavigator.gitSync', "Git")));
+		this._register(addDisposableListener(gitBtn, EventType.CLICK, () => void this.commandService.executeCommand(SHOW_VERSIONS_COMMAND)));
 	}
 
 	/** The line under the parts that says what changed since the latest version. */

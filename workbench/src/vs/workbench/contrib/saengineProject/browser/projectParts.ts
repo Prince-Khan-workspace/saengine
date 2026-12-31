@@ -80,6 +80,8 @@ export function nextOwnStep(statuses: readonly IPartStatus[], program: ISaengine
 export interface IPartSection {
 	readonly id: string;
 	readonly label: string;
+	/** Optional compact tag shown on the right of the sidebar row (e.g., "Base" for Architecture). */
+	readonly badge?: string;
 	/** The editor's section ids this entry shows: the first is opened. */
 	readonly sections?: readonly string[];
 	/** The editor (by its id) that shows the part's file for this entry. */
@@ -116,9 +118,9 @@ export function partSections(partId: string, program: ISaengineProgram | null | 
 
 function allPartSections(partId: string, program: ISaengineProgram | null | undefined): readonly IPartSection[] {
 	// Walls, doors, windows and rooms: 05 Floor Plan/architecture.json in its own editor (saengineCad).
-	// The entry stands under 06 BIM, and in the program of the floor plan alone under that.
+	// The entry stands under 06 BIM, and in the program of the floor plan alone under that with the "Base" tag.
 	const architecture: readonly IPartSection[] = !ownsPart(program, 'floorPlan') ? [] : [
-		{ id: 'architecture', label: localize('partSection.bimArchitecture', "Architecture"), command: 'saengine.architecture.open', typeId: ARCHITECTURE_INPUT },
+		{ id: 'architecture', label: localize('partSection.bimArchitecture', "Architecture"), badge: localize('partSection.architectureBase', "Base"), command: 'saengine.architecture.open', typeId: ARCHITECTURE_INPUT },
 	];
 	switch (partId) {
 		case 'settings': return [
@@ -138,13 +140,14 @@ function allPartSections(partId: string, program: ISaengineProgram | null | unde
 		];
 		case 'floorPlan': return [
 			// Grids and storeys first: engineers set them before drawing members (peer feedback, #311).
+			// Members Table is transferred to BIM (docs/bim-feature-transfer-and-ui-architecture.md).
 			{ id: 'grids', label: localize('partSection.floorPlanGrids', "Grids & Stories"), editorId: GRIDS_EDITOR_ID },
 			{ id: 'plan', label: localize('partSection.floorPlanPlan', "Plan"), typeId: FLOOR_PLAN_INPUT },
-			{ id: 'members', label: localize('partSection.floorPlanMembers', "Members Table"), command: 'saengine.floorPlan.openMembersTable', typeId: MEMBERS_TABLE_INPUT },
 			...(ownsPart(program, 'bim') ? [] : architecture),
 		];
 		case 'bim': return [
 			{ id: '3d', label: localize('partSection.bim3d', "3D View"), sections: ['3d'] },
+			{ id: 'members', label: localize('partSection.floorPlanMembers', "Members Table"), command: 'saengine.floorPlan.openMembersTable', typeId: MEMBERS_TABLE_INPUT },
 			{ id: 'additions', label: localize('partSection.bimAdditions', "Additions"), sections: ['additions'] },
 			{ id: 'summary', label: localize('partSection.bimSummary', "Summary"), sections: ['summary'] },
 			...architecture,

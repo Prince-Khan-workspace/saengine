@@ -151,6 +151,10 @@ export type RibbonTabId =
 	| 'view'
 	| 'manage'
 	| 'output'
+	| 'raster'
+	| 'expressTools'
+	| 'addIns'
+	| 'architectureRender'
 	| 'exportsExchange'
 	| 'exportsFabrication'
 	| 'exportsArchive'
@@ -236,6 +240,10 @@ export const RibbonMenus = {
 	View: MenuId.for('SaengineRibbon.View'),
 	Manage: MenuId.for('SaengineRibbon.Manage'),
 	Output: MenuId.for('SaengineRibbon.Output'),
+	Raster: MenuId.for('SaengineRibbon.Raster'),
+	ExpressTools: MenuId.for('SaengineRibbon.ExpressTools'),
+	AddIns: MenuId.for('SaengineRibbon.AddIns'),
+	ArchitectureRender: MenuId.for('SaengineRibbon.ArchitectureRender'),
 } as const;
 
 export interface IRibbonTabDescriptor {
@@ -524,34 +532,20 @@ const BASE_TABS: readonly IRibbonTabDescriptor[] = [
 		label: localize('ribbon.tab.plan', "Structure"),
 		menuId: RibbonMenus.Plan,
 		contextual: true,
-		when: PLAN_SUB_WHEN,
+		when: editorWhen([SAENGINE_EDITOR_IDS.structureModeler, SAENGINE_EDITOR_IDS.structure]),
 	},
 	{
 		id: 'architecture',
 		label: localize('ribbon.tab.architecture', "Architecture"),
 		menuId: RibbonMenus.Architecture,
 		contextual: true,
-		contextualTag: localize('ribbon.tab.archTag', "ARCH"),
+		contextualTag: localize('ribbon.tab.archTag', "ACA"),
 		when: ARCHITECTURE_WHEN,
 	},
 	{
-		id: 'architectureRooms',
-		label: localize('ribbon.tab.architectureRooms', "Rooms & Schedules"),
-		menuId: RibbonMenus.ArchitectureRooms,
-		contextual: true,
-		when: ARCHITECTURE_WHEN,
-	},
-	{
-		id: 'architectureExchange',
-		label: localize('ribbon.tab.architectureExchange', "Import & Export"),
-		menuId: RibbonMenus.ArchitectureExchange,
-		contextual: true,
-		when: ARCHITECTURE_WHEN,
-	},
-	{
-		id: 'architectureEnvironment',
-		label: localize('ribbon.tab.architectureEnvironment', "Environment"),
-		menuId: RibbonMenus.ArchitectureEnvironment,
+		id: 'architectureRender',
+		label: localize('ribbon.tab.architectureRender', "Render"),
+		menuId: RibbonMenus.ArchitectureRender,
 		contextual: true,
 		when: ARCHITECTURE_WHEN,
 	},
@@ -897,7 +891,7 @@ const BASE_TABS: readonly IRibbonTabDescriptor[] = [
 		label: localize('ribbon.tab.manage', "Manage"),
 		menuId: RibbonMenus.Manage,
 		contextual: true,
-		when: DRAFT_WHEN,
+		when: anyOf([DRAFT_WHEN, ARCHITECTURE_WHEN]),
 	},
 	{
 		id: 'output',
@@ -905,6 +899,27 @@ const BASE_TABS: readonly IRibbonTabDescriptor[] = [
 		menuId: RibbonMenus.Output,
 		contextual: true,
 		when: anyOf([EXPORTS_WHEN, DRAFT_WHEN, ARCHITECTURE_WHEN]),
+	},
+	{
+		id: 'raster',
+		label: localize('ribbon.tab.raster', "Raster"),
+		menuId: RibbonMenus.Raster,
+		contextual: true,
+		when: DRAFT_WHEN,
+	},
+	{
+		id: 'expressTools',
+		label: localize('ribbon.tab.expressTools', "Express Tools"),
+		menuId: RibbonMenus.ExpressTools,
+		contextual: true,
+		when: DRAFT_WHEN,
+	},
+	{
+		id: 'addIns',
+		label: localize('ribbon.tab.addIns', "Add-ins"),
+		menuId: RibbonMenus.AddIns,
+		contextual: true,
+		when: DRAFT_WHEN,
 	},
 	{
 		id: 'exportsExchange',
@@ -996,12 +1011,38 @@ export function catalogTabMenu(id: CatalogTabId): MenuId {
  * The base tabs, each limited to its scope, with the catalog's tabs after the last tab of the
  * same window.
  */
+/**
+ * Catalog tabs transferred out of Floor Plan / Grids & Stories / Architecture
+ * per docs/bim-feature-transfer-and-ui-architecture.md:
+ * - Plan (Draft CAD): clean 10-tab AutoCAD workspace without structural/BIM bloat.
+ * - Grids & Stories: pure Building Setup (Site Position lives in Soil Test; Coordinates in Site; Floor Openings in BIM).
+ * - Architecture: pure AutoCAD Architecture (ACA) tabs.
+ */
+const TRANSFERRED_FLOORPLAN_CATALOG_TABS = new Set<string>([
+	'planLoads',
+	'planModelling',
+	'planChecks',
+	'planPlanDiaphragms',
+	'planPlanZones',
+	'planPlanCoordination',
+	'planPlanSite',
+	'gridCoords',
+	'planGridsSite',
+	'planGridsOpenings',
+	'architectureEnvelope',
+	'architectureFinishes',
+	'architectureChecks',
+]);
+
 function withCatalogTabs(base: readonly IRibbonTabDescriptor[]): readonly IRibbonTabDescriptor[] {
 	const tabs = base.map(tab => {
 		const scope = CATALOG_TAB_SCOPES[tab.id];
 		return scope ? { ...tab, when: scopeWhen(scope) } : tab;
 	});
 	for (const catalogTab of CATALOG_TABS) {
+		if (TRANSFERRED_FLOORPLAN_CATALOG_TABS.has(catalogTab.id)) {
+			continue;
+		}
 		const descriptor: IRibbonTabDescriptor = {
 			id: catalogTab.id,
 			label: catalogTab.label,

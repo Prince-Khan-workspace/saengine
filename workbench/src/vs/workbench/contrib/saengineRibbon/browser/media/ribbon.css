@@ -30,11 +30,12 @@
 	box-sizing: border-box;
 }
 
-/* The tabs fill the row: each grows with the window from its own width (owner, 2026-11-23). */
+/* The tabs evenly fill the full width of the screen (justified spacing). */
 .monaco-workbench .sa-ribbon-tablist {
 	display: flex;
 	flex: 1 1 auto;
 	align-items: stretch;
+	justify-content: space-between;
 	gap: 2px;
 	overflow-x: auto;
 	overflow-y: hidden;
@@ -59,7 +60,8 @@
 	color: var(--vscode-tab-inactiveForeground, var(--vscode-descriptionForeground));
 	font: inherit;
 	white-space: nowrap;
-	flex: 1 0 auto;
+	flex: 1 1 0;
+	min-width: max-content;
 	justify-content: center;
 	cursor: pointer;
 	box-sizing: border-box;
