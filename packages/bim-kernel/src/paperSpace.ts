@@ -4,13 +4,16 @@
  *--------------------------------------------------------------------------------------------*/
 
 import type { Bounds2D, MiteredWallSegment, Point2D, ResolvedOpening } from './types.js';
-import { AutoDimensionItem, classifyWallHatch, generatePolygonHatchSegments } from './detailing.js';
+import { AutoDimensionItem, classifyWallHatch, generatePolygonHatchSegments, WallHatchPattern } from './detailing.js';
+import { formatLengthMm } from './dimensions.js';
 import type { DetectedRoom } from './rooms.js';
 import type { CalloutMarker, StructuralGridAxis } from './annotations.js';
 import type { SheetSchedules } from './schedules.js';
+import type { BuildingSectionProjection } from './section.js';
 
 export type PaperSizeId = 'A4' | 'A3' | 'A2' | 'A1' | 'A0' | 'ARCH_D';
 export type PaperOrientation = 'landscape' | 'portrait';
+export type SheetViewportMode = 'plan' | 'plan+section' | 'section';
 
 export interface PaperSizeSpec {
 	readonly id: PaperSizeId;
@@ -47,6 +50,8 @@ export interface SheetConfig {
 	readonly orientation: PaperOrientation;
 	/** Architectural scale denominator `N` for `1:N`, or `'auto'` to fit the model cleanly. */
 	readonly scale: number | 'auto';
+	/** Which viewport(s) to place on the sheet: Floor Plan only, Plan + Section A-A, or Section A-A only. */
+	readonly viewportMode?: SheetViewportMode;
 	readonly titleBlock: SheetTitleBlock;
 }
 
@@ -54,6 +59,7 @@ export const DEFAULT_SHEET_CONFIG: SheetConfig = {
 	paperSize: 'A3',
 	orientation: 'landscape',
 	scale: 'auto',
+	viewportMode: 'plan',
 	titleBlock: {
 		projectName: 'SAEngine Project',
 		sheetTitle: 'ARCHITECTURAL FLOOR PLAN',
@@ -77,22 +83,30 @@ export interface ResolvedSheetLayout {
 	readonly heightMm: number;
 	/** Outer drawing border inset from paper edge [mm]. */
 	readonly border: RectMm;
-	/** Scaled model viewport rectangle [mm] (origin bottom-left of paper). */
+	/** Primary scaled model viewport rectangle [mm] (origin bottom-left of paper). */
 	readonly viewport: RectMm;
+	/** Optional scaled Section A-A viewport rectangle [mm] when `viewportMode` includes section. */
+	readonly sectionViewport?: RectMm;
 	/** Title block rectangle [mm] (bottom-right inside border). */
 	readonly titleBlockRect: RectMm;
 	/** Optional right-hand schedule strip rectangle [mm] above the title block. */
 	readonly scheduleRect?: RectMm;
-	/** Resolved scale denominator `N` (meaning `1:N`). */
+	/** Resolved scale denominator `N` (meaning `1:N`) for primary viewport. */
 	readonly scaleDenominator: number;
 	/** Model point [mm] placed at the center of `viewport`. */
 	readonly modelCenter: Point2D;
+	/** Resolved scale denominator `N` for the Section A-A viewport. */
+	readonly sectionScaleDenominator?: number;
+	/** Section model point [mm] placed at the center of `sectionViewport`. */
+	readonly sectionModelCenter?: Point2D;
 }
 
 export interface SheetGeometryInput {
 	readonly miteredWalls: readonly MiteredWallSegment[];
 	readonly openings: readonly ResolvedOpening[];
 	readonly bounds: Bounds2D | undefined;
+	readonly section?: BuildingSectionProjection;
+	readonly unitSystem?: 'si' | 'imperial';
 	readonly gridLines?: readonly (readonly [Point2D, Point2D])[];
 	readonly gridAxes?: readonly StructuralGridAxis[];
 	readonly callouts?: readonly CalloutMarker[];
@@ -112,8 +126,35 @@ export function paperDimensionsMm(sizeId: PaperSizeId, orientation: PaperOrienta
 	return orientation === 'landscape' ? [spec.longMm, spec.shortMm] : [spec.shortMm, spec.longMm];
 }
 
-/** Computes the complete Paper Space layout (border, title block, viewport, optional schedule column, and exact 1:N scale). */
-export function resolveSheetLayout(config: SheetConfig, bounds: Bounds2D | undefined, reserveScheduleColumn = false): ResolvedSheetLayout {
+/** Computes the 2D model-space bounding box [mm] of a Building Section projection including datums & grid bubbles. */
+export function sectionBoundsMm(section: BuildingSectionProjection): Bounds2D {
+	const roofTop = section.storyHeightMm + section.slabThicknessMm;
+	const parapetTop = roofTop + section.parapetHeightMm;
+	return {
+		minX: section.xMinMm - 900,
+		maxX: section.xMaxMm + 500,
+		minY: -section.slabThicknessMm - 350,
+		maxY: parapetTop + 550,
+	};
+}
+
+function pickScaleForBounds(scale: number | 'auto', b: Bounds2D, vp: RectMm): number {
+	if (scale !== 'auto') {
+		return Math.max(1, scale);
+	}
+	const modelW = Math.max(1000, b.maxX - b.minX);
+	const modelH = Math.max(1000, b.maxY - b.minY);
+	const rawNeeded = Math.max(modelW / Math.max(20, vp.w - 14), modelH / Math.max(20, vp.h - 14));
+	return STANDARD_SCALES.find(s => s >= rawNeeded) ?? Math.ceil(rawNeeded / 50) * 50;
+}
+
+/** Computes the complete Paper Space layout (border, title block, plan/section viewports, optional schedule column, and exact 1:N scale). */
+export function resolveSheetLayout(
+	config: SheetConfig,
+	bounds: Bounds2D | undefined,
+	reserveScheduleColumn = false,
+	section?: BuildingSectionProjection,
+): ResolvedSheetLayout {
 	const [widthMm, heightMm] = paperDimensionsMm(config.paperSize, config.orientation);
 	const marginLeft = 20; // binding margin
 	const marginOther = 10;
@@ -145,27 +186,43 @@ export function resolveSheetLayout(config: SheetConfig, bounds: Bounds2D | undef
 		};
 	}
 	const vpRight = scheduleRect ? scheduleRect.x - vpPad : border.x + border.w - vpPad;
-	const viewport: RectMm = {
+	const fullVp: RectMm = {
 		x: border.x + vpPad,
 		y: border.y + tbH + vpPad,
 		w: Math.max(40, vpRight - (border.x + vpPad)),
 		h: border.h - tbH - vpPad * 2,
 	};
 
+	const vpMode: SheetViewportMode = config.viewportMode ?? 'plan';
+	let viewport: RectMm = fullVp;
+	let sectionViewport: RectMm | undefined;
+
+	if (vpMode === 'section' && section) {
+		sectionViewport = fullVp;
+	} else if (vpMode === 'plan+section' && section) {
+		const gap = 6;
+		const secH = Math.max(36, (fullVp.h - gap) * 0.38);
+		const planH = Math.max(40, fullVp.h - gap - secH);
+		sectionViewport = { x: fullVp.x, y: fullVp.y, w: fullVp.w, h: secH };
+		viewport = { x: fullVp.x, y: fullVp.y + secH + gap, w: fullVp.w, h: planH };
+	}
+
 	const safeBounds: Bounds2D = bounds ?? { minX: 0, minY: 0, maxX: 12000, maxY: 8000 };
-	const modelW = Math.max(1000, safeBounds.maxX - safeBounds.minX);
-	const modelH = Math.max(1000, safeBounds.maxY - safeBounds.minY);
 	const modelCenter: Point2D = [
 		(safeBounds.minX + safeBounds.maxX) / 2,
 		(safeBounds.minY + safeBounds.maxY) / 2,
 	];
+	let scaleDenominator = pickScaleForBounds(config.scale, safeBounds, viewport);
 
-	let scaleDenominator: number;
-	if (config.scale === 'auto') {
-		const rawNeeded = Math.max(modelW / Math.max(20, viewport.w - 16), modelH / Math.max(20, viewport.h - 16));
-		scaleDenominator = STANDARD_SCALES.find(s => s >= rawNeeded) ?? Math.ceil(rawNeeded / 50) * 50;
-	} else {
-		scaleDenominator = Math.max(1, config.scale);
+	let sectionScaleDenominator: number | undefined;
+	let sectionModelCenter: Point2D | undefined;
+	if (sectionViewport && section) {
+		const sb = sectionBoundsMm(section);
+		sectionModelCenter = [(sb.minX + sb.maxX) / 2, (sb.minY + sb.maxY) / 2];
+		sectionScaleDenominator = pickScaleForBounds(config.scale, sb, sectionViewport);
+		if (vpMode === 'section') {
+			scaleDenominator = sectionScaleDenominator;
+		}
 	}
 
 	return {
@@ -173,10 +230,13 @@ export function resolveSheetLayout(config: SheetConfig, bounds: Bounds2D | undef
 		heightMm,
 		border,
 		viewport,
+		sectionViewport,
 		titleBlockRect,
 		scheduleRect,
 		scaleDenominator,
 		modelCenter,
+		sectionScaleDenominator,
+		sectionModelCenter,
 	};
 }
 
@@ -188,6 +248,20 @@ export function modelToPaperMm(pt: Point2D, layout: ResolvedSheetLayout): Point2
 	return [
 		cx + (pt[0] - layout.modelCenter[0]) * s,
 		cy + (pt[1] - layout.modelCenter[1]) * s,
+	];
+}
+
+/** Projects a Section A-A point `[xMm, elevationMm]` into paper-space [mm] inside `layout.sectionViewport`. */
+export function sectionToPaperMm(pt: Point2D, layout: ResolvedSheetLayout): Point2D {
+	const vp = layout.sectionViewport ?? layout.viewport;
+	const denom = layout.sectionScaleDenominator ?? layout.scaleDenominator;
+	const center = layout.sectionModelCenter ?? layout.modelCenter;
+	const s = 1 / denom;
+	const cx = vp.x + vp.w / 2;
+	const cy = vp.y + vp.h / 2;
+	return [
+		cx + (pt[0] - center[0]) * s,
+		cy + (pt[1] - center[1]) * s,
 	];
 }
 
@@ -209,7 +283,8 @@ function pdfEscape(text: string): string {
  */
 export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput): Uint8Array {
 	const hasSchedules = geom.showSchedules !== false && !!geom.schedules && (geom.schedules.rooms.length > 0 || geom.schedules.openings.length > 0);
-	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules);
+	const vpMode: SheetViewportMode = config.viewportMode ?? 'plan';
+	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules, geom.section);
 	const ops: string[] = [];
 
 	const line = (x1: number, y1: number, x2: number, y2: number) => {
@@ -233,13 +308,29 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 	ops.push('0.45 w');
 	rect({ x: layout.border.x + 1.5, y: layout.border.y + 1.5, w: layout.border.w - 3, h: layout.border.h - 3 }, false, true);
 
-	// Viewport border (light frame)
-	ops.push('0.75 0.78 0.82 RG 0.4 w');
-	rect(layout.viewport, false, true);
+	const drawCirclePaper = (cx: number, cy: number, rMm: number, fill: boolean) => {
+		const segs = 20;
+		const cmds: string[] = [];
+		for (let i = 0; i <= segs; i++) {
+			const a = (i / segs) * Math.PI * 2;
+			const x = cx + Math.cos(a) * rMm;
+			const y = cy + Math.sin(a) * rMm;
+			cmds.push(`${pt(x)} ${pt(y)} ${i === 0 ? 'm' : 'l'}`);
+		}
+		cmds.push(fill ? 'B' : 'S');
+		ops.push(cmds.join(' '));
+	};
 
-	// Clip to viewport and draw scaled architectural model
-	ops.push('q');
-	ops.push(`${pt(layout.viewport.x)} ${pt(layout.viewport.y)} ${pt(layout.viewport.w)} ${pt(layout.viewport.h)} re W n`);
+	const drawHatch = geom.showHatch !== false;
+
+	// Plan viewport (omitted only in Section A-A Only mode)
+	if (vpMode !== 'section') {
+		ops.push('0.75 0.78 0.82 RG 0.4 w');
+		rect(layout.viewport, false, true);
+
+		// Clip to viewport and draw scaled architectural model
+		ops.push('q');
+		ops.push(`${pt(layout.viewport.x)} ${pt(layout.viewport.y)} ${pt(layout.viewport.w)} ${pt(layout.viewport.h)} re W n`);
 
 	// Structural grid lines (dashed grey)
 	if (geom.gridLines && geom.gridLines.length) {
@@ -253,7 +344,6 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 	}
 
 	// Mitered multi-layer walls (fill + clipped material hatch + crisp architectural cut lineweight)
-	const drawHatch = geom.showHatch !== false;
 	for (const mw of geom.miteredWalls) {
 		for (const layer of mw.layerPolygons) {
 			if (layer.polygon.length < 3) {
@@ -402,18 +492,6 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 
 	// Structural grid bubbles (A, B, C / 1, 2, 3) & Section/Elevation callout markers
 	if (geom.showAnnotations !== false) {
-		const drawCirclePaper = (cx: number, cy: number, rMm: number, fill: boolean) => {
-			const segs = 20;
-			const cmds: string[] = [];
-			for (let i = 0; i <= segs; i++) {
-				const a = (i / segs) * Math.PI * 2;
-				const x = cx + Math.cos(a) * rMm;
-				const y = cy + Math.sin(a) * rMm;
-				cmds.push(`${pt(x)} ${pt(y)} ${i === 0 ? 'm' : 'l'}`);
-			}
-			cmds.push(fill ? 'B' : 'S');
-			ops.push(cmds.join(' '));
-		};
 
 		if (geom.gridAxes?.length) {
 			for (const ax of geom.gridAxes) {
@@ -469,7 +547,142 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 		}
 	}
 
-	ops.push('Q'); // end viewport clip
+	if (vpMode === 'plan+section') {
+		ops.push('0.1 0.14 0.2 rg');
+		drawText(`1  FLOOR PLAN  -  SCALE 1:${layout.scaleDenominator}`, layout.viewport.x + 3, layout.viewport.y + 2.5, 6.8, true);
+	}
+	ops.push('Q'); // end plan viewport clip
+	} // end vpMode !== 'section'
+
+	// Scaled Section A-A viewport (Section Only or Plan + Section)
+	if ((vpMode === 'section' || vpMode === 'plan+section') && layout.sectionViewport && geom.section) {
+		const sec = geom.section;
+		const svp = layout.sectionViewport;
+		const secDenom = layout.sectionScaleDenominator ?? layout.scaleDenominator;
+		const unitSys = geom.unitSystem ?? 'si';
+		const roofTop = sec.storyHeightMm + sec.slabThicknessMm;
+		const parapetTop = roofTop + sec.parapetHeightMm;
+		const groundY = -sec.slabThicknessMm;
+
+		ops.push('0.75 0.78 0.82 RG 0.4 w');
+		rect(svp, false, true);
+		ops.push('q');
+		ops.push(`${pt(svp.x)} ${pt(svp.y)} ${pt(svp.w)} ${pt(svp.h)} re W n`);
+
+		// Structural X-grid vertical axes & bubbles
+		if (geom.showAnnotations !== false && sec.gridMarkers.length) {
+			for (const gm of sec.gridMarkers) {
+				const topPt = sectionToPaperMm([gm.xMm, parapetTop + 260], layout);
+				const botPt = sectionToPaperMm([gm.xMm, groundY - 120], layout);
+				const rMm = Math.max(2.2, Math.min(3.5, 220 / secDenom));
+				ops.push('0.55 0.6 0.68 RG 0.3 w [4 2 1 2] 0 d');
+				line(topPt[0], topPt[1] - rMm, botPt[0], botPt[1]);
+				ops.push('[] 0 d 0.15 0.2 0.28 RG 0.98 0.99 1 rg 0.5 w');
+				drawCirclePaper(topPt[0], topPt[1], rMm, true);
+				ops.push('0.1 0.14 0.2 rg');
+				drawText(gm.label, topPt[0] - gm.label.length * 0.8, topPt[1] - 0.9, 6.2, true);
+			}
+		}
+
+		// Elevation datum lines
+		const datums: readonly (readonly [string, number])[] = [
+			[`FFL ${formatLengthMm(0, unitSys)}`, 0],
+			[`CLG ${formatLengthMm(sec.storyHeightMm, unitSys)}`, sec.storyHeightMm],
+			[`ROOF ${formatLengthMm(roofTop, unitSys)}`, roofTop],
+			[`PAR ${formatLengthMm(parapetTop, unitSys)}`, parapetTop],
+		];
+		for (const [dLabel, yMm] of datums) {
+			const dL = sectionToPaperMm([sec.xMinMm - 750, yMm], layout);
+			const dR = sectionToPaperMm([sec.xMaxMm + 300, yMm], layout);
+			ops.push('0.62 0.66 0.72 RG 0.25 w [3 2] 0 d');
+			line(dL[0], dL[1], dR[0], dR[1]);
+			ops.push('[] 0 d 0.25 0.3 0.38 rg');
+			drawText(dLabel, dL[0] + 0.5, dL[1] + 0.7, 5.2, false);
+		}
+
+		// Ground line & earth ticks
+		const gL = sectionToPaperMm([sec.xMinMm - 450, groundY], layout);
+		const gR = sectionToPaperMm([sec.xMaxMm + 450, groundY], layout);
+		ops.push('0.12 0.14 0.18 RG 0.75 w');
+		line(gL[0], gL[1], gR[0], gR[1]);
+		ops.push('0.45 0.5 0.56 RG 0.3 w');
+		for (let gx = gL[0] + 2; gx < gR[0] - 2; gx += 3.5) {
+			line(gx, gL[1], gx - 1.6, gL[1] - 2.0);
+		}
+
+		const drawPdfSectionRect = (x1: number, x2: number, yBot: number, yTop: number, fillRgb: string, lw: number, hatch: WallHatchPattern) => {
+			const pBL = sectionToPaperMm([x1, yBot], layout);
+			const pTR = sectionToPaperMm([x2, yTop], layout);
+			const rw = Math.max(0.4, pTR[0] - pBL[0]);
+			const rh = Math.max(0.4, pTR[1] - pBL[1]);
+			ops.push(`${fillRgb} rg 0.12 0.14 0.18 RG ${lw.toFixed(2)} w`);
+			rect({ x: pBL[0], y: pBL[1], w: rw, h: rh }, true, true);
+			if (drawHatch && hatch !== 'none') {
+				const poly: readonly Point2D[] = [[x1, yBot], [x2, yBot], [x2, yTop], [x1, yTop]];
+				const hSegs = generatePolygonHatchSegments(poly, hatch, Math.max(80, secDenom * 1.5));
+				if (hSegs.length) {
+					ops.push('0.42 0.46 0.52 RG 0.25 w');
+					for (const hs of hSegs) {
+						const ha = sectionToPaperMm(hs.a, layout);
+						const hb = sectionToPaperMm(hs.b, layout);
+						line(ha[0], ha[1], hb[0], hb[1]);
+					}
+				}
+			}
+		};
+
+		// Projected doors & windows
+		for (const op of sec.openings) {
+			const pBL = sectionToPaperMm([op.xLeftMm, op.sillMm], layout);
+			const pTR = sectionToPaperMm([op.xRightMm, op.headMm], layout);
+			const rw = Math.max(0.6, pTR[0] - pBL[0]);
+			const rh = Math.max(0.6, pTR[1] - pBL[1]);
+			if (op.kind === 'window') {
+				ops.push('0.88 0.95 0.99 rg 0.05 0.4 0.65 RG 0.5 w');
+			} else {
+				ops.push('0.98 0.96 0.93 rg 0.65 0.35 0.05 RG 0.5 w');
+			}
+			rect({ x: pBL[0], y: pBL[1], w: rw, h: rh }, true, true);
+			if (op.kind === 'window' && rw >= 3) {
+				line(pBL[0] + rw / 2, pBL[1], pBL[0] + rw / 2, pBL[1] + rh);
+			}
+			if (rw >= 4) {
+				ops.push('0.15 0.2 0.28 rg');
+				drawText(op.id, pBL[0] + rw / 2 - op.id.length * 0.65, pBL[1] + rh / 2 - 0.8, 5.0, true);
+			}
+		}
+
+		// Floor slab & roof slab
+		drawPdfSectionRect(sec.xMinMm, sec.xMaxMm, groundY, 0, '0.84 0.87 0.9', 0.7, 'concrete');
+		drawPdfSectionRect(sec.xMinMm, sec.xMaxMm, sec.storyHeightMm, roofTop, '0.84 0.87 0.9', 0.7, 'concrete');
+
+		// Parapets at outer edges
+		const leftPW = sec.cutWalls[0] ? Math.max(150, sec.cutWalls[0].xRightMm - sec.cutWalls[0].xLeftMm) : 200;
+		const lastCW = sec.cutWalls[sec.cutWalls.length - 1];
+		const rightPW = lastCW ? Math.max(150, lastCW.xRightMm - lastCW.xLeftMm) : 200;
+		drawPdfSectionRect(sec.xMinMm, sec.xMinMm + leftPW, roofTop, parapetTop, '0.88 0.9 0.93', 0.6, 'brick');
+		drawPdfSectionRect(sec.xMaxMm - rightPW, sec.xMaxMm, roofTop, parapetTop, '0.88 0.9 0.93', 0.6, 'brick');
+
+		// Cut walls
+		for (const cw of sec.cutWalls) {
+			drawPdfSectionRect(cw.xLeftMm, cw.xRightMm, cw.baseMm, cw.topMm, '0.86 0.88 0.91', 0.85, cw.hatch);
+		}
+
+		// Overall span dimension & viewport title
+		const d1 = sectionToPaperMm([sec.xMinMm, groundY - 210], layout);
+		const d2 = sectionToPaperMm([sec.xMaxMm, groundY - 210], layout);
+		ops.push('0.25 0.3 0.38 RG 0.2 0.24 0.32 rg 0.3 w');
+		line(d1[0], d1[1], d2[0], d2[1]);
+		line(d1[0] - 1.0, d1[1] - 1.0, d1[0] + 1.0, d1[1] + 1.0);
+		line(d2[0] - 1.0, d2[1] - 1.0, d2[0] + 1.0, d2[1] + 1.0);
+		const spanLbl = formatLengthMm(sec.spanMm, unitSys);
+		drawText(spanLbl, (d1[0] + d2[0]) / 2 - spanLbl.length * 0.8, d1[1] - 2.6, 5.8, true);
+
+		ops.push('0.1 0.14 0.2 rg');
+		const vpNum = vpMode === 'plan+section' ? '2  ' : '';
+		drawText(`${vpNum}${sec.label}  -  SCALE 1:${secDenom}`, svp.x + 3, svp.y + 2.5, 6.8, true);
+		ops.push('Q');
+	}
 
 	// Automatic Room Area Schedule & Door/Window Schedule tables (right-hand column above title block)
 	if (hasSchedules && layout.scheduleRect && geom.schedules) {
@@ -613,7 +826,8 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
  */
 export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput): string {
 	const hasSchedules = geom.showSchedules !== false && !!geom.schedules && (geom.schedules.rooms.length > 0 || geom.schedules.openings.length > 0);
-	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules);
+	const vpMode: SheetViewportMode = config.viewportMode ?? 'plan';
+	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules, geom.section);
 	const out: string[] = [];
 	const push = (code: number, value: string | number) => {
 		out.push(String(code), String(value));
@@ -666,6 +880,9 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 		['A-DOOR', 30],
 		['A-GLAZ', 4],
 		['A-GRID', 8],
+		['A-SECT-WALL', 7],
+		['A-SECT-SLAB', 8],
+		['A-SECT-OPEN', 4],
 		['A-ANNO-TEXT', 7],
 		['A-ANNO-DIMS', 3],
 		['A-AREA-IDEN', 2],
@@ -690,7 +907,12 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 
 	// Sheet border & title block
 	dxfRect('A-ANNO-TBLK', layout.border);
-	dxfRect('A-ANNO-TBLK', layout.viewport);
+	if (vpMode !== 'section') {
+		dxfRect('A-ANNO-TBLK', layout.viewport);
+	}
+	if (layout.sectionViewport && (vpMode === 'section' || vpMode === 'plan+section')) {
+		dxfRect('A-ANNO-TBLK', layout.sectionViewport);
+	}
 	dxfRect('A-ANNO-TBLK', layout.titleBlockRect);
 
 	const tb = layout.titleBlockRect;
@@ -701,6 +923,16 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 	dxfText('A-ANNO-TBLK', tb.x + tb.w * 0.71, tb.y + tb.h * 0.42, 2.8, `SCALE 1:${layout.scaleDenominator}`);
 	dxfText('A-ANNO-TBLK', tb.x + tb.w * 0.71, tb.y + tb.h * 0.12, 4.2, info.sheetNumber);
 
+	const dxfCircle = (layer: string, cx: number, cy: number, r: number) => {
+		push(0, 'CIRCLE');
+		push(8, layer);
+		push(10, cx.toFixed(2));
+		push(20, cy.toFixed(2));
+		push(30, 0);
+		push(40, r.toFixed(2));
+	};
+
+	if (vpMode !== 'section') {
 	// Grids
 	for (const [a, b] of geom.gridLines ?? []) {
 		const pa = modelToPaperMm(a, layout);
@@ -786,14 +1018,6 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 
 	// Structural grid bubbles & Section/Elevation callout markers
 	if (geom.showAnnotations !== false) {
-		const dxfCircle = (layer: string, cx: number, cy: number, r: number) => {
-			push(0, 'CIRCLE');
-			push(8, layer);
-			push(10, cx.toFixed(2));
-			push(20, cy.toFixed(2));
-			push(30, 0);
-			push(40, r.toFixed(2));
-		};
 		for (const ax of geom.gridAxes ?? []) {
 			const a = modelToPaperMm(ax.lineStart, layout);
 			const b = modelToPaperMm(ax.lineEnd, layout);
@@ -818,6 +1042,78 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 				dxfText('A-ANNO-SYMB', c[0] - 1.6, c[1] - 2.0, 1.5, cm.sheetRef);
 			}
 		}
+	}
+	} // end vpMode !== 'section'
+
+	// Scaled Section A-A DXF entities (A-SECT-WALL, A-SECT-SLAB, A-SECT-OPEN)
+	if ((vpMode === 'section' || vpMode === 'plan+section') && layout.sectionViewport && geom.section) {
+		const sec = geom.section;
+		const svp = layout.sectionViewport;
+		const secDenom = layout.sectionScaleDenominator ?? layout.scaleDenominator;
+		const unitSys = geom.unitSystem ?? 'si';
+		const roofTop = sec.storyHeightMm + sec.slabThicknessMm;
+		const parapetTop = roofTop + sec.parapetHeightMm;
+		const groundY = -sec.slabThicknessMm;
+
+		const dxfSecRect = (layer: string, x1: number, x2: number, yBot: number, yTop: number) => {
+			const a = sectionToPaperMm([x1, yBot], layout);
+			const b = sectionToPaperMm([x2, yTop], layout);
+			dxfRect(layer, { x: a[0], y: a[1], w: b[0] - a[0], h: b[1] - a[1] });
+		};
+
+		// Ground line
+		const gL = sectionToPaperMm([sec.xMinMm - 450, groundY], layout);
+		const gR = sectionToPaperMm([sec.xMaxMm + 450, groundY], layout);
+		dxfLine('A-SECT-SLAB', gL[0], gL[1], gR[0], gR[1]);
+
+		// Floor & roof slabs
+		dxfSecRect('A-SECT-SLAB', sec.xMinMm, sec.xMaxMm, groundY, 0);
+		dxfSecRect('A-SECT-SLAB', sec.xMinMm, sec.xMaxMm, sec.storyHeightMm, roofTop);
+
+		// Parapets
+		const leftPW = sec.cutWalls[0] ? Math.max(150, sec.cutWalls[0].xRightMm - sec.cutWalls[0].xLeftMm) : 200;
+		const lastCW = sec.cutWalls[sec.cutWalls.length - 1];
+		const rightPW = lastCW ? Math.max(150, lastCW.xRightMm - lastCW.xLeftMm) : 200;
+		dxfSecRect('A-SECT-WALL', sec.xMinMm, sec.xMinMm + leftPW, roofTop, parapetTop);
+		dxfSecRect('A-SECT-WALL', sec.xMaxMm - rightPW, sec.xMaxMm, roofTop, parapetTop);
+
+		// Cut walls
+		for (const cw of sec.cutWalls) {
+			dxfSecRect('A-SECT-WALL', cw.xLeftMm, cw.xRightMm, cw.baseMm, cw.topMm);
+		}
+
+		// Projected doors & windows
+		for (const op of sec.openings) {
+			dxfSecRect('A-SECT-OPEN', op.xLeftMm, op.xRightMm, op.sillMm, op.headMm);
+			const c = sectionToPaperMm([(op.xLeftMm + op.xRightMm) / 2, (op.sillMm + op.headMm) / 2], layout);
+			dxfText('A-ANNO-TEXT', c[0] - 1.2, c[1], 1.6, op.id);
+		}
+
+		// Structural grid markers
+		if (geom.showAnnotations !== false) {
+			for (const gm of sec.gridMarkers) {
+				const topPt = sectionToPaperMm([gm.xMm, parapetTop + 260], layout);
+				const botPt = sectionToPaperMm([gm.xMm, groundY - 120], layout);
+				const rMm = Math.max(2.2, Math.min(3.5, 220 / secDenom));
+				dxfLine('A-GRID', topPt[0], topPt[1] - rMm, botPt[0], botPt[1]);
+				dxfCircle('A-GRID', topPt[0], topPt[1], rMm);
+				dxfText('A-GRID', topPt[0] - 0.8, topPt[1] - 0.8, 2.0, gm.label);
+			}
+		}
+
+		// Elevation datums & title
+		for (const [dLabel, yMm] of [
+			[`FFL ${formatLengthMm(0, unitSys)}`, 0],
+			[`CLG ${formatLengthMm(sec.storyHeightMm, unitSys)}`, sec.storyHeightMm],
+			[`ROOF ${formatLengthMm(roofTop, unitSys)}`, roofTop],
+			[`PAR ${formatLengthMm(parapetTop, unitSys)}`, parapetTop],
+		] as const) {
+			const dL = sectionToPaperMm([sec.xMinMm - 750, yMm], layout);
+			const dR = sectionToPaperMm([sec.xMaxMm + 300, yMm], layout);
+			dxfLine('A-ANNO-DIMS', dL[0], dL[1], dR[0], dR[1]);
+			dxfText('A-ANNO-DIMS', dL[0] + 0.5, dL[1] + 0.6, 1.6, dLabel);
+		}
+		dxfText('A-ANNO-TEXT', svp.x + 3, svp.y + 2.5, 2.4, `${sec.label} - SCALE 1:${secDenom}`);
 	}
 
 	// Automatic Room Area & Door/Window Schedule tables in DXF (A-ANNO-SCHD)

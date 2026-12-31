@@ -394,3 +394,39 @@ test('buildBuildingSection slices walls along Section A-A and projects north ope
 	assert.equal(sec.openings[0].headMm, 2100);
 	assert.equal(parseCadCommand('SEC').action, 'toggleSection');
 });
+
+test('paperSpace plots Section A-A as a scaled viewport in plan+section and section-only PDF & DXF', () => {
+	const walls = [
+		{ id: 'W1', type: 'W250', base: 'GF', path: [[0, 0], [6000, 0], [6000, 4000], [0, 4000], [0, 0]] },
+		{ id: 'W2', type: 'W250', base: 'GF', path: [[3500, 0], [3500, 4000]] },
+	];
+	const windows = [{ id: 'WN1', type: 'WN1200', wall: 'W1', offset: 12000, sill: 900 }];
+	const graph = buildWallGraph(walls, wallTypes);
+	const resolved = resolveOpenings(graph, [], windows, doorTypes, windowTypes);
+	const miteredWalls = computeMiteredWalls(graph, resolved.cutoutsBySegment);
+	const bounds = { minX: 0, minY: 0, maxX: 6000, maxY: 4000 };
+	const gridAxes = buildStructuralGridBubbles(graph, bounds);
+	const section = buildBuildingSection(graph, resolved.openings, bounds, 3000, 2000, gridAxes);
+
+	const splitCfg = { ...DEFAULT_SHEET_CONFIG, viewportMode: 'plan+section' };
+	const splitLayout = resolveSheetLayout(splitCfg, bounds, false, section);
+	assert.ok(splitLayout.sectionViewport);
+	assert.ok(splitLayout.viewport.y >= splitLayout.sectionViewport.y + splitLayout.sectionViewport.h);
+
+	const splitPdf = new TextDecoder().decode(exportSheetToPdf(splitCfg, { miteredWalls, openings: resolved.openings, bounds, gridAxes, section }));
+	assert.ok(splitPdf.startsWith('%PDF-1.4'));
+	assert.ok(splitPdf.includes('FLOOR PLAN'));
+	assert.ok(splitPdf.includes('SECTION A-A'));
+	assert.ok(splitPdf.includes('FFL'));
+
+	const splitDxf = exportSheetToDxf(splitCfg, { miteredWalls, openings: resolved.openings, bounds, gridAxes, section });
+	assert.ok(splitDxf.includes('A-SECT-WALL'));
+	assert.ok(splitDxf.includes('A-SECT-SLAB'));
+	assert.ok(splitDxf.includes('A-SECT-OPEN'));
+	assert.ok(splitDxf.includes('SECTION A-A'));
+
+	const secOnlyCfg = { ...DEFAULT_SHEET_CONFIG, viewportMode: 'section' };
+	const secOnlyPdf = new TextDecoder().decode(exportSheetToPdf(secOnlyCfg, { miteredWalls, openings: resolved.openings, bounds, gridAxes, section }));
+	assert.ok(secOnlyPdf.includes('SECTION A-A'));
+	assert.ok(!secOnlyPdf.includes('1  FLOOR PLAN'));
+});

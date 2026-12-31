@@ -5,7 +5,7 @@
 
 import './media/cadEditor.css';
 import type { ArchPlanner, ArchPlannerModelInput, PlannerViewMode } from '@saengine/arch-planner';
-import type { ArchWallInput, PaperSizeId, ParsedCadCommand, Point2D, SnapResult, TempDimension } from '@saengine/bim-kernel';
+import type { ArchWallInput, PaperSizeId, ParsedCadCommand, Point2D, SheetViewportMode, SnapResult, TempDimension } from '@saengine/bim-kernel';
 import type { CadEntitySpec, CadGeneratedDrawing, CadLayerSpec, CadPoint } from '@saengine/cad-editor';
 import type { ModelerHit, ModelerTheme, ModelerView, StructureModeler } from '@saengine/fem-viewer';
 import { $, addDisposableListener, append, clearNode, Dimension, EventType, isEditableElement } from '../../../../base/browser/dom.js';
@@ -438,6 +438,28 @@ export class ArchitectureEditor extends EditorPane {
 		this._register(addDisposableListener(scaleSelect, EventType.CHANGE, () => {
 			const v = scaleSelect.value;
 			this.editor?.setSheetConfig({ scale: v === 'auto' ? 'auto' : Number(v) });
+		}));
+
+		const vpSelect = append(bar, $('select.cad-sheet-select')) as HTMLSelectElement;
+		const vpModes: readonly { readonly value: SheetViewportMode; readonly label: string }[] = [
+			{ value: 'plan', label: localize('archSheet.vpPlan', "View: Floor Plan") },
+			{ value: 'plan+section', label: localize('archSheet.vpPlanSection', "View: Plan + Section A-A") },
+			{ value: 'section', label: localize('archSheet.vpSection', "View: Section A-A Only") },
+		];
+		for (const vm of vpModes) {
+			const opt = append(vpSelect, $('option')) as HTMLOptionElement;
+			opt.value = vm.value;
+			opt.textContent = vm.label;
+		}
+		this._register(addDisposableListener(vpSelect, EventType.CHANGE, () => {
+			const mode = vpSelect.value as SheetViewportMode;
+			const prev = this.editor?.getSheetConfig();
+			const sheetTitle = mode === 'section' ? 'BUILDING SECTION A-A' : mode === 'plan+section' ? 'FLOOR PLAN & SECTION A-A' : 'ARCHITECTURAL FLOOR PLAN';
+			const sheetNumber = mode === 'section' ? 'A-301' : 'A-101';
+			this.editor?.setSheetConfig({
+				viewportMode: mode,
+				titleBlock: prev ? { ...prev.titleBlock, sheetTitle, sheetNumber } : undefined,
+			});
 		}));
 
 		const makeBtn = (label: string, onClick: () => void) => {

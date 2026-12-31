@@ -371,10 +371,14 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 				}
 			}
 		}
+		const bounds = computeBounds();
+		const section = buildBuildingSection(graph, openings, bounds, model.storyHeightMm ?? 3000, undefined, showAnnotations ? gridAxes : []);
 		return {
 			miteredWalls,
 			openings,
-			bounds: computeBounds(),
+			bounds,
+			section,
+			unitSystem,
 			gridLines,
 			gridAxes: showAnnotations ? gridAxes : [],
 			callouts: showAnnotations ? callouts : [],

@@ -5,12 +5,15 @@
 
 import {
 	classifyWallHatch,
+	formatLengthMm,
 	generatePolygonHatchSegments,
 	modelToPaperMm,
 	Point2D,
 	resolveSheetLayout,
+	sectionToPaperMm,
 	SheetConfig,
 	SheetGeometryInput,
+	WallHatchPattern,
 } from '../../bim-kernel/dist/index.js';
 import type { ArchPlannerTheme } from './theme.js';
 
@@ -28,7 +31,8 @@ export function renderSheetFrame(
 	theme: ArchPlannerTheme,
 ): void {
 	const hasSchedules = geom.showSchedules !== false && !!geom.schedules && (geom.schedules.rooms.length > 0 || geom.schedules.openings.length > 0);
-	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules);
+	const vpMode = config.viewportMode ?? 'plan';
+	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules, geom.section);
 
 	// Desk backdrop
 	ctx.fillStyle = theme.elevationBg;
@@ -77,7 +81,8 @@ export function renderSheetFrame(
 	drawRectMm(layout.border.x, layout.border.y, layout.border.w, layout.border.h, undefined, '#0f172a', 1.6);
 	drawRectMm(layout.border.x + 1.5, layout.border.y + 1.5, layout.border.w - 3, layout.border.h - 3, undefined, '#334155', 0.7);
 
-	// Viewport border
+	// Plan viewport (omitted only in Section A-A Only mode)
+	if (vpMode !== 'section') {
 	drawRectMm(layout.viewport.x, layout.viewport.y, layout.viewport.w, layout.viewport.h, '#fcfdfe', '#cbd5e1', 0.75);
 
 	// Clip to viewport and draw scaled model
@@ -430,7 +435,209 @@ export function renderSheetFrame(
 			}
 		}
 	}
+	if (vpMode === 'plan+section') {
+		const [tx, ty] = toPx(layout.viewport.x + 3, layout.viewport.y + 3.2);
+		ctx.fillStyle = '#0f172a';
+		ctx.font = `700 ${Math.max(8, 2.3 * pxPerMm)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+		ctx.textAlign = 'left';
+		ctx.textBaseline = 'middle';
+		ctx.fillText(`1  FLOOR PLAN  —  SCALE 1:${layout.scaleDenominator}`, tx, ty);
+	}
 	ctx.restore();
+	} // end vpMode !== 'section'
+
+	// Scaled Section A-A viewport (Section Only or Plan + Section)
+	if ((vpMode === 'section' || vpMode === 'plan+section') && layout.sectionViewport && geom.section) {
+		const sec = geom.section;
+		const svp = layout.sectionViewport;
+		const secDenom = layout.sectionScaleDenominator ?? layout.scaleDenominator;
+		const unitSys = geom.unitSystem ?? 'si';
+		const roofTop = sec.storyHeightMm + sec.slabThicknessMm;
+		const parapetTop = roofTop + sec.parapetHeightMm;
+		const groundY = -sec.slabThicknessMm;
+
+		drawRectMm(svp.x, svp.y, svp.w, svp.h, '#fcfdfe', '#cbd5e1', 0.75);
+		ctx.save();
+		const [sLeft, sTop] = toPx(svp.x, svp.y + svp.h);
+		ctx.beginPath();
+		ctx.rect(sLeft, sTop, svp.w * pxPerMm, svp.h * pxPerMm);
+		ctx.clip();
+
+		const secPx = (xMm: number, yMm: number): Point2D => {
+			const p = sectionToPaperMm([xMm, yMm], layout);
+			return toPx(p[0], p[1]);
+		};
+
+		// Structural X-grid vertical axes & bubbles
+		if (geom.showAnnotations !== false && sec.gridMarkers.length) {
+			for (const gm of sec.gridMarkers) {
+				const [gx, gTop] = secPx(gm.xMm, parapetTop + 260);
+				const [, gBot] = secPx(gm.xMm, groundY - 120);
+				const rPx = Math.max(5.5, Math.min(9.5, (220 / secDenom) * pxPerMm));
+				ctx.strokeStyle = '#94a3b8';
+				ctx.lineWidth = 0.55;
+				ctx.setLineDash([5, 2.5, 1.5, 2.5]);
+				ctx.beginPath();
+				ctx.moveTo(gx, gTop + rPx);
+				ctx.lineTo(gx, gBot);
+				ctx.stroke();
+				ctx.setLineDash([]);
+				ctx.fillStyle = '#ffffff';
+				ctx.strokeStyle = '#0f172a';
+				ctx.lineWidth = 0.8;
+				ctx.beginPath();
+				ctx.arc(gx, gTop, rPx, 0, Math.PI * 2);
+				ctx.fill();
+				ctx.stroke();
+				ctx.fillStyle = '#0f172a';
+				ctx.font = `700 ${Math.max(6.5, rPx * 1.0)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+				ctx.textAlign = 'center';
+				ctx.textBaseline = 'middle';
+				ctx.fillText(gm.label, gx, gTop + 0.5);
+			}
+		}
+
+		// Elevation datum lines
+		const datumFont = Math.max(6.5, Math.min(9, 1.8 * pxPerMm));
+		for (const [dLabel, yMm] of [
+			[`FFL ${formatLengthMm(0, unitSys)}`, 0],
+			[`CLG ${formatLengthMm(sec.storyHeightMm, unitSys)}`, sec.storyHeightMm],
+			[`ROOF ${formatLengthMm(roofTop, unitSys)}`, roofTop],
+			[`PAR ${formatLengthMm(parapetTop, unitSys)}`, parapetTop],
+		] as const) {
+			const [x1, sy] = secPx(sec.xMinMm - 750, yMm);
+			const [x2] = secPx(sec.xMaxMm + 300, yMm);
+			ctx.strokeStyle = '#94a3b8';
+			ctx.lineWidth = 0.5;
+			ctx.setLineDash([4, 3]);
+			ctx.beginPath();
+			ctx.moveTo(x1, sy);
+			ctx.lineTo(x2, sy);
+			ctx.stroke();
+			ctx.setLineDash([]);
+			ctx.fillStyle = '#475569';
+			ctx.font = `500 ${datumFont}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+			ctx.textAlign = 'left';
+			ctx.textBaseline = 'bottom';
+			ctx.fillText(dLabel, x1 + 2, sy - 1.5);
+		}
+
+		// Ground line & diagonal earth hatch
+		const [gLeft, gY] = secPx(sec.xMinMm - 450, groundY);
+		const [gRight] = secPx(sec.xMaxMm + 450, groundY);
+		ctx.strokeStyle = '#0f172a';
+		ctx.lineWidth = 1.2;
+		ctx.beginPath();
+		ctx.moveTo(gLeft, gY);
+		ctx.lineTo(gRight, gY);
+		ctx.stroke();
+		ctx.strokeStyle = '#64748b';
+		ctx.lineWidth = 0.6;
+		ctx.beginPath();
+		for (let gx = gLeft + 5; gx < gRight - 5; gx += 9) {
+			ctx.moveTo(gx, gY);
+			ctx.lineTo(gx - 4, gY + 5);
+		}
+		ctx.stroke();
+
+		const drawSecRect = (x1: number, x2: number, yBot: number, yTop: number, fill: string, lw: number, hatch: WallHatchPattern) => {
+			const [sx1, syTop] = secPx(x1, yTop);
+			const [sx2, syBot] = secPx(x2, yBot);
+			const rw = Math.max(1.5, sx2 - sx1);
+			const rh = Math.max(1.5, syBot - syTop);
+			ctx.fillStyle = fill;
+			ctx.fillRect(sx1, syTop, rw, rh);
+			if (geom.showHatch !== false && hatch !== 'none') {
+				const poly: readonly Point2D[] = [[x1, yBot], [x2, yBot], [x2, yTop], [x1, yTop]];
+				const hSegs = generatePolygonHatchSegments(poly, hatch, Math.max(80, secDenom * 1.4));
+				if (hSegs.length) {
+					ctx.strokeStyle = '#64748b';
+					ctx.lineWidth = 0.45;
+					ctx.beginPath();
+					for (const hs of hSegs) {
+						const [a, b] = secPx(hs.a[0], hs.a[1]);
+						const [c, d] = secPx(hs.b[0], hs.b[1]);
+						ctx.moveTo(a, b);
+						ctx.lineTo(c, d);
+					}
+					ctx.stroke();
+				}
+			}
+			ctx.strokeStyle = '#0f172a';
+			ctx.lineWidth = lw;
+			ctx.strokeRect(sx1, syTop, rw, rh);
+		};
+
+		// Projected doors & windows
+		for (const op of sec.openings) {
+			const [ox1, oyTop] = secPx(op.xLeftMm, op.headMm);
+			const [ox2, oyBot] = secPx(op.xRightMm, op.sillMm);
+			const ow = Math.max(2, ox2 - ox1);
+			const oh = Math.max(2, oyBot - oyTop);
+			ctx.fillStyle = op.kind === 'window' ? '#e0f2fe' : '#fef3c7';
+			ctx.strokeStyle = op.kind === 'window' ? '#0369a1' : '#b45309';
+			ctx.lineWidth = 0.9;
+			ctx.fillRect(ox1, oyTop, ow, oh);
+			ctx.strokeRect(ox1, oyTop, ow, oh);
+			if (op.kind === 'window' && ow >= 10) {
+				ctx.beginPath();
+				ctx.moveTo(ox1 + ow / 2, oyTop);
+				ctx.lineTo(ox1 + ow / 2, oyBot);
+				ctx.stroke();
+			}
+			if (ow >= 16) {
+				ctx.fillStyle = '#0f172a';
+				ctx.font = `600 ${Math.max(6.5, Math.min(9, 1.8 * pxPerMm))}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+				ctx.textAlign = 'center';
+				ctx.textBaseline = 'middle';
+				ctx.fillText(op.id, ox1 + ow / 2, oyTop + oh / 2);
+			}
+		}
+
+		// Floor & roof slabs
+		drawSecRect(sec.xMinMm, sec.xMaxMm, groundY, 0, '#cbd5e1', 1.1, 'concrete');
+		drawSecRect(sec.xMinMm, sec.xMaxMm, sec.storyHeightMm, roofTop, '#cbd5e1', 1.1, 'concrete');
+
+		// Parapets
+		const leftPW = sec.cutWalls[0] ? Math.max(150, sec.cutWalls[0].xRightMm - sec.cutWalls[0].xLeftMm) : 200;
+		const lastCW = sec.cutWalls[sec.cutWalls.length - 1];
+		const rightPW = lastCW ? Math.max(150, lastCW.xRightMm - lastCW.xLeftMm) : 200;
+		drawSecRect(sec.xMinMm, sec.xMinMm + leftPW, roofTop, parapetTop, '#e2e8f0', 0.95, 'brick');
+		drawSecRect(sec.xMaxMm - rightPW, sec.xMaxMm, roofTop, parapetTop, '#e2e8f0', 0.95, 'brick');
+
+		// Cut walls
+		for (const cw of sec.cutWalls) {
+			drawSecRect(cw.xLeftMm, cw.xRightMm, cw.baseMm, cw.topMm, '#e2e8f0', 1.25, cw.hatch);
+		}
+
+		// Span dimension & viewport title
+		const [dx1, dy] = secPx(sec.xMinMm, groundY - 210);
+		const [dx2] = secPx(sec.xMaxMm, groundY - 210);
+		ctx.strokeStyle = '#334155';
+		ctx.lineWidth = 0.7;
+		ctx.beginPath();
+		ctx.moveTo(dx1, dy);
+		ctx.lineTo(dx2, dy);
+		ctx.moveTo(dx1 - 2.5, dy + 2.5);
+		ctx.lineTo(dx1 + 2.5, dy - 2.5);
+		ctx.moveTo(dx2 - 2.5, dy + 2.5);
+		ctx.lineTo(dx2 + 2.5, dy - 2.5);
+		ctx.stroke();
+		ctx.fillStyle = '#0f172a';
+		ctx.font = `600 ${Math.max(7, 2.0 * pxPerMm)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+		ctx.textAlign = 'center';
+		ctx.textBaseline = 'top';
+		ctx.fillText(formatLengthMm(sec.spanMm, unitSys), (dx1 + dx2) / 2, dy + 2.5);
+
+		const [stx, sty] = toPx(svp.x + 3, svp.y + 3.2);
+		ctx.fillStyle = '#0f172a';
+		ctx.font = `700 ${Math.max(8, 2.3 * pxPerMm)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+		ctx.textAlign = 'left';
+		ctx.textBaseline = 'middle';
+		const vpNum = vpMode === 'plan+section' ? '2  ' : '';
+		ctx.fillText(`${vpNum}${sec.label}  —  SCALE 1:${secDenom}`, stx, sty);
+		ctx.restore();
+	}
 
 	// Automatic Room Area & Door/Window Schedule tables (right-hand column above title block)
 	if (hasSchedules && layout.scheduleRect && geom.schedules) {
