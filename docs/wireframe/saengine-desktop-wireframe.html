@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAEngine — Desktop Hub Wireframe</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      background: #E5E7EB;
+      color: #1F2937;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      font-size: 13px;
+    }
+
+    button { font-family: inherit; }
+
+    /* Subtle desktop surface */
+    .desktop-area {
+      position: relative;
+      flex: 1;
+      overflow: hidden;
+      background-color: #DFE3E8;
+      background-image: radial-gradient(#C8CFD8 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    /* Desktop App Window */
+    .app-win {
+      position: absolute;
+      display: flex;
+      flex-direction: column;
+      background: #FFFFFF;
+      border: 1.5px solid #9CA3AF;
+      border-radius: 6px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+      overflow: hidden;
+      min-width: 320px;
+      min-height: 260px;
+    }
+    .app-win.focused {
+      border-color: #374151;
+      box-shadow: 0 18px 42px rgba(15, 23, 42, 0.22);
+    }
+    .app-win.maximized {
+      top: 0 !important;
+      left: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      border-radius: 0;
+      border: none;
+    }
+    .app-win.minimized { display: none; }
+
+    /* Window Title Bar */
+    .win-titlebar {
+      height: 34px;
+      background: #F3F4F6;
+      border-bottom: 1px solid #D1D5DB;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 8px 0 10px;
+      cursor: grab;
+      flex-shrink: 0;
+    }
+    .win-titlebar:active { cursor: grabbing; }
+
+    .win-title-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      font-size: 12px;
+    }
+    .win-title-text { font-weight: 600; color: #111827; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .win-title-sep { color: #9CA3AF; }
+    .win-title-proj { color: #6B7280; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .win-controls { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+    .win-ctrl {
+      width: 26px;
+      height: 22px;
+      border: none;
+      background: transparent;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 3px;
+      color: #4B5563;
+      cursor: pointer;
+    }
+    .win-ctrl:hover { background: #E5E7EB; color: #111827; }
+    .win-ctrl.close:hover { background: #DC2626; color: #FFFFFF; }
+
+    /* Window Status Bar */
+    .win-statusbar {
+      height: 24px;
+      padding: 0 12px;
+      border-top: 1px solid #E5E7EB;
+      background: #F9FAFB;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #6B7280;
+      flex-shrink: 0;
+    }
+
+    /* Menu Strip */
+    .menu-strip {
+      height: 32px;
+      padding: 0 12px;
+      border-bottom: 1px solid #E5E7EB;
+      background: #F9FAFB;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .menu-tabs { display: flex; align-items: center; gap: 4px; overflow-x: auto; }
+    .menu-tab {
+      padding: 3px 10px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      background: transparent;
+      font-size: 12px;
+      color: #4B5563;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .menu-tab:hover { background: #E5E7EB; }
+    .menu-tab.active {
+      background: #FFFFFF;
+      border-color: #D1D5DB;
+      color: #111827;
+      font-weight: 600;
+    }
+    .hub-back-btn {
+      border: none;
+      background: transparent;
+      font-size: 11px;
+      color: #4B5563;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .hub-back-btn:hover { color: #111827; }
+
+    /* Layout Helpers */
+    .win-body { display: flex; flex: 1; min-height: 0; }
+    .sidebar {
+      width: 156px;
+      border-right: 1px solid #E5E7EB;
+      background: #F9FAFB;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .sidebar-right {
+      width: 188px;
+      border-left: 1px solid #E5E7EB;
+      background: #F9FAFB;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .tool-rail {
+      width: 44px;
+      border-right: 1px solid #E5E7EB;
+      background: #F9FAFB;
+      padding: 8px 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .tool-icon-box {
+      width: 28px;
+      height: 28px;
+      border-radius: 4px;
+      border: 1px solid #D1D5DB;
+      background: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #4B5563;
+    }
+    .nav-btn {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      background: transparent;
+      font-size: 12px;
+      color: #4B5563;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .nav-btn:hover { background: #F3F4F6; }
+    .nav-btn.active {
+      background: #FFFFFF;
+      border-color: #D1D5DB;
+      color: #111827;
+      font-weight: 600;
+    }
+
+    .main-scroll {
+      flex: 1;
+      padding: 18px 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-width: 0;
+    }
+
+    .sec-heading {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #6B7280;
+      margin-bottom: 8px;
+    }
+    .sec-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+
+    /* Filter Pills */
+    .filter-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .filter-pill {
+      padding: 3px 9px;
+      border-radius: 99px;
+      border: 1px solid #D1D5DB;
+      background: #FFFFFF;
+      font-size: 11px;
+      color: #4B5563;
+      cursor: pointer;
+    }
+    .filter-pill:hover { background: #F3F4F6; }
+    .filter-pill.active {
+      background: #1F2937;
+      border-color: #1F2937;
+      color: #FFFFFF;
+      font-weight: 500;
+    }
+
+    /* App Tiles */
+    .apps-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 640px) {
+      .sidebar-right { display: none; }
+    }
+    .app-tile {
+      padding: 10px 11px;
+      border-radius: 6px;
+      border: 1px solid #D1D5DB;
+      background: #FFFFFF;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      cursor: pointer;
+    }
+    .app-tile:hover { background: #F9FAFB; border-color: #9CA3AF; }
+    .app-tile.is-open { border-color: #1F2937; background: #F9FAFB; }
+    .app-tile-top { display: flex; align-items: center; justify-content: space-between; }
+    .app-tile-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 4px;
+      border: 1px solid #D1D5DB;
+      background: #F3F4F6;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #374151;
+    }
+    .open-badge {
+      font-size: 10px;
+      font-weight: 500;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: #E5E7EB;
+      color: #374151;
+    }
+    .app-tile-name { font-size: 12px; font-weight: 600; color: #111827; }
+    .app-tile-sub { font-size: 11px; color: #6B7280; line-height: 1.3; margin-top: 1px; }
+
+    /* Lists */
+    .list-box {
+      border: 1px solid #E5E7EB;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .list-row {
+      width: 100%;
+      padding: 9px 12px;
+      border: none;
+      border-bottom: 1px solid #E5E7EB;
+      background: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #1F2937;
+      cursor: pointer;
+    }
+    .list-row:last-child { border-bottom: none; }
+    .list-row:hover { background: #F9FAFB; }
+    .list-row.active { background: #F3F4F6; font-weight: 600; }
+
+    .pipe-btn {
+      padding: 5px 10px;
+      border-radius: 4px;
+      border: 1px solid #D1D5DB;
+      background: #FFFFFF;
+      font-size: 11px;
+      color: #374151;
+      cursor: pointer;
+    }
+    .pipe-btn:hover { background: #F3F4F6; }
+
+    /* Wireframe primitives */
+    .wf-box {
+      border: 1.5px dashed #CBD5E1;
+      background: #F9FAFB;
+      border-radius: 4px;
+    }
+    .wf-line {
+      height: 8px;
+      background: #E5E7EB;
+      border-radius: 2px;
+    }
+    .wf-input {
+      height: 28px;
+      border: 1px solid #D1D5DB;
+      background: #F9FAFB;
+      border-radius: 4px;
+    }
+    .wf-canvas {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background-color: #FAFAFA;
+      background-image:
+        linear-gradient(to right, #ECEFF3 1px, transparent 1px),
+        linear-gradient(to bottom, #ECEFF3 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    .wf-canvas-card {
+      width: 100%;
+      max-width: 420px;
+      height: 200px;
+      background: rgba(255, 255, 255, 0.88);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      color: #6B7280;
+      text-align: center;
+      padding: 12px;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .console-bar {
+      height: 74px;
+      border-top: 1px solid #E5E7EB;
+      background: #F9FAFB;
+      padding: 10px 12px;
+      font-size: 11px;
+      color: #6B7280;
+      flex-shrink: 0;
+    }
+
+    .doc-stage {
+      flex: 1;
+      background: #F3F4F6;
+      padding: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .doc-sheet {
+      width: 100%;
+      max-width: 430px;
+      height: 100%;
+      max-height: 270px;
+      background: #FFFFFF;
+      border: 1px solid #D1D5DB;
+      border-radius: 4px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    }
+
+    /* Taskbar */
+    .taskbar {
+      height: 40px;
+      background: #F3F4F6;
+      border-top: 1px solid #CBD5E1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      flex-shrink: 0;
+      z-index: 999;
+    }
+    .taskbar-left { display: flex; align-items: center; gap: 6px; overflow-x: auto; }
+    .taskbar-right { font-size: 11px; color: #6B7280; padding-left: 12px; white-space: nowrap; }
+    .task-btn {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #374151;
+      background: transparent;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .task-btn:hover { background: #E5E7EB; }
+    .task-btn.active {
+      background: #FFFFFF;
+      border-color: #9CA3AF;
+      color: #111827;
+      font-weight: 600;
+    }
+    .task-btn.minimized {
+      opacity: 0.65;
+      border-style: dashed;
+      border-color: #CBD5E1;
+    }
+    .task-sep { width: 1px; height: 18px; background: #D1D5DB; margin: 0 2px; flex-shrink: 0; }
+    .task-dot { width: 6px; height: 6px; border-radius: 99px; background: #374151; }
+    svg.ic { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+    svg.ic-sm { width: 12px; height: 12px; }
+  </style>
+</head>
+<body>
+
+  <div id="desktop" class="desktop-area"></div>
+
+  <footer class="taskbar">
+    <div id="taskbar-apps" class="taskbar-left"></div>
+    <div id="taskbar-project" class="taskbar-right">Project: Office Building.saengine</div>
+  </footer>
+
+  <script>
+    const ICONS = {
+      hub: '<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>',
+      layers: '<svg class="ic" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
+      sliders: '<svg class="ic" viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="11" cy="18" r="2"/></svg>',
+      box: '<svg class="ic" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>',
+      cad: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>',
+      bim: '<svg class="ic" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>',
+      plumbing: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>',
+      hvac: '<svg class="ic" viewBox="0 0 24 24"><path d="M9.59 4.59A2 2 0 1 1 11 8H2"/><path d="M12.59 19.41A2 2 0 1 0 14 16H2"/><path d="M17.73 7.73A2.5 2.5 0 1 1 19.5 12H2"/></svg>',
+      electrical: '<svg class="ic" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+      fire: '<svg class="ic" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>',
+      coord: '<svg class="ic" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>',
+      fem: '<svg class="ic" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>',
+      sub: '<svg class="ic" viewBox="0 0 24 24"><line x1="3" y1="10" x2="21" y2="10"/><rect x="6" y="10" width="12" height="4"/><line x1="9" y1="14" x2="9" y2="21"/><line x1="15" y1="14" x2="15" y2="21"/></svg>',
+      boq: '<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg>',
+      doc: '<svg class="ic" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>',
+      home: '<svg class="ic" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+      folder: '<svg class="ic" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+      settings: '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+      min: '<svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+      max: '<svg class="ic ic-sm" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/></svg>',
+      close: '<svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+      pointer: '<svg class="ic" viewBox="0 0 24 24"><path d="M4 4l7 17 2.5-7.5L21 11z"/></svg>',
+      grid: '<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/></svg>',
+      square: '<svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16"/></svg>',
+      line: '<svg class="ic" viewBox="0 0 24 24"><line x1="5" y1="19" x2="19" y2="5"/></svg>'
+    };
+
+    const CATEGORIES = ['All', 'Setup', 'Modeling', 'MEP', 'Analysis', 'Deliverables'];
+
+    const APP_DEFS = {
+      hub:          { id: 'hub',          title: 'SAEngine Hub',          short: 'Hub',          cat: 'Hub',          icon: ICONS.hub,        kind: 'hub',      subtitle: 'Project launcher & suite hub' },
+      soil:         { id: 'soil',         title: 'SAEngine Soil',         short: 'Soil',         cat: 'Setup',        icon: ICONS.layers,     kind: 'form',     subtitle: '01 Boreholes & bearing', tabs: ['Boreholes', 'Tests', 'Bearing', 'Seismic'], items: ['BH-01 Log', 'BH-02 Log', 'SPT Profile', 'Bearing Capacity'] },
+      codes:        { id: 'codes',        title: 'SAEngine Codes',        short: 'Codes',        cat: 'Setup',        icon: ICONS.sliders,    kind: 'form',     subtitle: '02 Design codes & loads', tabs: ['Code Pack', 'Loads', 'Hazard', 'Checks'], items: ['BNBC 2020', 'Gravity Loads', 'Seismic Params', 'Wind Params'] },
+      libraries:    { id: 'libraries',    title: 'SAEngine Libraries',    short: 'Libraries',    cat: 'Setup',        icon: ICONS.box,        kind: 'form',     subtitle: '03 Materials & 04 Objects', tabs: ['Materials', 'Sections', 'Objects', 'Section Designer'], items: ['Concrete Mixes', 'Rebar Grades', 'Beams & Columns', 'Slabs & Walls'] },
+      floorplan:    { id: 'floorplan',    title: 'SAEngine Floor Plan',   short: 'Floor Plan',   cat: 'Modeling',     icon: ICONS.cad,        kind: 'canvas',   subtitle: '05 2D CAD & structural grid', tabs: ['Plan', 'Draft', 'Loads', 'Annotate'], canvasLabel: '2D Floor Plan CAD Viewport' },
+      bim:          { id: 'bim',          title: 'SAEngine 3D BIM',       short: '3D BIM',       cat: 'Modeling',     icon: ICONS.bim,        kind: 'canvas',   subtitle: '06 3D building model', tabs: ['3D Model', 'Storeys', 'IFC Exchange', 'Sections'], canvasLabel: '3D BIM Structural Model Viewport' },
+      plumbing:     { id: 'plumbing',     title: 'SAEngine Plumbing',     short: 'Plumbing',     cat: 'MEP',          icon: ICONS.plumbing,   kind: 'canvas',   subtitle: 'Water supply & drainage', tabs: ['Supply', 'Drainage', 'Risers', 'Sizing'], canvasLabel: 'Plumbing Pipe Routing & Riser Viewport' },
+      hvac:         { id: 'hvac',         title: 'SAEngine HVAC',         short: 'HVAC',         cat: 'MEP',          icon: ICONS.hvac,       kind: 'canvas',   subtitle: 'Ducting & cooling loads', tabs: ['Zones', 'Ducts', 'Equipment', 'Loads'], canvasLabel: 'HVAC Ductwork & Thermal Zone Viewport' },
+      electrical:   { id: 'electrical',   title: 'SAEngine Electrical',   short: 'Electrical',   cat: 'MEP',          icon: ICONS.electrical, kind: 'canvas',   subtitle: 'Circuits, panels & power', tabs: ['Lighting', 'Power', 'Panels', 'Load Schedule'], canvasLabel: 'Electrical Layout & Panel Schedule Viewport' },
+      fire:         { id: 'fire',         title: 'SAEngine Fire',         short: 'Fire',         cat: 'MEP',          icon: ICONS.fire,       kind: 'canvas',   subtitle: 'Sprinklers & alarm zones', tabs: ['Sprinklers', 'Standpipe', 'Alarm', 'Hydraulics'], canvasLabel: 'Fire Protection & Sprinkler Network Viewport' },
+      coordination: { id: 'coordination', title: 'SAEngine Coordination', short: 'Coordination', cat: 'MEP',          icon: ICONS.coord,      kind: 'analysis', subtitle: 'MEP clash & system browser', tabs: ['3D Overlay', 'Clash Matrix', 'Issues', 'Systems'], canvasLabel: 'Multi-Discipline Clash Detection Viewport' },
+      fem:          { id: 'fem',          title: 'SAEngine FEM',          short: 'FEM',          cat: 'Analysis',     icon: ICONS.fem,        kind: 'analysis', subtitle: '08 OpenSeesPy analysis', tabs: ['Model', 'Load Cases', 'Results', 'Design'], canvasLabel: 'OpenSeesPy 3D FEM Viewport' },
+      substructure: { id: 'substructure', title: 'SAEngine Substructure', short: 'Substructure', cat: 'Analysis',     icon: ICONS.sub,        kind: 'analysis', subtitle: '09 Footings, mats & piles', tabs: ['Footings', 'Piles', 'Pile Caps', 'Retaining'], canvasLabel: 'Foundation & Substructure Viewport' },
+      boq:          { id: 'boq',          title: 'SAEngine BOQ',          short: 'BOQ',          cat: 'Deliverables', icon: ICONS.boq,        kind: 'form',     subtitle: '10 Takeoff & cost rates', tabs: ['Takeoff', 'Rates', 'Summary', 'Export'], items: ['Concrete', 'Reinforcement', 'Formwork', 'MEP Summary'] },
+      reports:      { id: 'reports',      title: 'SAEngine Drawings',     short: 'Drawings',     cat: 'Deliverables', icon: ICONS.doc,        kind: 'doc',      subtitle: '11 Sheets, reports & export', tabs: ['Sheets', 'Calc Report', 'Schedules', 'Export'], items: ['S-101 Foundation', 'S-201 Framing', 'M-101 HVAC', 'Calc Report PDF'] }
+    };
+
+    const SUITE_IDS = Object.keys(APP_DEFS).filter(id => id !== 'hub');
+
+    const PROJECTS = [
+      { id: 'p1', name: 'Office Building.saengine', meta: 'Modified today' },
+      { id: 'p2', name: 'Residential Tower.saengine', meta: 'Modified 2 days ago' },
+      { id: 'p3', name: 'Steel Warehouse.saengine', meta: 'Modified last week' }
+    ];
+
+    let zCounter = 10;
+    let cascadeStep = 0;
+
+    const state = {
+      activeProjectId: 'p1',
+      hubTab: 'home',
+      hubFilter: 'All',
+      focusedId: 'hub',
+      activeTabByApp: {},
+      activeItemByApp: {},
+      windows: {
+        hub: { open: true, minimized: false, maximized: false, x: 36, y: 20, w: 880, h: 560, z: 10 }
+      }
+    };
+
+    SUITE_IDS.forEach((id, i) => {
+      const def = APP_DEFS[id];
+      state.activeTabByApp[id] = def.tabs ? def.tabs[0] : '';
+      state.activeItemByApp[id] = def.items ? def.items[0] : '';
+      state.windows[id] = {
+        open: false,
+        minimized: false,
+        maximized: false,
+        x: 90 + (i % 6) * 28,
+        y: 44 + (i % 5) * 24,
+        w: 800,
+        h: 500,
+        z: 1
+      };
+    });
+
+    function activeProject() {
+      return PROJECTS.find(p => p.id === state.activeProjectId) || PROJECTS[0];
+    }
+
+    function fitWindowBounds(w) {
+      const desk = document.getElementById('desktop');
+      const dw = desk.clientWidth || window.innerWidth;
+      const dh = desk.clientHeight || (window.innerHeight - 40);
+      const width = Math.min(w.w, Math.max(320, dw - 24));
+      const height = Math.min(w.h, Math.max(260, dh - 24));
+      const x = Math.max(8, Math.min(w.x, dw - width - 8));
+      const y = Math.max(8, Math.min(w.y, dh - height - 8));
+      return { x, y, w: width, h: height };
+    }
+
+    function openApp(id) {
+      const win = state.windows[id];
+      if (!win) return;
+      if (!win.open && id !== 'hub') {
+        cascadeStep = (cascadeStep + 1) % 6;
+        win.x = 76 + cascadeStep * 28;
+        win.y = 36 + cascadeStep * 24;
+      }
+      win.open = true;
+      win.minimized = false;
+      win.z = ++zCounter;
+      state.focusedId = id;
+      render();
+    }
+
+    function focusApp(id) {
+      const win = state.windows[id];
+      if (!win || !win.open) return;
+      win.minimized = false;
+      win.z = ++zCounter;
+      state.focusedId = id;
+      render();
+    }
+
+    function toggleMinimize(id) {
+      const win = state.windows[id];
+      if (!win) return;
+      win.minimized = !win.minimized;
+      if (!win.minimized) {
+        win.z = ++zCounter;
+        state.focusedId = id;
+      } else if (state.focusedId === id) {
+        state.focusedId = null;
+      }
+      render();
+    }
+
+    function toggleMaximize(id) {
+      const win = state.windows[id];
+      if (!win) return;
+      win.maximized = !win.maximized;
+      win.z = ++zCounter;
+      state.focusedId = id;
+      render();
+    }
+
+    function closeApp(id) {
+      const win = state.windows[id];
+      if (!win) return;
+      win.open = false;
+      win.minimized = false;
+      win.maximized = false;
+      if (state.focusedId === id) state.focusedId = null;
+      render();
+    }
+
+    function renderAppTile(a) {
+      const isOpen = state.windows[a.id].open;
+      return `
+        <button type="button" data-open-app="${a.id}" class="app-tile ${isOpen ? 'is-open' : ''}">
+          <div class="app-tile-top">
+            <div class="app-tile-icon">${a.icon}</div>
+            ${isOpen ? '<span class="open-badge">Open</span>' : ''}
+          </div>
+          <div>
+            <div class="app-tile-name">${a.short}</div>
+            <div class="app-tile-sub">${a.subtitle}</div>
+          </div>
+        </button>
+      `;
+    }
+
+    function renderHubContent() {
+      const navItems = [
+        { id: 'home', label: 'Home', icon: ICONS.home },
+        { id: 'projects', label: 'Projects', icon: ICONS.folder },
+        { id: 'apps', label: 'All Apps', icon: ICONS.hub },
+        { id: 'settings', label: 'Settings', icon: ICONS.settings }
+      ];
+
+      const visibleCats = state.hubFilter === 'All'
+        ? ['Setup', 'Modeling', 'MEP', 'Analysis', 'Deliverables']
+        : [state.hubFilter];
+
+      let main = '';
+      if (state.hubTab === 'home' || state.hubTab === 'apps') {
+        main = `
+          <div class="main-scroll">
+            <div class="sec-row" style="margin-bottom:0;">
+              <div style="font-size:14px;font-weight:600;">${state.hubTab === 'home' ? 'SAEngine Suite' : 'All Installed Apps'}</div>
+              <div class="filter-row">
+                ${CATEGORIES.map(c => `
+                  <button type="button" data-hub-filter="${c}" class="filter-pill ${state.hubFilter === c ? 'active' : ''}">${c}</button>
+                `).join('')}
+              </div>
+            </div>
+
+            ${visibleCats.map(cat => {
+              const apps = SUITE_IDS.map(id => APP_DEFS[id]).filter(a => a.cat === cat);
+              return `
+                <div>
+                  <div class="sec-heading">${cat === 'MEP' ? 'MEP Suite (Separate Apps)' : cat}</div>
+                  <div class="apps-grid">
+                    ${apps.map(renderAppTile).join('')}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+
+            ${state.hubTab === 'home' ? `
+              <div>
+                <div class="sec-heading">Recent Projects</div>
+                <div class="list-box">
+                  ${PROJECTS.map(p => `
+                    <button type="button" data-pick-project="${p.id}" class="list-row ${p.id === state.activeProjectId ? 'active' : ''}">
+                      <span style="display:flex;align-items:center;gap:8px;">${ICONS.folder}<span>${p.name}</span></span>
+                      <span style="font-size:11px;color:#6B7280;">${p.meta}</span>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      } else if (state.hubTab === 'projects') {
+        main = `
+          <div class="main-scroll">
+            <div class="sec-row">
+              <div style="font-size:14px;font-weight:600;">Projects</div>
+              <div style="display:flex;gap:8px;">
+                <span style="padding:4px 10px;border:1px solid #D1D5DB;border-radius:4px;font-size:12px;color:#4B5563;">Open Folder…</span>
+                <span style="padding:4px 10px;background:#1F2937;color:#FFFFFF;border-radius:4px;font-size:12px;">New Project</span>
+              </div>
+            </div>
+            <div class="list-box">
+              ${PROJECTS.map(p => `
+                <button type="button" data-pick-project="${p.id}" class="list-row ${p.id === state.activeProjectId ? 'active' : ''}">
+                  <span>${p.name}</span>
+                  <span style="font-size:11px;color:#6B7280;">${p.meta}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      } else {
+        main = `
+          <div class="main-scroll">
+            <div style="font-size:14px;font-weight:600;">Hub Settings</div>
+            <div class="wf-box" style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+              <div class="wf-line" style="width:35%;"></div>
+              <div class="wf-line" style="width:70%;"></div>
+              <div class="wf-line" style="width:50%;"></div>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="win-body">
+          <aside class="sidebar">
+            ${navItems.map(n => `
+              <button type="button" data-hub-tab="${n.id}" class="nav-btn ${state.hubTab === n.id ? 'active' : ''}">
+                ${n.icon}<span>${n.label}</span>
+              </button>
+            `).join('')}
+          </aside>
+          ${main}
+        </div>
+      `;
+    }
+
+    function renderMenuStrip(appId) {
+      const def = APP_DEFS[appId];
+      const activeTab = state.activeTabByApp[appId] || '';
+      return `
+        <div class="menu-strip">
+          <div class="menu-tabs">
+            ${(def.tabs || []).map(t => `
+              <button type="button" data-app-tab="${appId}:${t}" class="menu-tab ${t === activeTab ? 'active' : ''}">${t}</button>
+            `).join('')}
+          </div>
+          <button type="button" data-open-app="hub" class="hub-back-btn">${ICONS.hub}<span>Hub</span></button>
+        </div>
+      `;
+    }
+
+    function renderFormApp(appId) {
+      const def = APP_DEFS[appId];
+      const activeItem = state.activeItemByApp[appId] || (def.items && def.items[0]) || '';
+      return `
+        ${renderMenuStrip(appId)}
+        <div class="win-body">
+          <aside class="sidebar">
+            ${(def.items || []).map(item => `
+              <button type="button" data-app-item="${appId}:${item}" class="nav-btn ${item === activeItem ? 'active' : ''}">${item}</button>
+            `).join('')}
+          </aside>
+          <div class="main-scroll">
+            <div style="font-size:14px;font-weight:600;">${activeItem} — ${state.activeTabByApp[appId]}</div>
+            <div class="form-grid">
+              ${[1,2,3,4,5,6].map(() => `
+                <div style="display:flex;flex-direction:column;gap:6px;">
+                  <div class="wf-line" style="width:86px;"></div>
+                  <div class="wf-input"></div>
+                </div>
+              `).join('')}
+            </div>
+            <div class="wf-box" style="height:110px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#9CA3AF;">Table / Records Wireframe</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCanvasApp(appId) {
+      const def = APP_DEFS[appId];
+      const tab = state.activeTabByApp[appId];
+      return `
+        ${renderMenuStrip(appId)}
+        <div class="win-body">
+          <aside class="tool-rail">
+            <div class="tool-icon-box">${ICONS.pointer}</div>
+            <div class="tool-icon-box">${ICONS.grid}</div>
+            <div class="tool-icon-box">${ICONS.square}</div>
+            <div class="tool-icon-box">${ICONS.line}</div>
+          </aside>
+          <div class="wf-canvas">
+            <div class="wf-box wf-canvas-card">
+              ${def.icon}
+              <span style="font-size:12px;font-weight:600;color:#374151;">${def.canvasLabel}</span>
+              <span style="font-size:11px;color:#9CA3AF;">Active View: ${tab}</span>
+            </div>
+          </div>
+          <aside class="sidebar-right">
+            <div style="font-size:12px;font-weight:600;color:#374151;">Properties</div>
+            ${[1,2,3,4].map(() => `
+              <div style="display:flex;flex-direction:column;gap:5px;">
+                <div class="wf-line" style="width:64px;"></div>
+                <div class="wf-input" style="height:24px;background:#FFFFFF;"></div>
+              </div>
+            `).join('')}
+          </aside>
+        </div>
+      `;
+    }
+
+    function renderAnalysisApp(appId) {
+      const def = APP_DEFS[appId];
+      const tab = state.activeTabByApp[appId];
+      return `
+        ${renderMenuStrip(appId)}
+        <div class="win-body">
+          <div style="flex:1;display:flex;flex-direction:column;min-width:0;">
+            <div class="wf-canvas">
+              <div class="wf-box wf-canvas-card" style="height:185px;">
+                ${def.icon}
+                <span style="font-size:12px;font-weight:600;color:#374151;">${def.canvasLabel}</span>
+                <span style="font-size:11px;color:#9CA3AF;">Mode: ${tab}</span>
+              </div>
+            </div>
+            <div class="console-bar">
+              <div style="font-weight:600;color:#374151;margin-bottom:6px;">Results / Output Table</div>
+              <div class="wf-line" style="width:72%;margin-bottom:6px;"></div>
+              <div class="wf-line" style="width:48%;"></div>
+            </div>
+          </div>
+          <aside class="sidebar-right">
+            <div style="font-size:12px;font-weight:600;color:#374151;">Inspector</div>
+            <div class="wf-box" style="height:64px;background:#FFFFFF;"></div>
+            <div class="wf-box" style="height:96px;background:#FFFFFF;"></div>
+          </aside>
+        </div>
+      `;
+    }
+
+    function renderDocApp(appId) {
+      const def = APP_DEFS[appId];
+      const activeItem = state.activeItemByApp[appId] || (def.items && def.items[0]) || '';
+      return `
+        ${renderMenuStrip(appId)}
+        <div class="win-body">
+          <aside class="sidebar">
+            ${(def.items || []).map(item => `
+              <button type="button" data-app-item="${appId}:${item}" class="nav-btn ${item === activeItem ? 'active' : ''}">${item}</button>
+            `).join('')}
+          </aside>
+          <div class="doc-stage">
+            <div class="doc-sheet">
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                <div style="font-size:12px;font-weight:600;color:#374151;">${activeItem} (${state.activeTabByApp[appId]})</div>
+                <div class="wf-line" style="width:100%;"></div>
+                <div class="wf-line" style="width:84%;"></div>
+                <div class="wf-line" style="width:66%;"></div>
+              </div>
+              <div class="wf-box" style="height:124px;display:flex;align-items:center;justify-content:center;font-size:11px;color:#9CA3AF;">Sheet / Report Preview</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderWindowBody(id) {
+      const def = APP_DEFS[id];
+      if (def.kind === 'hub') return renderHubContent();
+      if (def.kind === 'form') return renderFormApp(id);
+      if (def.kind === 'canvas') return renderCanvasApp(id);
+      if (def.kind === 'analysis') return renderAnalysisApp(id);
+      return renderDocApp(id);
+    }
+
+    function render() {
+      const desktop = document.getElementById('desktop');
+      const proj = activeProject();
+      const openIds = Object.keys(state.windows).filter(id => state.windows[id].open);
+
+      desktop.innerHTML = openIds.map(id => {
+        const w = state.windows[id];
+        const def = APP_DEFS[id];
+        const b = fitWindowBounds(w);
+        const focused = state.focusedId === id;
+        const classes = ['app-win', focused ? 'focused' : '', w.maximized ? 'maximized' : '', w.minimized ? 'minimized' : ''].filter(Boolean).join(' ');
+
+        return `
+          <section class="${classes}" data-win-id="${id}"
+            style="left:${b.x}px; top:${b.y}px; width:${b.w}px; height:${b.h}px; z-index:${w.z};">
+            <div class="win-titlebar" data-drag-handle="${id}">
+              <div class="win-title-left">
+                ${def.icon}
+                <span class="win-title-text">${def.title}</span>
+                ${id !== 'hub' ? `<span class="win-title-sep">—</span><span class="win-title-proj">${proj.name}</span>` : ''}
+              </div>
+              <div class="win-controls">
+                <button type="button" class="win-ctrl" data-win-min="${id}" aria-label="Minimize">${ICONS.min}</button>
+                <button type="button" class="win-ctrl" data-win-max="${id}" aria-label="Maximize">${ICONS.max}</button>
+                <button type="button" class="win-ctrl close" data-win-close="${id}" aria-label="Close">${ICONS.close}</button>
+              </div>
+            </div>
+            ${renderWindowBody(id)}
+            <div class="win-statusbar">
+              <span>${def.title}</span>
+              <span>${proj.name}</span>
+            </div>
+          </section>
+        `;
+      }).join('');
+
+      // Taskbar: Hub pinned on left + only currently open app windows
+      const tb = document.getElementById('taskbar-apps');
+      const openSuiteIds = SUITE_IDS.filter(id => state.windows[id].open);
+      const hubW = state.windows.hub;
+      const hubActive = hubW.open && !hubW.minimized && state.focusedId === 'hub';
+
+      tb.innerHTML = `
+        <button type="button" data-task-app="hub" class="task-btn ${hubActive ? 'active' : ''} ${hubW.open && hubW.minimized ? 'minimized' : ''}">
+          ${APP_DEFS.hub.icon}
+          <span>Hub</span>
+          ${hubW.open ? '<span class="task-dot"></span>' : ''}
+        </button>
+        ${openSuiteIds.length ? '<div class="task-sep"></div>' : ''}
+        ${openSuiteIds.map(id => {
+          const def = APP_DEFS[id];
+          const w = state.windows[id];
+          const isActive = w.open && !w.minimized && state.focusedId === id;
+          return `
+            <button type="button" data-task-app="${id}" class="task-btn ${isActive ? 'active' : ''} ${w.minimized ? 'minimized' : ''}">
+              ${def.icon}
+              <span>${def.short}</span>
+              <span class="task-dot"></span>
+            </button>
+          `;
+        }).join('')}
+      `;
+
+      document.getElementById('taskbar-project').textContent = `Project: ${proj.name}`;
+      bindEvents();
+    }
+
+    function bindEvents() {
+      const desktop = document.getElementById('desktop');
+
+      desktop.querySelectorAll('[data-win-id]').forEach(el => {
+        el.addEventListener('mousedown', () => {
+          const id = el.getAttribute('data-win-id');
+          if (state.focusedId !== id) {
+            state.windows[id].z = ++zCounter;
+            state.focusedId = id;
+            el.style.zIndex = state.windows[id].z;
+            desktop.querySelectorAll('.app-win').forEach(w => w.classList.toggle('focused', w === el));
+          }
+        });
+      });
+
+      desktop.querySelectorAll('[data-win-min]').forEach(btn => btn.addEventListener('click', e => { e.stopPropagation(); toggleMinimize(btn.getAttribute('data-win-min')); }));
+      desktop.querySelectorAll('[data-win-max]').forEach(btn => btn.addEventListener('click', e => { e.stopPropagation(); toggleMaximize(btn.getAttribute('data-win-max')); }));
+      desktop.querySelectorAll('[data-win-close]').forEach(btn => btn.addEventListener('click', e => { e.stopPropagation(); closeApp(btn.getAttribute('data-win-close')); }));
+      desktop.querySelectorAll('[data-open-app]').forEach(btn => btn.addEventListener('click', () => openApp(btn.getAttribute('data-open-app'))));
+      desktop.querySelectorAll('[data-hub-tab]').forEach(btn => btn.addEventListener('click', () => { state.hubTab = btn.getAttribute('data-hub-tab'); render(); }));
+      desktop.querySelectorAll('[data-hub-filter]').forEach(btn => btn.addEventListener('click', () => { state.hubFilter = btn.getAttribute('data-hub-filter'); render(); }));
+      desktop.querySelectorAll('[data-pick-project]').forEach(btn => btn.addEventListener('click', () => { state.activeProjectId = btn.getAttribute('data-pick-project'); render(); }));
+
+      desktop.querySelectorAll('[data-app-tab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [id, tab] = btn.getAttribute('data-app-tab').split(':');
+          state.activeTabByApp[id] = tab;
+          render();
+        });
+      });
+
+      desktop.querySelectorAll('[data-app-item]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [id, item] = btn.getAttribute('data-app-item').split(':');
+          state.activeItemByApp[id] = item;
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-task-app]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-task-app');
+          const w = state.windows[id];
+          if (!w.open) openApp(id);
+          else if (state.focusedId === id && !w.minimized) toggleMinimize(id);
+          else focusApp(id);
+        });
+      });
+
+      desktop.querySelectorAll('[data-drag-handle]').forEach(bar => {
+        bar.addEventListener('mousedown', e => {
+          if (e.target.closest('button')) return;
+          const id = bar.getAttribute('data-drag-handle');
+          const w = state.windows[id];
+          if (!w || w.maximized) return;
+          const winEl = desktop.querySelector(`[data-win-id="${id}"]`);
+          const startX = e.clientX, startY = e.clientY;
+          const origX = winEl.offsetLeft, origY = winEl.offsetTop;
+          const onMove = (ev) => {
+            w.x = Math.max(0, origX + (ev.clientX - startX));
+            w.y = Math.max(0, origY + (ev.clientY - startY));
+            winEl.style.left = w.x + 'px';
+            winEl.style.top = w.y + 'px';
+          };
+          const onUp = () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+          };
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        });
+      });
+    }
+
+    window.addEventListener('resize', render);
+    render();
+  </script>
+</body>
+</html>
