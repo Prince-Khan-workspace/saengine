@@ -545,6 +545,11 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 	private acadPaletteKind: 'layers' | 'tools' | undefined;
 	private acadPaletteDisposables = this._register(new DisposableStore());
 	private acadRecBadge: HTMLElement | undefined;
+	private acadViewCubeEl: HTMLElement | undefined;
+	private acadNavBarEl: HTMLElement | undefined;
+	private acadUcsEl: HTMLElement | undefined;
+	private acadStyleBtn: HTMLButtonElement | undefined;
+	private activateLayoutFn: ((name: string) => void) | undefined;
 	private recordingMacro = false;
 	private recordedMacroCommands: string[] = [];
 	private activeLayoutName = 'Model';
@@ -585,24 +590,20 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 			if (pick) { void this.executeCadCommand(pick.cmd); }
 		}));
 
-		const visualStyles: readonly { label: string; cls: string }[] = [
-			{ label: '[2D Wireframe]', cls: '' },
-			{ label: '[Monochrome Plot]', cls: 'acad-style-monochrome' },
-			{ label: '[High Contrast]', cls: 'acad-style-contrast' },
-		];
+		const visualModes: readonly ('wireframe' | 'monochrome' | 'contrast')[] = ['wireframe', 'monochrome', 'contrast'];
 		let styleIdx = 0;
-		const styleBtn = append(vp, $<HTMLButtonElement>('button.acad-vp-btn.active', { type: 'button', title: localize('acad.vp.wireframe', "Cycle Visual Style (2D Wireframe / Monochrome Plot / High Contrast)") }, visualStyles[0].label));
+		const styleBtn = append(vp, $<HTMLButtonElement>('button.acad-vp-btn.active', { type: 'button', title: localize('acad.vp.wireframe', "Cycle Visual Style (2D Wireframe / Monochrome Plot / High Contrast)") }, '[2D Wireframe]'));
+		this.acadStyleBtn = styleBtn;
 		this._register(addDisposableListener(styleBtn, EventType.CLICK, () => {
-			for (const s of visualStyles) { if (s.cls) { this.cad.classList.remove(s.cls); } }
-			styleIdx = (styleIdx + 1) % visualStyles.length;
-			styleBtn.textContent = visualStyles[styleIdx].label;
-			if (visualStyles[styleIdx].cls) { this.cad.classList.add(visualStyles[styleIdx].cls); }
+			styleIdx = (styleIdx + 1) % visualModes.length;
+			this.setVisualStyle(visualModes[styleIdx]);
 		}));
 
 		this.acadRecBadge = append(vp, $('span.acad-rec-badge.hidden', undefined, '● REC'));
 
 		// 2. Top-right ViewCube (N/S/E/W + TOP)
 		const vc = append(this.cad, $('.acad-viewcube'));
+		this.acadViewCubeEl = vc;
 		append(vc, $('span.acad-vc-cardinal.acad-vc-n', undefined, 'N'));
 		append(vc, $('span.acad-vc-cardinal.acad-vc-s', undefined, 'S'));
 		append(vc, $('span.acad-vc-cardinal.acad-vc-w', undefined, 'W'));
@@ -612,6 +613,7 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 
 		// 3. Vertical Navigation Bar (Pan, Zoom Extents, Zoom Window, Layer Properties Manager, Tool & Block Palette)
 		const nav = append(this.cad, $('.acad-navbar'));
+		this.acadNavBarEl = nav;
 		const addNavBtn = (icon: ThemeIcon, tip: string, onClick: () => void) => {
 			const btn = append(nav, $<HTMLButtonElement>('button.acad-nav-btn', { type: 'button', title: tip }));
 			append(btn, $(`span${ThemeIcon.asCSSSelector(icon)}`));
@@ -625,6 +627,7 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 
 		// 4. Bottom-left UCS Icon (X / Y Orthogonal Axes)
 		const ucs = append(this.cad, $('.acad-ucs-icon', { title: localize('acad.ucs.tip', "World Coordinate System (WCS)") }));
+		this.acadUcsEl = ucs;
 		append(ucs, $('span.acad-ucs-y-lbl', undefined, 'Y'));
 		append(ucs, $('.acad-ucs-y-axis'));
 		append(ucs, $('.acad-ucs-origin'));
@@ -708,6 +711,7 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 				b.classList.toggle('active', b.dataset.layout === this.activeLayoutName);
 			}
 		};
+		this.activateLayoutFn = setActiveLayout;
 
 		const addLayoutButton = (name: string) => {
 			const btn = append(strip, $<HTMLButtonElement>('button.acad-layout-tab', { type: 'button' }, name));
@@ -731,6 +735,46 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 			strip.appendChild(addBtn);
 			setActiveLayout(nextName);
 		}));
+	}
+
+	public toggleUcsIcon(): void {
+		this.acadUcsEl?.classList.toggle('hidden');
+	}
+
+	public toggleViewCube(): void {
+		this.acadViewCubeEl?.classList.toggle('hidden');
+	}
+
+	public toggleNavBar(): void {
+		this.acadNavBarEl?.classList.toggle('hidden');
+	}
+
+	public setVisualStyle(mode: 'wireframe' | 'monochrome' | 'contrast'): void {
+		this.cad.classList.remove('acad-style-monochrome', 'acad-style-contrast');
+		if (mode === 'monochrome') {
+			this.cad.classList.add('acad-style-monochrome');
+			if (this.acadStyleBtn) { this.acadStyleBtn.textContent = '[Monochrome Plot]'; }
+		} else if (mode === 'contrast') {
+			this.cad.classList.add('acad-style-contrast');
+			if (this.acadStyleBtn) { this.acadStyleBtn.textContent = '[High Contrast]'; }
+		} else {
+			if (this.acadStyleBtn) { this.acadStyleBtn.textContent = '[2D Wireframe]'; }
+		}
+	}
+
+	public activateLayout(name: string): void {
+		this.activateLayoutFn?.(name);
+	}
+
+	public togglePaperSpace(): void {
+		this.activateLayout(this.activeLayoutName === 'Model' ? 'Layout1' : 'Model');
+	}
+
+	public plotActiveLayout(): void {
+		if (this.activeLayoutName === 'Model') {
+			this.activateLayout('Layout1');
+		}
+		getWindow(this.cad).print();
 	}
 
 	public toggleLayerManagerPalette(): void {

@@ -176,12 +176,12 @@
 	min-width: 0;
 }
 
-/* The groups spread over the whole row (owner, 2026-11-23); they keep their own widths, which
-   the collapse logic measures, and the free space goes between them. */
+/* AutoCAD-style left-aligned ribbon groups with crisp vertical dividers (no awkward gaps on sparse tabs). */
 .monaco-workbench .sa-ribbon-toolbar {
 	display: flex;
 	align-items: stretch;
-	justify-content: space-between;
+	justify-content: flex-start;
+	gap: 2px;
 	width: 100%;
 	height: 91px;
 	padding: 4px 8px 2px;
