@@ -221,6 +221,8 @@ export class ArchitectureEditor extends EditorPane {
 	private storyScopeBtn!: HTMLButtonElement;
 	private sheetBar!: HTMLElement;
 	private sheetSetSelect!: HTMLSelectElement;
+	private sheetMoveUpBtn!: HTMLButtonElement;
+	private sheetMoveDownBtn!: HTMLButtonElement;
 	private sheetRemoveBtn!: HTMLButtonElement;
 	private sheetSizeSelect!: HTMLSelectElement;
 	private sheetScaleSelect!: HTMLSelectElement;
@@ -440,6 +442,40 @@ export class ArchitectureEditor extends EditorPane {
 			}
 		}));
 
+		const dupSheetBtn = append(bar, $('button.cad-3d-btn')) as HTMLButtonElement;
+		dupSheetBtn.type = 'button';
+		dupSheetBtn.textContent = localize('archSheet.dupSheet', "Dup");
+		dupSheetBtn.title = localize('archSheet.dupSheetTip', "Duplicate active sheet");
+		this._register(addDisposableListener(dupSheetBtn, EventType.CLICK, () => {
+			if (this.editor) {
+				this.editor.duplicateActiveSheet();
+				this.syncSheetControls();
+				this.schedulePersistDrawingSet(true);
+			}
+		}));
+
+		const moveUpBtn = this.sheetMoveUpBtn = append(bar, $('button.cad-3d-btn')) as HTMLButtonElement;
+		moveUpBtn.type = 'button';
+		moveUpBtn.textContent = '↑';
+		moveUpBtn.title = localize('archSheet.moveSheetUpTip', "Move active sheet earlier in drawing set");
+		this._register(addDisposableListener(moveUpBtn, EventType.CLICK, () => {
+			if (this.editor && this.editor.moveSheet(this.editor.getActiveSheetId(), -1)) {
+				this.syncSheetControls();
+				this.schedulePersistDrawingSet(true);
+			}
+		}));
+
+		const moveDownBtn = this.sheetMoveDownBtn = append(bar, $('button.cad-3d-btn')) as HTMLButtonElement;
+		moveDownBtn.type = 'button';
+		moveDownBtn.textContent = '↓';
+		moveDownBtn.title = localize('archSheet.moveSheetDownTip', "Move active sheet later in drawing set");
+		this._register(addDisposableListener(moveDownBtn, EventType.CLICK, () => {
+			if (this.editor && this.editor.moveSheet(this.editor.getActiveSheetId(), 1)) {
+				this.syncSheetControls();
+				this.schedulePersistDrawingSet(true);
+			}
+		}));
+
 		const removeSheetBtn = this.sheetRemoveBtn = append(bar, $('button.cad-3d-btn')) as HTMLButtonElement;
 		removeSheetBtn.type = 'button';
 		removeSheetBtn.textContent = '×';
@@ -627,6 +663,13 @@ export class ArchitectureEditor extends EditorPane {
 			const title = sh.config.titleBlock.sheetTitle || 'Untitled';
 			opt.textContent = `${num} — ${title.slice(0, 26)}`;
 			opt.selected = sh.id === activeId;
+		}
+		const activeIdx = sheets.findIndex(s => s.id === activeId);
+		if (this.sheetMoveUpBtn) {
+			this.sheetMoveUpBtn.disabled = activeIdx <= 0;
+		}
+		if (this.sheetMoveDownBtn) {
+			this.sheetMoveDownBtn.disabled = activeIdx < 0 || activeIdx >= sheets.length - 1;
 		}
 		if (this.sheetRemoveBtn) {
 			this.sheetRemoveBtn.disabled = sheets.length <= 1;

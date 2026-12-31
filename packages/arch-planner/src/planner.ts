@@ -153,6 +153,8 @@ export interface ArchPlanner {
 	getActiveSheetId(): string;
 	selectSheet(sheetId: string): boolean;
 	addSheet(preset?: Partial<SheetConfig>): DrawingSheet;
+	duplicateActiveSheet(): DrawingSheet;
+	moveSheet(sheetId: string, delta: -1 | 1): boolean;
 	removeSheet(sheetId: string): boolean;
 	exportSheetPdf(): Uint8Array;
 	exportDrawingSetPdf(): Uint8Array;
@@ -979,6 +981,58 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 				scheduleRender();
 			}
 			return created;
+		},
+		duplicateActiveSheet(): DrawingSheet {
+			const existingNums = new Set(drawingSet.map(s => s.config.titleBlock.sheetNumber.toUpperCase()));
+			const curNum = sheetConfig.titleBlock.sheetNumber.trim() || 'A-101';
+			const m = /^(.*?)(\d+)$/.exec(curNum);
+			let sheetNumber = curNum;
+			if (m) {
+				const prefix = m[1];
+				const padLen = m[2].length;
+				let n = parseInt(m[2], 10) + 1;
+				sheetNumber = `${prefix}${String(n).padStart(padLen, '0')}`;
+				while (existingNums.has(sheetNumber.toUpperCase())) {
+					n++;
+					sheetNumber = `${prefix}${String(n).padStart(padLen, '0')}`;
+				}
+			} else {
+				let suffix = 2;
+				sheetNumber = `${curNum}-${suffix}`;
+				while (existingNums.has(sheetNumber.toUpperCase())) {
+					suffix++;
+					sheetNumber = `${curNum}-${suffix}`;
+				}
+			}
+			const id = `sheet-custom-${nextCustomSheetSeq++}`;
+			const config: SheetConfig = {
+				...sheetConfig,
+				titleBlock: {
+					...sheetConfig.titleBlock,
+					sheetNumber,
+				},
+			};
+			const created: DrawingSheet = { id, config };
+			const activeIdx = drawingSet.findIndex(s => s.id === activeSheetId);
+			const insertAt = activeIdx >= 0 ? activeIdx + 1 : drawingSet.length;
+			drawingSet = [...drawingSet.slice(0, insertAt), created, ...drawingSet.slice(insertAt)];
+			activeSheetId = id;
+			sheetConfig = config;
+			if (mode === 'sheet') {
+				scheduleRender();
+			}
+			return created;
+		},
+		moveSheet(sheetId: string, delta: -1 | 1): boolean {
+			const idx = drawingSet.findIndex(s => s.id === sheetId);
+			const target = idx + delta;
+			if (idx < 0 || target < 0 || target >= drawingSet.length) {
+				return false;
+			}
+			const next = [...drawingSet];
+			[next[idx], next[target]] = [next[target], next[idx]];
+			drawingSet = next;
+			return true;
 		},
 		removeSheet(sheetId: string): boolean {
 			if (drawingSet.length <= 1) {
