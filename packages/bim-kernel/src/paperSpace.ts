@@ -6,6 +6,7 @@
 import type { Bounds2D, MiteredWallSegment, Point2D, ResolvedOpening } from './types.js';
 import { AutoDimensionItem, classifyWallHatch, generatePolygonHatchSegments } from './detailing.js';
 import type { DetectedRoom } from './rooms.js';
+import type { CalloutMarker, StructuralGridAxis } from './annotations.js';
 
 export type PaperSizeId = 'A4' | 'A3' | 'A2' | 'A1' | 'A0' | 'ARCH_D';
 export type PaperOrientation = 'landscape' | 'portrait';
@@ -90,11 +91,14 @@ export interface SheetGeometryInput {
 	readonly openings: readonly ResolvedOpening[];
 	readonly bounds: Bounds2D | undefined;
 	readonly gridLines?: readonly (readonly [Point2D, Point2D])[];
+	readonly gridAxes?: readonly StructuralGridAxis[];
+	readonly callouts?: readonly CalloutMarker[];
 	readonly roomLabels?: readonly { readonly text: string; readonly position: Point2D }[];
 	readonly detectedRooms?: readonly DetectedRoom[];
 	readonly autoDims?: readonly AutoDimensionItem[];
 	readonly showHatch?: boolean;
 	readonly showRooms?: boolean;
+	readonly showAnnotations?: boolean;
 }
 
 /** Returns paper dimensions `[widthMm, heightMm]` for a given size and orientation. */
@@ -378,6 +382,75 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 		}
 	}
 
+	// Structural grid bubbles (A, B, C / 1, 2, 3) & Section/Elevation callout markers
+	if (geom.showAnnotations !== false) {
+		const drawCirclePaper = (cx: number, cy: number, rMm: number, fill: boolean) => {
+			const segs = 20;
+			const cmds: string[] = [];
+			for (let i = 0; i <= segs; i++) {
+				const a = (i / segs) * Math.PI * 2;
+				const x = cx + Math.cos(a) * rMm;
+				const y = cy + Math.sin(a) * rMm;
+				cmds.push(`${pt(x)} ${pt(y)} ${i === 0 ? 'm' : 'l'}`);
+			}
+			cmds.push(fill ? 'B' : 'S');
+			ops.push(cmds.join(' '));
+		};
+
+		if (geom.gridAxes?.length) {
+			for (const ax of geom.gridAxes) {
+				const a = modelToPaperMm(ax.lineStart, layout);
+				const b = modelToPaperMm(ax.lineEnd, layout);
+				const bc = modelToPaperMm(ax.bubbleCenter, layout);
+				const rMm = Math.max(2.6, Math.min(4.2, ax.bubbleRadiusMm / layout.scaleDenominator));
+				ops.push('0.55 0.6 0.68 RG 0.3 w [5 2 1 2] 0 d');
+				line(a[0], a[1], b[0], b[1]);
+				ops.push('[] 0 d 0.15 0.2 0.28 RG 0.98 0.99 1 rg 0.55 w');
+				drawCirclePaper(bc[0], bc[1], rMm, true);
+				ops.push('0.1 0.14 0.2 rg');
+				drawText(ax.label, bc[0] - ax.label.length * 0.9, bc[1] - 1.0, 7.0, true);
+			}
+		}
+
+		if (geom.callouts?.length) {
+			const drawCalloutHead = (centerModel: Point2D, dir: Point2D, label: string, sheetRef: string, rModel: number) => {
+				const c = modelToPaperMm(centerModel, layout);
+				const rMm = Math.max(3.0, Math.min(4.8, rModel / layout.scaleDenominator));
+				const [vx, vy] = dir;
+				const px = -vy;
+				const py = vx;
+				ops.push('0.12 0.18 0.28 rg 0.12 0.18 0.28 RG 0.5 w');
+				const tipX = c[0] + vx * (rMm * 1.65);
+				const tipY = c[1] + vy * (rMm * 1.65);
+				const b1X = c[0] + vx * (rMm * 0.72) + px * (rMm * 0.78);
+				const b1Y = c[1] + vy * (rMm * 0.72) + py * (rMm * 0.78);
+				const b2X = c[0] + vx * (rMm * 0.72) - px * (rMm * 0.78);
+				const b2Y = c[1] + vy * (rMm * 0.72) - py * (rMm * 0.78);
+				ops.push(`${pt(tipX)} ${pt(tipY)} m ${pt(b1X)} ${pt(b1Y)} l ${pt(b2X)} ${pt(b2Y)} l h f`);
+				ops.push('0.98 0.99 1 rg 0.12 0.18 0.28 RG 0.6 w');
+				drawCirclePaper(c[0], c[1], rMm, true);
+				line(c[0] - rMm, c[1], c[0] + rMm, c[1]);
+				ops.push('0.1 0.14 0.2 rg');
+				drawText(label, c[0] - label.length * 0.85, c[1] + 0.6, 6.2, true);
+				drawText(sheetRef, c[0] - sheetRef.length * 0.65, c[1] - 2.1, 4.8, false);
+			};
+
+			for (const cm of geom.callouts) {
+				if (cm.kind === 'section' && cm.cutStart && cm.cutEnd) {
+					const cs = modelToPaperMm(cm.cutStart, layout);
+					const ce = modelToPaperMm(cm.cutEnd, layout);
+					ops.push('0.12 0.18 0.28 RG 0.65 w [8 2.5 1.5 2.5] 0 d');
+					line(cs[0], cs[1], ce[0], ce[1]);
+					ops.push('[] 0 d');
+				}
+				drawCalloutHead(cm.center, cm.viewDir, cm.label, cm.sheetRef, cm.radiusMm);
+				if (cm.secondaryCenter) {
+					drawCalloutHead(cm.secondaryCenter, cm.viewDir, cm.label, cm.sheetRef, cm.radiusMm);
+				}
+			}
+		}
+	}
+
 	ops.push('Q'); // end viewport clip
 
 	// Graphical scale bar & North arrow in bottom-left inside border
@@ -512,6 +585,7 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 		['A-ANNO-TEXT', 7],
 		['A-ANNO-DIMS', 3],
 		['A-AREA-IDEN', 2],
+		['A-ANNO-SYMB', 6],
 		['A-ANNO-TBLK', 7],
 	];
 	push(70, layers.length);
@@ -623,6 +697,42 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 		dxfLine('A-ANNO-DIMS', p2[0], p2[1], d2[0], d2[1]);
 		dxfLine('A-ANNO-DIMS', d1[0], d1[1], d2[0], d2[1]);
 		dxfText('A-ANNO-DIMS', (d1[0] + d2[0]) / 2, (d1[1] + d2[1]) / 2 + 1.0, 2.2, dim.label);
+	}
+
+	// Structural grid bubbles & Section/Elevation callout markers
+	if (geom.showAnnotations !== false) {
+		const dxfCircle = (layer: string, cx: number, cy: number, r: number) => {
+			push(0, 'CIRCLE');
+			push(8, layer);
+			push(10, cx.toFixed(2));
+			push(20, cy.toFixed(2));
+			push(30, 0);
+			push(40, r.toFixed(2));
+		};
+		for (const ax of geom.gridAxes ?? []) {
+			const a = modelToPaperMm(ax.lineStart, layout);
+			const b = modelToPaperMm(ax.lineEnd, layout);
+			const bc = modelToPaperMm(ax.bubbleCenter, layout);
+			const rMm = Math.max(2.6, Math.min(4.2, ax.bubbleRadiusMm / layout.scaleDenominator));
+			dxfLine('A-GRID', a[0], a[1], b[0], b[1]);
+			dxfCircle('A-GRID', bc[0], bc[1], rMm);
+			dxfText('A-GRID', bc[0] - 0.9, bc[1] - 0.9, 2.4, ax.label);
+		}
+		for (const cm of geom.callouts ?? []) {
+			if (cm.kind === 'section' && cm.cutStart && cm.cutEnd) {
+				const cs = modelToPaperMm(cm.cutStart, layout);
+				const ce = modelToPaperMm(cm.cutEnd, layout);
+				dxfLine('A-ANNO-SYMB', cs[0], cs[1], ce[0], ce[1]);
+			}
+			const rMm = Math.max(3.0, Math.min(4.8, cm.radiusMm / layout.scaleDenominator));
+			for (const ptModel of cm.secondaryCenter ? [cm.center, cm.secondaryCenter] : [cm.center]) {
+				const c = modelToPaperMm(ptModel, layout);
+				dxfCircle('A-ANNO-SYMB', c[0], c[1], rMm);
+				dxfLine('A-ANNO-SYMB', c[0] - rMm, c[1], c[0] + rMm, c[1]);
+				dxfText('A-ANNO-SYMB', c[0] - 1.0, c[1] + 0.6, 2.0, cm.label);
+				dxfText('A-ANNO-SYMB', c[0] - 1.6, c[1] - 2.0, 1.5, cm.sheetRef);
+			}
+		}
 	}
 
 	push(0, 'ENDSEC');

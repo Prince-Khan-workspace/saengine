@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
 	buildAutoDimensionChains,
+	buildDefaultCalloutMarkers,
+	buildStructuralGridBubbles,
 	buildWallElevation,
 	buildWallGraph,
 	buildWalls3DGeometry,
@@ -308,4 +310,31 @@ test('detectRooms extracts multi-room polygons across T-junctions with clear are
 	const dxfText = exportSheetToDxf(DEFAULT_SHEET_CONFIG, { miteredWalls, openings: [], bounds, detectedRooms: rooms });
 	assert.ok(dxfText.includes('A-AREA-IDEN'));
 	assert.ok(dxfText.includes('Living Room'));
+});
+
+test('annotations build structural grid bubbles (A,B,C / 1,2,3) and Section/Elevation callouts for PDF & DXF', () => {
+	const walls = [
+		{ id: 'W1', type: 'W250', base: 'GF', path: [[0, 0], [6000, 0], [6000, 4000], [0, 4000], [0, 0]] },
+		{ id: 'W2', type: 'W250', base: 'GF', path: [[3500, 0], [3500, 4000]] },
+	];
+	const graph = buildWallGraph(walls, wallTypes);
+	const bounds = { minX: 0, minY: 0, maxX: 6000, maxY: 4000 };
+	const gridAxes = buildStructuralGridBubbles(graph, bounds);
+	const xLabels = gridAxes.filter(g => g.orientation === 'x').map(g => g.label);
+	const yLabels = gridAxes.filter(g => g.orientation === 'y').map(g => g.label);
+	assert.deepEqual(xLabels, ['A', 'B', 'C']);
+	assert.deepEqual(yLabels, ['1', '2']);
+
+	const callouts = buildDefaultCalloutMarkers(bounds);
+	assert.equal(callouts.length, 5);
+	assert.ok(callouts.some(c => c.kind === 'section' && c.label === 'A' && c.sheetRef === 'A-301'));
+	assert.ok(callouts.some(c => c.kind === 'elevation' && c.label === 'N' && c.sheetRef === 'A-201'));
+
+	const miteredWalls = computeMiteredWalls(graph, new Map());
+	const pdfText = new TextDecoder().decode(exportSheetToPdf(DEFAULT_SHEET_CONFIG, { miteredWalls, openings: [], bounds, gridAxes, callouts }));
+	assert.ok(pdfText.includes('(A-301)'));
+	assert.ok(pdfText.includes('(A-201)'));
+	const dxfText = exportSheetToDxf(DEFAULT_SHEET_CONFIG, { miteredWalls, openings: [], bounds, gridAxes, callouts });
+	assert.ok(dxfText.includes('A-ANNO-SYMB'));
+	assert.ok(dxfText.includes('CIRCLE'));
 });

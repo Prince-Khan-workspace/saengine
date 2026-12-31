@@ -328,6 +328,107 @@ export function renderSheetFrame(
 			}
 		}
 	}
+
+	// Structural grid bubbles (A, B, C / 1, 2, 3) & Section/Elevation callout markers
+	if (geom.showAnnotations !== false) {
+		if (geom.gridAxes && geom.gridAxes.length) {
+			for (const ax of geom.gridAxes) {
+				const a = modelToPaperMm(ax.lineStart, layout);
+				const b = modelToPaperMm(ax.lineEnd, layout);
+				const bc = modelToPaperMm(ax.bubbleCenter, layout);
+				const [x1, y1] = toPx(a[0], a[1]);
+				const [x2, y2] = toPx(b[0], b[1]);
+				const [bx, by] = toPx(bc[0], bc[1]);
+				const rPx = Math.max(6.5, Math.min(11, (ax.bubbleRadiusMm / layout.scaleDenominator) * pxPerMm));
+
+				ctx.strokeStyle = '#94a3b8';
+				ctx.lineWidth = 0.6;
+				ctx.setLineDash([6, 2.5, 1.5, 2.5]);
+				ctx.beginPath();
+				ctx.moveTo(x1, y1);
+				ctx.lineTo(x2, y2);
+				ctx.stroke();
+				ctx.setLineDash([]);
+
+				ctx.fillStyle = '#ffffff';
+				ctx.strokeStyle = '#0f172a';
+				ctx.lineWidth = 0.9;
+				ctx.beginPath();
+				ctx.arc(bx, by, rPx, 0, Math.PI * 2);
+				ctx.fill();
+				ctx.stroke();
+
+				ctx.fillStyle = '#0f172a';
+				ctx.font = `700 ${Math.max(7, rPx * 1.05)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+				ctx.textAlign = 'center';
+				ctx.textBaseline = 'middle';
+				ctx.fillText(ax.label, bx, by + 0.5);
+			}
+		}
+
+		if (geom.callouts && geom.callouts.length) {
+			const drawHead = (centerModel: Point2D, dir: Point2D, label: string, sheetRef: string, rModel: number) => {
+				const c = modelToPaperMm(centerModel, layout);
+				const [cx, cy] = toPx(c[0], c[1]);
+				const rPx = Math.max(8, Math.min(13, (rModel / layout.scaleDenominator) * pxPerMm));
+				const vx = dir[0];
+				const vy = -dir[1];
+				const px = -vy;
+				const py = vx;
+
+				ctx.fillStyle = '#0f172a';
+				ctx.beginPath();
+				ctx.moveTo(cx + vx * rPx * 1.65, cy + vy * rPx * 1.65);
+				ctx.lineTo(cx + vx * rPx * 0.72 + px * rPx * 0.78, cy + vy * rPx * 0.72 + py * rPx * 0.78);
+				ctx.lineTo(cx + vx * rPx * 0.72 - px * rPx * 0.78, cy + vy * rPx * 0.72 - py * rPx * 0.78);
+				ctx.closePath();
+				ctx.fill();
+
+				ctx.fillStyle = '#ffffff';
+				ctx.strokeStyle = '#0f172a';
+				ctx.lineWidth = 0.95;
+				ctx.beginPath();
+				ctx.arc(cx, cy, rPx, 0, Math.PI * 2);
+				ctx.fill();
+				ctx.stroke();
+
+				ctx.beginPath();
+				ctx.moveTo(cx - rPx, cy);
+				ctx.lineTo(cx + rPx, cy);
+				ctx.stroke();
+
+				ctx.fillStyle = '#0f172a';
+				ctx.textAlign = 'center';
+				ctx.textBaseline = 'middle';
+				ctx.font = `700 ${Math.max(6.5, rPx * 0.65)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+				ctx.fillText(label, cx, cy - rPx * 0.42);
+				ctx.fillStyle = '#475569';
+				ctx.font = `500 ${Math.max(5.5, rPx * 0.48)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+				ctx.fillText(sheetRef, cx, cy + rPx * 0.45);
+			};
+
+			for (const cm of geom.callouts) {
+				if (cm.kind === 'section' && cm.cutStart && cm.cutEnd) {
+					const cs = modelToPaperMm(cm.cutStart, layout);
+					const ce = modelToPaperMm(cm.cutEnd, layout);
+					const [x1, y1] = toPx(cs[0], cs[1]);
+					const [x2, y2] = toPx(ce[0], ce[1]);
+					ctx.strokeStyle = '#0f172a';
+					ctx.lineWidth = 1.0;
+					ctx.setLineDash([9, 3, 2, 3]);
+					ctx.beginPath();
+					ctx.moveTo(x1, y1);
+					ctx.lineTo(x2, y2);
+					ctx.stroke();
+					ctx.setLineDash([]);
+				}
+				drawHead(cm.center, cm.viewDir, cm.label, cm.sheetRef, cm.radiusMm);
+				if (cm.secondaryCenter) {
+					drawHead(cm.secondaryCenter, cm.viewDir, cm.label, cm.sheetRef, cm.radiusMm);
+				}
+			}
+		}
+	}
 	ctx.restore();
 
 	// Graphical scale bar (bottom-left)

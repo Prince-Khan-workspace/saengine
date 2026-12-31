@@ -18,6 +18,7 @@ export interface IArchDisplayOptions {
 	readonly showHatch: boolean;
 	readonly showAutoDims: boolean;
 	readonly showRooms: boolean;
+	readonly showAnnotations: boolean;
 }
 
 export interface IArchCadBarCallbacks {
@@ -48,6 +49,7 @@ export class ArchCadBar extends Disposable {
 	private readonly hatchBtn: HTMLButtonElement;
 	private readonly dimsBtn: HTMLButtonElement;
 	private readonly roomsBtn: HTMLButtonElement;
+	private readonly annoBtn: HTMLButtonElement;
 
 	private settings: SnapSettings;
 	private displayOptions: IArchDisplayOptions;
@@ -129,6 +131,7 @@ export class ArchCadBar extends Disposable {
 		this.hatchBtn = makeToggle('HATCH', localize('archCad.hatch', "Toggle architectural wall material hatches (brick, concrete, insulation)"), () => this.toggleDisplay('showHatch'));
 		this.dimsBtn = makeToggle('DIMS', localize('archCad.dims', "Toggle automatic exterior dimension chains"), () => this.toggleDisplay('showAutoDims'));
 		this.roomsBtn = makeToggle('ROOMS', localize('archCad.rooms', "Toggle automatic room area tags (m² / ft²) and interior clear dimensions"), () => this.toggleDisplay('showRooms'));
+		this.annoBtn = makeToggle('ANNO', localize('archCad.anno', "Toggle structural grid bubbles (A, B, C / 1, 2, 3) and section/elevation callout markers"), () => this.toggleDisplay('showAnnotations'));
 
 		this.syncButtons();
 	}
@@ -224,6 +227,7 @@ export class ArchCadBar extends Disposable {
 		this.hatchBtn.classList.toggle('active', this.displayOptions.showHatch);
 		this.dimsBtn.classList.toggle('active', this.displayOptions.showAutoDims);
 		this.roomsBtn.classList.toggle('active', this.displayOptions.showRooms);
+		this.annoBtn.classList.toggle('active', this.displayOptions.showAnnotations);
 	}
 
 	private loadSettings(): SnapSettings {
@@ -256,12 +260,13 @@ export class ArchCadBar extends Disposable {
 					showHatch: parsed.showHatch ?? true,
 					showAutoDims: parsed.showAutoDims ?? true,
 					showRooms: parsed.showRooms ?? true,
+					showAnnotations: parsed.showAnnotations ?? true,
 				};
 			}
 		} catch {
 			// Ignore malformed storage
 		}
-		return { showHatch: true, showAutoDims: true, showRooms: true };
+		return { showHatch: true, showAutoDims: true, showRooms: true, showAnnotations: true };
 	}
 
 	private saveDisplayOptions(options: IArchDisplayOptions): void {

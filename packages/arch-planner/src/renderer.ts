@@ -5,8 +5,10 @@
 
 import type {
 	AutoDimensionItem,
+	CalloutMarker,
 	DetectedRoom,
 	MiteredWallSegment,
+	StructuralGridAxis,
 	Point2D,
 	ResolvedOpening,
 	SnapResult,
@@ -72,6 +74,8 @@ export interface PlanRenderData {
 	readonly tempDims: readonly TempDimension[];
 	readonly autoDims?: readonly AutoDimensionItem[];
 	readonly detectedRooms?: readonly DetectedRoom[];
+	readonly gridAxes?: readonly StructuralGridAxis[];
+	readonly callouts?: readonly CalloutMarker[];
 	readonly showHatch?: boolean;
 	readonly snap?: SnapResult;
 	readonly hoveredGripId?: string;
@@ -806,6 +810,113 @@ function drawDetectedRooms(
 	ctx.restore();
 }
 
+function drawStructuralGridsAndCallouts(
+	ctx: CanvasRenderingContext2D,
+	cam: Camera2D,
+	gridAxes: readonly StructuralGridAxis[] | undefined,
+	callouts: readonly CalloutMarker[] | undefined,
+	theme: ArchPlannerTheme,
+): void {
+	ctx.save();
+	if (gridAxes && gridAxes.length) {
+		for (const ax of gridAxes) {
+			const [x1, y1] = cam.toScreen(ax.lineStart);
+			const [x2, y2] = cam.toScreen(ax.lineEnd);
+			const [bx, by] = cam.toScreen(ax.bubbleCenter);
+			const rPx = Math.max(10, Math.min(16, ax.bubbleRadiusMm * cam.pxPerMm));
+
+			ctx.strokeStyle = theme.roomSubtext;
+			ctx.globalAlpha = 0.42;
+			ctx.lineWidth = 0.9;
+			ctx.setLineDash([10, 4, 2, 4]);
+			ctx.beginPath();
+			ctx.moveTo(x1, y1);
+			ctx.lineTo(x2, y2);
+			ctx.stroke();
+			ctx.setLineDash([]);
+
+			ctx.globalAlpha = 0.95;
+			ctx.fillStyle = theme.background;
+			ctx.strokeStyle = theme.wallStroke;
+			ctx.lineWidth = 1.25;
+			ctx.beginPath();
+			ctx.arc(bx, by, rPx, 0, Math.PI * 2);
+			ctx.fill();
+			ctx.stroke();
+
+			ctx.fillStyle = theme.roomText;
+			ctx.font = `700 ${Math.max(9.5, rPx * 0.9)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+			ctx.textAlign = 'center';
+			ctx.textBaseline = 'middle';
+			ctx.fillText(ax.label, bx, by + 0.5);
+		}
+	}
+
+	if (callouts && callouts.length) {
+		const drawHead = (centerModel: Point2D, viewDir: Point2D, label: string, sheetRef: string, rModel: number) => {
+			const [cx, cy] = cam.toScreen(centerModel);
+			const rPx = Math.max(12, Math.min(18, rModel * cam.pxPerMm));
+			// Screen Y is inverted relative to world Y
+			const vx = viewDir[0];
+			const vy = -viewDir[1];
+			const px = -vy;
+			const py = vx;
+
+			ctx.globalAlpha = 0.95;
+			ctx.fillStyle = theme.wallStroke;
+			ctx.beginPath();
+			ctx.moveTo(cx + vx * rPx * 1.65, cy + vy * rPx * 1.65);
+			ctx.lineTo(cx + vx * rPx * 0.72 + px * rPx * 0.78, cy + vy * rPx * 0.72 + py * rPx * 0.78);
+			ctx.lineTo(cx + vx * rPx * 0.72 - px * rPx * 0.78, cy + vy * rPx * 0.72 - py * rPx * 0.78);
+			ctx.closePath();
+			ctx.fill();
+
+			ctx.fillStyle = theme.background;
+			ctx.strokeStyle = theme.wallStroke;
+			ctx.lineWidth = 1.35;
+			ctx.beginPath();
+			ctx.arc(cx, cy, rPx, 0, Math.PI * 2);
+			ctx.fill();
+			ctx.stroke();
+
+			ctx.beginPath();
+			ctx.moveTo(cx - rPx, cy);
+			ctx.lineTo(cx + rPx, cy);
+			ctx.stroke();
+
+			ctx.fillStyle = theme.roomText;
+			ctx.textAlign = 'center';
+			ctx.textBaseline = 'middle';
+			ctx.font = `700 ${Math.max(8.5, rPx * 0.62)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+			ctx.fillText(label, cx, cy - rPx * 0.42);
+			ctx.fillStyle = theme.roomSubtext;
+			ctx.font = `500 ${Math.max(7, rPx * 0.46)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+			ctx.fillText(sheetRef, cx, cy + rPx * 0.45);
+		};
+
+		for (const cm of callouts) {
+			if (cm.kind === 'section' && cm.cutStart && cm.cutEnd) {
+				const [x1, y1] = cam.toScreen(cm.cutStart);
+				const [x2, y2] = cam.toScreen(cm.cutEnd);
+				ctx.strokeStyle = theme.wallStroke;
+				ctx.globalAlpha = 0.72;
+				ctx.lineWidth = 1.4;
+				ctx.setLineDash([14, 5, 3, 5]);
+				ctx.beginPath();
+				ctx.moveTo(x1, y1);
+				ctx.lineTo(x2, y2);
+				ctx.stroke();
+				ctx.setLineDash([]);
+			}
+			drawHead(cm.center, cm.viewDir, cm.label, cm.sheetRef, cm.radiusMm);
+			if (cm.secondaryCenter) {
+				drawHead(cm.secondaryCenter, cm.viewDir, cm.label, cm.sheetRef, cm.radiusMm);
+			}
+		}
+	}
+	ctx.restore();
+}
+
 /** Renders the complete 2D Architectural Plan frame and returns interactive grip & dimension hitboxes. */
 export function renderPlanFrame(
 	ctx: CanvasRenderingContext2D,
@@ -822,6 +933,7 @@ export function renderPlanFrame(
 	drawMiteredWalls(ctx, cam, data, theme);
 	drawOpenings(ctx, cam, data, theme);
 	drawAutoDimensions(ctx, cam, data.autoDims, theme);
+	drawStructuralGridsAndCallouts(ctx, cam, data.gridAxes, data.callouts, theme);
 	drawOverlay(ctx, cam, data.preview, data.light, false);
 	drawSnapFeedback(ctx, cam, data.snap, theme);
 

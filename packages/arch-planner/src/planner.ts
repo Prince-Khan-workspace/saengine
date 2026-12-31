@@ -10,14 +10,18 @@ import {
 	AutoDimensionItem,
 	Bounds2D,
 	buildAutoDimensionChains,
+	buildDefaultCalloutMarkers,
+	buildStructuralGridBubbles,
 	buildWallElevation,
 	buildWallGraph,
+	CalloutMarker,
 	clampWindowSill,
 	computeMiteredWalls,
 	DEFAULT_SHEET_CONFIG,
 	DEFAULT_SNAP_SETTINGS,
 	DetectedRoom,
 	detectRooms,
+	ExplicitGridInput,
 	DoorTypeSpec,
 	dot2D,
 	drawingTempDimension,
@@ -37,6 +41,7 @@ import {
 	slideOpeningAlongWall,
 	SnapResult,
 	SnapSettings,
+	StructuralGridAxis,
 	sub2D,
 	TempDimension,
 	WallTopologyGraph,
@@ -66,6 +71,7 @@ export interface ArchPlannerModelInput {
 	readonly windowTypes: readonly WindowTypeSpec[];
 	readonly storyHeightMm?: number;
 	readonly gridPoints?: readonly Point2D[];
+	readonly explicitGrids?: ExplicitGridInput;
 }
 
 export interface ArchPlannerCallbacks {
@@ -96,6 +102,7 @@ export interface ArchPlannerDisplayOptions {
 	readonly showHatch?: boolean;
 	readonly showAutoDims?: boolean;
 	readonly showRooms?: boolean;
+	readonly showAnnotations?: boolean;
 }
 
 export interface ArchPlanner {
@@ -202,9 +209,12 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 	let miteredWalls: readonly MiteredWallSegment[] = [];
 	let autoDims: readonly AutoDimensionItem[] = [];
 	let detectedRooms: readonly DetectedRoom[] = [];
+	let gridAxes: readonly StructuralGridAxis[] = [];
+	let callouts: readonly CalloutMarker[] = [];
 	let showHatch = true;
 	let showAutoDims = true;
 	let showRooms = true;
+	let showAnnotations = true;
 
 	let underlay: OverlayDrawing | undefined;
 	let preview: OverlayDrawing | undefined;
@@ -263,6 +273,8 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 			.filter((e): e is Extract<OverlayDrawing['entities'][number], { readonly kind: 'text' }> => e.kind === 'text' && e.text.trim().length > 0 && !/^\d+(\.\d+)?\s*(m²|ft²|mm|m)$/i.test(e.text.trim()))
 			.map(e => ({ name: e.text.trim(), position: e.position }));
 		detectedRooms = detectRooms(graph, unitSystem, roomHints);
+		gridAxes = buildStructuralGridBubbles(graph, wallBounds, model.explicitGrids);
+		callouts = buildDefaultCalloutMarkers(wallBounds);
 	}
 
 	function computeBounds(): Bounds2D | undefined {
@@ -356,11 +368,14 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 			openings,
 			bounds: computeBounds(),
 			gridLines,
+			gridAxes: showAnnotations ? gridAxes : [],
+			callouts: showAnnotations ? callouts : [],
 			roomLabels,
 			detectedRooms: showRooms ? detectedRooms : [],
 			autoDims: showAutoDims ? autoDims : [],
 			showHatch,
 			showRooms,
+			showAnnotations,
 		};
 	}
 
@@ -396,6 +411,8 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 			tempDims: activeTempDims(),
 			autoDims: showAutoDims ? autoDims : [],
 			detectedRooms: showRooms ? detectedRooms : [],
+			gridAxes: showAnnotations ? gridAxes : [],
+			callouts: showAnnotations ? callouts : [],
 			showHatch,
 			snap: lastSnap,
 			hoveredGripId,
@@ -754,6 +771,9 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 			}
 			if (patch.showRooms !== undefined) {
 				showRooms = patch.showRooms;
+			}
+			if (patch.showAnnotations !== undefined) {
+				showAnnotations = patch.showAnnotations;
 			}
 			scheduleRender();
 		},

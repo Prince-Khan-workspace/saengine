@@ -1199,7 +1199,7 @@ export class ArchitectureEditor extends EditorPane {
 		const baseElev = elevations.get(story) ?? 0;
 		const aboveElevs = [...elevations.values()].filter(z => z > baseElev).sort((a, b) => a - b);
 		const storyHeightMm = aboveElevs.length ? Math.max(1000, aboveElevs[0] - baseElev) : 3000;
-		const layout = parse(this.planModel) as { readonly grids?: { readonly x?: readonly { readonly position: number }[]; readonly y?: readonly { readonly position: number }[] } } | undefined;
+		const layout = parse(this.planModel) as { readonly grids?: { readonly x?: readonly { readonly id?: string; readonly label?: string; readonly position: number }[]; readonly y?: readonly { readonly id?: string; readonly label?: string; readonly position: number }[] } } | undefined;
 		const gridPoints: Point2D[] = [];
 		if (layout?.grids?.x && layout?.grids?.y) {
 			for (const gx of layout.grids.x) {
@@ -1242,6 +1242,7 @@ export class ArchitectureEditor extends EditorPane {
 			windowTypes: arch.windowTypes.map(t => ({ id: t.id, name: t.name, width: t.width, height: t.height, sill: t.sill })),
 			storyHeightMm,
 			gridPoints,
+			explicitGrids: layout?.grids,
 		};
 	}
 

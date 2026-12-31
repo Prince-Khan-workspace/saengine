@@ -14,3 +14,4 @@ export * from './commandParser.js';
 export * from './paperSpace.js';
 export * from './detailing.js';
 export * from './rooms.js';
+export * from './annotations.js';
