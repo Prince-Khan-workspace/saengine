@@ -658,4 +658,15 @@ test('multi-sheet drawing set creates 4 standard sheets and exports valid multi-
 	assert.equal(persisted.sheets[0].config.scale, 50);
 	assert.equal(persisted.sheets[1].config.paperSize, 'A3');
 	assert.equal(persisted.sheets[1].config.scale, 'auto');
+
+	// Monochrome plot style & lineweight scaling in PDF and DXF
+	const monoConfig = { ...DEFAULT_SHEET_CONFIG, plotStyle: 'monochrome', lineweightScale: 1.5 };
+	const monoPdf = new TextDecoder('latin1').decode(exportSheetToPdf(monoConfig, { miteredWalls, openings: resolved.openings, bounds, section, sectionB, elevations }));
+	assert.ok(monoPdf.includes('1.80 w')); // 1.2 * 1.5 outer border lineweight
+	assert.ok(!monoPdf.includes('0.05 0.4 0.65 RG')); // colored window stroke converted to monochrome
+
+	const monoDxf = exportSheetToDxf(monoConfig, { miteredWalls, openings: resolved.openings, bounds, section, sectionB, elevations });
+	assert.ok(monoDxf.includes('$LWDISPLAY'));
+	assert.ok(monoDxf.includes('\n370\n53\n')); // A-WALL 35 * 1.5 -> 53 (0.53mm)
+	assert.ok(!monoDxf.includes('A-DOOR\n70\n0\n62\n30\n')); // A-DOOR mapped from ACI 30 to monochrome ACI 7
 });

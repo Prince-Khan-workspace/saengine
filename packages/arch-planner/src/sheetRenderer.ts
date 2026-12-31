@@ -58,6 +58,11 @@ export function renderSheetFrame(
 		originY + (layout.heightMm - yMm) * pxPerMm,
 	];
 
+	const lwScale = (typeof config.lineweightScale === 'number' && Number.isFinite(config.lineweightScale) && config.lineweightScale > 0)
+		? Math.min(4, Math.max(0.25, config.lineweightScale))
+		: 1;
+	const isMono = config.plotStyle === 'monochrome';
+
 	const drawRectMm = (x: number, y: number, w: number, h: number, fill?: string, stroke?: string, lw = 1) => {
 		const [sx, sy] = toPx(x, y + h);
 		const sw = w * pxPerMm;
@@ -68,7 +73,7 @@ export function renderSheetFrame(
 		}
 		if (stroke) {
 			ctx.strokeStyle = stroke;
-			ctx.lineWidth = lw;
+			ctx.lineWidth = lw * lwScale;
 			ctx.strokeRect(sx, sy, sw, sh);
 		}
 	};
@@ -81,6 +86,11 @@ export function renderSheetFrame(
 	ctx.fillStyle = '#ffffff';
 	ctx.fillRect(originX, originY, sheetW, sheetH);
 	ctx.restore();
+
+	ctx.save();
+	if (isMono) {
+		ctx.filter = 'grayscale(100%) contrast(1.12)';
+	}
 
 	// Outer & inner architectural borders
 	drawRectMm(layout.border.x, layout.border.y, layout.border.w, layout.border.h, undefined, '#0f172a', 1.6);
@@ -950,4 +960,5 @@ export function renderSheetFrame(
 	const [p5x, p5y] = toPx(tb.x + tb.w * 0.71, tb.y + tb.h * 0.14);
 	ctx.font = `700 ${Math.max(11, 4.0 * pxPerMm)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
 	ctx.fillText(info.sheetNumber, p5x, p5y);
+	ctx.restore();
 }

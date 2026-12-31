@@ -76,6 +76,8 @@ export interface SheetTitleBlock {
 	readonly revision: string;
 }
 
+export type PlotStyleMode = 'color' | 'monochrome';
+
 export interface SheetConfig {
 	readonly paperSize: PaperSizeId;
 	readonly orientation: PaperOrientation;
@@ -83,6 +85,10 @@ export interface SheetConfig {
 	readonly scale: number | 'auto';
 	/** Which viewport(s) to place on the sheet: Floor Plan only, Plan + Section A-A, or Section A-A only. */
 	readonly viewportMode?: SheetViewportMode;
+	/** Plot color mode for Paper Space preview, vector PDF, and AutoCAD DXF output. */
+	readonly plotStyle?: PlotStyleMode;
+	/** Multiplier applied to vector lineweights (default `1.0`, clamped `0.25..4.0`). */
+	readonly lineweightScale?: number;
 	readonly titleBlock: SheetTitleBlock;
 }
 
@@ -91,6 +97,8 @@ export const DEFAULT_SHEET_CONFIG: SheetConfig = {
 	orientation: 'landscape',
 	scale: 'auto',
 	viewportMode: 'plan',
+	plotStyle: 'color',
+	lineweightScale: 1,
 	titleBlock: {
 		projectName: 'SAEngine Project',
 		sheetTitle: 'ARCHITECTURAL FLOOR PLAN',
@@ -157,6 +165,10 @@ export function sanitizePersistedDrawingSet(raw: unknown): PersistedDrawingSet |
 		const viewportMode: SheetViewportMode = typeof cfg.viewportMode === 'string' && VALID_VIEWPORT_MODES.has(cfg.viewportMode)
 			? cfg.viewportMode as SheetViewportMode
 			: 'plan';
+		const plotStyle: PlotStyleMode = cfg.plotStyle === 'monochrome' ? 'monochrome' : 'color';
+		const lineweightScale = (typeof cfg.lineweightScale === 'number' && Number.isFinite(cfg.lineweightScale) && cfg.lineweightScale > 0)
+			? Math.min(4, Math.max(0.25, cfg.lineweightScale))
+			: 1;
 		const rawTb = (cfg.titleBlock && typeof cfg.titleBlock === 'object' && !Array.isArray(cfg.titleBlock))
 			? cfg.titleBlock as Record<string, unknown>
 			: {};
@@ -168,6 +180,8 @@ export function sanitizePersistedDrawingSet(raw: unknown): PersistedDrawingSet |
 				orientation,
 				scale,
 				viewportMode,
+				plotStyle,
+				lineweightScale,
 				titleBlock: {
 					projectName: str(rawTb.projectName, defTb.projectName),
 					sheetTitle: str(rawTb.sheetTitle, defTb.sheetTitle),
@@ -1094,10 +1108,34 @@ function buildSheetPdfPage(config: SheetConfig, geom: SheetGeometryInput): PdfPa
 	drawText(`SCALE 1:${layout.scaleDenominator}`, tb.x + tb.w * 0.71, tb.y + tb.h * 0.42, 7.5, true);
 	drawText(info.sheetNumber, tb.x + tb.w * 0.71, tb.y + tb.h * 0.1, 11, true);
 
+	const plotStyle: PlotStyleMode = config.plotStyle ?? 'color';
+	const lwScale = (typeof config.lineweightScale === 'number' && Number.isFinite(config.lineweightScale) && config.lineweightScale > 0)
+		? Math.min(4, Math.max(0.25, config.lineweightScale))
+		: 1;
+	const transformedOps = (plotStyle === 'monochrome' || lwScale !== 1)
+		? ops.map(op => {
+			let outOp = op;
+			if (lwScale !== 1) {
+				outOp = outOp.replace(/(\d+(?:\.\d+)?) w\b/g, (_, wStr: string) => `${(parseFloat(wStr) * lwScale).toFixed(2)} w`);
+			}
+			if (plotStyle === 'monochrome') {
+				outOp = outOp.replace(/(\d+(?:\.\d+)?) (\d+(?:\.\d+)?) (\d+(?:\.\d+)?) (rg|RG)\b/g, (_, rS: string, gS: string, bS: string, kind: string) => {
+					const lum = 0.2126 * parseFloat(rS) + 0.7152 * parseFloat(gS) + 0.0722 * parseFloat(bS);
+					const gray = kind === 'RG'
+						? (lum < 0.72 ? lum * 0.35 : lum * 0.85)
+						: (lum >= 0.99 ? 1 : lum > 0.82 ? 0.95 : lum < 0.3 ? 0.1 : lum);
+					const g = Math.min(1, Math.max(0, gray)).toFixed(2);
+					return `${g} ${g} ${g} ${kind}`;
+				});
+			}
+			return outOp;
+		})
+		: ops;
+
 	return {
 		widthPt: pt(layout.widthMm),
 		heightPt: pt(layout.heightMm),
-		stream: ops.join('\n') + '\n',
+		stream: transformedOps.join('\n') + '\n',
 	};
 }
 
@@ -1202,6 +1240,22 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 		dxfLine(layer, r.x, r.y + r.h, r.x, r.y);
 	};
 
+	const plotStyle: PlotStyleMode = config.plotStyle ?? 'color';
+	const lwScale = (typeof config.lineweightScale === 'number' && Number.isFinite(config.lineweightScale) && config.lineweightScale > 0)
+		? Math.min(4, Math.max(0.25, config.lineweightScale))
+		: 1;
+	const STD_DXF_LW = [5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100];
+	const snapDxfLw = (baseHundredthMm: number): number => {
+		const target = baseHundredthMm * lwScale;
+		let best = STD_DXF_LW[0];
+		let bestDiff = Math.abs(best - target);
+		for (const lw of STD_DXF_LW) {
+			const d = Math.abs(lw - target);
+			if (d < bestDiff) { best = lw; bestDiff = d; }
+		}
+		return best;
+	};
+
 	// HEADER
 	push(0, 'SECTION');
 	push(2, 'HEADER');
@@ -1209,38 +1263,41 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 	push(1, 'AC1009');
 	push(9, '$INSUNITS');
 	push(70, 4); // Millimetres
+	push(9, '$LWDISPLAY');
+	push(290, 1);
 	push(0, 'ENDSEC');
 
-	// TABLES (Layers)
+	// TABLES (Layers: [name, colorACI, monoACI, baseLineweight_0.01mm])
 	push(0, 'SECTION');
 	push(2, 'TABLES');
 	push(0, 'TABLE');
 	push(2, 'LAYER');
-	const layers: readonly [string, number][] = [
-		['A-WALL', 7],
-		['A-DOOR', 30],
-		['A-GLAZ', 4],
-		['A-GRID', 8],
-		['A-SECT-WALL', 7],
-		['A-SECT-SLAB', 8],
-		['A-SECT-OPEN', 4],
-		['A-ANNO-TEXT', 7],
-		['A-ANNO-DIMS', 3],
-		['A-AREA-IDEN', 2],
-		['A-ANNO-SYMB', 6],
-		['A-ANNO-SCHD', 7],
-		['A-ANNO-TBLK', 7],
-		['A-ELEV-WALL', 7],
-		['A-ELEV-SLAB', 8],
-		['A-ELEV-OPEN', 4],
+	const layers: readonly [string, number, number, number][] = [
+		['A-WALL', 7, 7, 35],
+		['A-DOOR', 30, 7, 25],
+		['A-GLAZ', 4, 7, 20],
+		['A-GRID', 8, 8, 13],
+		['A-SECT-WALL', 7, 7, 35],
+		['A-SECT-SLAB', 8, 8, 25],
+		['A-SECT-OPEN', 4, 7, 20],
+		['A-ANNO-TEXT', 7, 7, 18],
+		['A-ANNO-DIMS', 3, 7, 13],
+		['A-AREA-IDEN', 2, 7, 18],
+		['A-ANNO-SYMB', 6, 7, 20],
+		['A-ANNO-SCHD', 7, 7, 18],
+		['A-ANNO-TBLK', 7, 7, 30],
+		['A-ELEV-WALL', 7, 7, 25],
+		['A-ELEV-SLAB', 8, 8, 18],
+		['A-ELEV-OPEN', 4, 7, 18],
 	];
 	push(70, layers.length);
-	for (const [name, color] of layers) {
+	for (const [name, colorAci, monoAci, baseLw] of layers) {
 		push(0, 'LAYER');
 		push(2, name);
 		push(70, 0);
-		push(62, color);
+		push(62, plotStyle === 'monochrome' ? monoAci : colorAci);
 		push(6, 'CONTINUOUS');
+		push(370, snapDxfLw(baseLw));
 	}
 	push(0, 'ENDTAB');
 	push(0, 'ENDSEC');

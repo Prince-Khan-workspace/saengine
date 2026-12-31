@@ -3,7 +3,7 @@
  *  Licensed under the AGPL-3.0-only license. See LICENSE in the repository root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import type { DrawingSheet, PaperOrientation, PaperSizeId, PersistedDrawingSet, SheetViewportMode } from '@saengine/bim-kernel';
+import type { DrawingSheet, PaperOrientation, PaperSizeId, PersistedDrawingSet, PlotStyleMode, SheetViewportMode } from '@saengine/bim-kernel';
 import type { CadEntitySpec, CadLayerSpec, CadPoint } from '@saengine/cad-editor';
 import { localize } from '../../../../nls.js';
 import { signedArea } from '../../../../platform/saengine/common/geometry.js';
@@ -317,6 +317,10 @@ function parseDrawingSet(raw: unknown): PersistedDrawingSet | undefined {
 		const viewportMode: SheetViewportMode = typeof cfg.viewportMode === 'string' && SHEET_VIEWPORT_MODES.has(cfg.viewportMode)
 			? cfg.viewportMode as SheetViewportMode
 			: 'plan';
+		const plotStyle: PlotStyleMode = cfg.plotStyle === 'monochrome' ? 'monochrome' : 'color';
+		const lineweightScale = (typeof cfg.lineweightScale === 'number' && Number.isFinite(cfg.lineweightScale) && cfg.lineweightScale > 0)
+			? Math.min(4, Math.max(0.25, cfg.lineweightScale))
+			: 1;
 		const tb = isObject(cfg.titleBlock) ? cfg.titleBlock : {};
 		const str = (v: unknown, fallback: string) => typeof v === 'string' ? v : fallback;
 		sheets.push({
@@ -326,6 +330,8 @@ function parseDrawingSet(raw: unknown): PersistedDrawingSet | undefined {
 				orientation,
 				scale,
 				viewportMode,
+				plotStyle,
+				lineweightScale,
 				titleBlock: {
 					projectName: str(tb.projectName, 'SAEngine Project'),
 					sheetTitle: str(tb.sheetTitle, 'ARCHITECTURAL FLOOR PLAN'),

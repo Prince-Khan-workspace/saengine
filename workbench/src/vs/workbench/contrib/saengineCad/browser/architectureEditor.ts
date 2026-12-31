@@ -5,7 +5,7 @@
 
 import './media/cadEditor.css';
 import type { ArchPlanner, ArchPlannerModelInput, PlannerViewMode } from '@saengine/arch-planner';
-import type { ArchWallInput, PaperSizeId, ParsedCadCommand, PersistedDrawingSet, Point2D, SheetViewportMode, SnapResult, TempDimension } from '@saengine/bim-kernel';
+import type { ArchWallInput, PaperSizeId, ParsedCadCommand, PersistedDrawingSet, PlotStyleMode, Point2D, SheetViewportMode, SnapResult, TempDimension } from '@saengine/bim-kernel';
 import type { CadEntitySpec, CadGeneratedDrawing, CadLayerSpec, CadPoint } from '@saengine/cad-editor';
 import type { ModelerHit, ModelerTheme, ModelerView, StructureModeler } from '@saengine/fem-viewer';
 import { $, addDisposableListener, append, clearNode, Dimension, EventType, isEditableElement } from '../../../../base/browser/dom.js';
@@ -225,6 +225,8 @@ export class ArchitectureEditor extends EditorPane {
 	private sheetSizeSelect!: HTMLSelectElement;
 	private sheetScaleSelect!: HTMLSelectElement;
 	private sheetVpSelect!: HTMLSelectElement;
+	private sheetPlotStyleSelect!: HTMLSelectElement;
+	private sheetLineweightSelect!: HTMLSelectElement;
 	private sheetProjectInput!: HTMLInputElement;
 	private sheetTitleInput!: HTMLInputElement;
 	private sheetNumberInput!: HTMLInputElement;
@@ -536,6 +538,33 @@ export class ArchitectureEditor extends EditorPane {
 			this.schedulePersistDrawingSet(true);
 		}));
 
+		const plotStyleSelect = this.sheetPlotStyleSelect = append(bar, $('select.cad-sheet-select')) as HTMLSelectElement;
+		plotStyleSelect.title = localize('archSheet.plotStyleTip', "Plot Style (Color or Monochrome) for Preview, PDF & DXF");
+		for (const ps of [{ value: 'color', label: localize('archSheet.plotColor', "Plot: Color") }, { value: 'monochrome', label: localize('archSheet.plotMono', "Plot: Monochrome") }]) {
+			const opt = append(plotStyleSelect, $('option')) as HTMLOptionElement;
+			opt.value = ps.value;
+			opt.textContent = ps.label;
+		}
+		this._register(addDisposableListener(plotStyleSelect, EventType.CHANGE, () => {
+			this.editor?.setSheetConfig({ plotStyle: plotStyleSelect.value as PlotStyleMode });
+			this.schedulePersistDrawingSet(true);
+		}));
+
+		const lwSelect = this.sheetLineweightSelect = append(bar, $('select.cad-sheet-select')) as HTMLSelectElement;
+		lwSelect.title = localize('archSheet.lineweightTip', "Vector Lineweight Scale for Preview, PDF & DXF");
+		for (const lw of ['0.5', '0.75', '1', '1.5', '2']) {
+			const opt = append(lwSelect, $('option')) as HTMLOptionElement;
+			opt.value = lw;
+			opt.textContent = `LW: ${lw}×`;
+			if (lw === '1') {
+				opt.selected = true;
+			}
+		}
+		this._register(addDisposableListener(lwSelect, EventType.CHANGE, () => {
+			this.editor?.setSheetConfig({ lineweightScale: Number(lwSelect.value) || 1 });
+			this.schedulePersistDrawingSet(true);
+		}));
+
 		const updateTitleField = (patch: Partial<{ projectName: string; sheetTitle: string; sheetNumber: string; revision: string }>) => {
 			if (!this.editor) {
 				return;
@@ -618,6 +647,12 @@ export class ArchitectureEditor extends EditorPane {
 		}
 		if (this.sheetVpSelect) {
 			this.sheetVpSelect.value = cfg.viewportMode ?? 'plan';
+		}
+		if (this.sheetPlotStyleSelect) {
+			this.sheetPlotStyleSelect.value = cfg.plotStyle ?? 'color';
+		}
+		if (this.sheetLineweightSelect) {
+			this.sheetLineweightSelect.value = String(cfg.lineweightScale ?? 1);
 		}
 		const tb = cfg.titleBlock;
 		if (this.sheetProjectInput) {
