@@ -35,9 +35,10 @@ export function renderSheetFrame(
 	theme: ArchPlannerTheme,
 ): void {
 	const hasSchedules = geom.showSchedules !== false && !!geom.schedules && (geom.schedules.rooms.length > 0 || geom.schedules.openings.length > 0);
+	const hasSheetIndex = config.showSheetIndex === true && !!geom.sheetIndex && geom.sheetIndex.length > 0;
 	const vpMode = config.viewportMode ?? 'plan';
 	const activeSection = (vpMode === 'sectionB' || vpMode === 'plan+sectionB') ? (geom.sectionB ?? geom.section) : geom.section;
-	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules, activeSection, geom.elevations);
+	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules || hasSheetIndex, activeSection, geom.elevations);
 
 	// Desk backdrop
 	ctx.fillStyle = theme.elevationBg;
@@ -819,8 +820,8 @@ export function renderSheetFrame(
 		}
 	}
 
-	// Automatic Room Area & Door/Window Schedule tables (right-hand column above title block)
-	if (hasSchedules && layout.scheduleRect && geom.schedules) {
+	// Automatic Drawing Sheet Index, Room Area & Door/Window Schedule tables (right-hand column above title block)
+	if ((hasSchedules || hasSheetIndex) && layout.scheduleRect) {
 		const sr = layout.scheduleRect;
 		let cursorTop = sr.y + sr.h;
 		const rowH = 5.4;
@@ -878,7 +879,15 @@ export function renderSheetFrame(
 			cursorTop -= 5.0;
 		};
 
-		if (geom.schedules.rooms.length) {
+		if (hasSheetIndex && geom.sheetIndex) {
+			drawCanvasTable(
+				'DRAWING SHEET INDEX',
+				[{ label: 'SHEET', frac: 0.18 }, { label: 'TITLE', frac: 0.48 }, { label: 'SCALE', frac: 0.20 }, { label: 'REV', frac: 0.14 }],
+				geom.sheetIndex.map(r => [r.sheetNumber, r.sheetTitle, r.scaleLabel, r.revision]),
+				['', `${geom.sheetIndex.length} SHEETS IN SET`, '', ''],
+			);
+		}
+		if (hasSchedules && geom.schedules && geom.schedules.rooms.length) {
 			drawCanvasTable(
 				'ROOM AREA SCHEDULE',
 				[{ label: 'NO.', frac: 0.14 }, { label: 'ROOM', frac: 0.34 }, { label: 'CLEAR SIZE', frac: 0.30 }, { label: 'AREA', frac: 0.22 }],
@@ -886,7 +895,7 @@ export function renderSheetFrame(
 				['', 'TOTAL NET', '', geom.schedules.totalAreaLabel],
 			);
 		}
-		if (geom.schedules.openings.length) {
+		if (hasSchedules && geom.schedules && geom.schedules.openings.length) {
 			drawCanvasTable(
 				'DOOR & WINDOW SCHEDULE',
 				[{ label: 'MARK', frac: 0.14 }, { label: 'TYPE', frac: 0.32 }, { label: 'W × H', frac: 0.28 }, { label: 'SILL', frac: 0.14 }, { label: 'QTY', frac: 0.12 }],

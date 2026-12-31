@@ -321,6 +321,7 @@ function parseDrawingSet(raw: unknown): PersistedDrawingSet | undefined {
 		const lineweightScale = (typeof cfg.lineweightScale === 'number' && Number.isFinite(cfg.lineweightScale) && cfg.lineweightScale > 0)
 			? Math.min(4, Math.max(0.25, cfg.lineweightScale))
 			: 1;
+		const showSheetIndex = cfg.showSheetIndex === true;
 		const tb = isObject(cfg.titleBlock) ? cfg.titleBlock : {};
 		const str = (v: unknown, fallback: string) => typeof v === 'string' ? v : fallback;
 		sheets.push({
@@ -332,6 +333,7 @@ function parseDrawingSet(raw: unknown): PersistedDrawingSet | undefined {
 				viewportMode,
 				plotStyle,
 				lineweightScale,
+				...(showSheetIndex ? { showSheetIndex: true } : {}),
 				titleBlock: {
 					projectName: str(tb.projectName, 'SAEngine Project'),
 					sheetTitle: str(tb.sheetTitle, 'ARCHITECTURAL FLOOR PLAN'),

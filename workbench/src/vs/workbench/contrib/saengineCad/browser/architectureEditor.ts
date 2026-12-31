@@ -229,6 +229,7 @@ export class ArchitectureEditor extends EditorPane {
 	private sheetVpSelect!: HTMLSelectElement;
 	private sheetPlotStyleSelect!: HTMLSelectElement;
 	private sheetLineweightSelect!: HTMLSelectElement;
+	private sheetIndexBtn!: HTMLButtonElement;
 	private sheetProjectInput!: HTMLInputElement;
 	private sheetTitleInput!: HTMLInputElement;
 	private sheetNumberInput!: HTMLInputElement;
@@ -601,6 +602,20 @@ export class ArchitectureEditor extends EditorPane {
 			this.schedulePersistDrawingSet(true);
 		}));
 
+		const indexBtn = this.sheetIndexBtn = append(bar, $('button.cad-3d-btn')) as HTMLButtonElement;
+		indexBtn.type = 'button';
+		indexBtn.textContent = localize('archSheet.sheetIndex', "Sheet Index");
+		indexBtn.title = localize('archSheet.sheetIndexTip', "Toggle Drawing Sheet Index table on this sheet (Preview, PDF & DXF)");
+		this._register(addDisposableListener(indexBtn, EventType.CLICK, () => {
+			if (!this.editor) {
+				return;
+			}
+			const cur = !!this.editor.getSheetConfig().showSheetIndex;
+			this.editor.setSheetConfig({ showSheetIndex: !cur });
+			this.syncSheetControls();
+			this.schedulePersistDrawingSet(true);
+		}));
+
 		const updateTitleField = (patch: Partial<{ projectName: string; sheetTitle: string; sheetNumber: string; revision: string }>) => {
 			if (!this.editor) {
 				return;
@@ -696,6 +711,9 @@ export class ArchitectureEditor extends EditorPane {
 		}
 		if (this.sheetLineweightSelect) {
 			this.sheetLineweightSelect.value = String(cfg.lineweightScale ?? 1);
+		}
+		if (this.sheetIndexBtn) {
+			this.sheetIndexBtn.classList.toggle('active', !!cfg.showSheetIndex);
 		}
 		const tb = cfg.titleBlock;
 		if (this.sheetProjectInput) {

@@ -7,6 +7,7 @@ import {
 	buildMultiStoryBuildingElevation,
 	buildMultiStoryBuildingSection,
 	buildDefaultCalloutMarkers,
+	buildSheetIndexRows,
 	buildSheetSchedules,
 	buildStructuralGridBubbles,
 	buildWallElevation,
@@ -669,4 +670,15 @@ test('multi-sheet drawing set creates 4 standard sheets and exports valid multi-
 	assert.ok(monoDxf.includes('$LWDISPLAY'));
 	assert.ok(monoDxf.includes('\n370\n53\n')); // A-WALL 35 * 1.5 -> 53 (0.53mm)
 	assert.ok(!monoDxf.includes('A-DOOR\n70\n0\n62\n30\n')); // A-DOOR mapped from ACI 30 to monochrome ACI 7
+
+	// Drawing Sheet Index table on PDF and DXF
+	const indexRows = buildSheetIndexRows(sheets);
+	assert.equal(indexRows.length, 4);
+	const indexCfg = { ...DEFAULT_SHEET_CONFIG, showSheetIndex: true };
+	const indexPdf = new TextDecoder('latin1').decode(exportSheetToPdf(indexCfg, { miteredWalls, openings: resolved.openings, bounds, sheetIndex: indexRows }));
+	assert.ok(indexPdf.includes('DRAWING SHEET INDEX'));
+	assert.ok(indexPdf.includes('4 SHEETS IN SET'));
+	const indexDxf = exportSheetToDxf(indexCfg, { miteredWalls, openings: resolved.openings, bounds, sheetIndex: indexRows });
+	assert.ok(indexDxf.includes('DRAWING SHEET INDEX'));
+	assert.ok(indexDxf.includes('4 SHEETS IN SET'));
 });

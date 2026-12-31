@@ -89,7 +89,26 @@ export interface SheetConfig {
 	readonly plotStyle?: PlotStyleMode;
 	/** Multiplier applied to vector lineweights (default `1.0`, clamped `0.25..4.0`). */
 	readonly lineweightScale?: number;
+	/** When true, renders the Drawing Sheet Index table (all sheets in the drawing set) in the right-hand table column. */
+	readonly showSheetIndex?: boolean;
 	readonly titleBlock: SheetTitleBlock;
+}
+
+export interface SheetIndexRow {
+	readonly sheetNumber: string;
+	readonly sheetTitle: string;
+	readonly scaleLabel: string;
+	readonly revision: string;
+}
+
+/** Builds normalized Drawing Sheet Index rows from the active multi-sheet drawing set. */
+export function buildSheetIndexRows(sheets: readonly DrawingSheet[]): SheetIndexRow[] {
+	return sheets.map(s => ({
+		sheetNumber: s.config.titleBlock.sheetNumber || 'SHEET',
+		sheetTitle: s.config.titleBlock.sheetTitle || 'UNTITLED',
+		scaleLabel: s.config.scale === 'auto' ? 'AUTO' : `1:${s.config.scale}`,
+		revision: s.config.titleBlock.revision || '0',
+	}));
 }
 
 export const DEFAULT_SHEET_CONFIG: SheetConfig = {
@@ -99,6 +118,7 @@ export const DEFAULT_SHEET_CONFIG: SheetConfig = {
 	viewportMode: 'plan',
 	plotStyle: 'color',
 	lineweightScale: 1,
+	showSheetIndex: false,
 	titleBlock: {
 		projectName: 'SAEngine Project',
 		sheetTitle: 'ARCHITECTURAL FLOOR PLAN',
@@ -169,6 +189,7 @@ export function sanitizePersistedDrawingSet(raw: unknown): PersistedDrawingSet |
 		const lineweightScale = (typeof cfg.lineweightScale === 'number' && Number.isFinite(cfg.lineweightScale) && cfg.lineweightScale > 0)
 			? Math.min(4, Math.max(0.25, cfg.lineweightScale))
 			: 1;
+		const showSheetIndex = cfg.showSheetIndex === true;
 		const rawTb = (cfg.titleBlock && typeof cfg.titleBlock === 'object' && !Array.isArray(cfg.titleBlock))
 			? cfg.titleBlock as Record<string, unknown>
 			: {};
@@ -182,6 +203,7 @@ export function sanitizePersistedDrawingSet(raw: unknown): PersistedDrawingSet |
 				viewportMode,
 				plotStyle,
 				lineweightScale,
+				...(showSheetIndex ? { showSheetIndex: true } : {}),
 				titleBlock: {
 					projectName: str(rawTb.projectName, defTb.projectName),
 					sheetTitle: str(rawTb.sheetTitle, defTb.sheetTitle),
@@ -282,6 +304,7 @@ export interface SheetGeometryInput {
 	readonly detectedRooms?: readonly DetectedRoom[];
 	readonly autoDims?: readonly AutoDimensionItem[];
 	readonly schedules?: SheetSchedules;
+	readonly sheetIndex?: readonly SheetIndexRow[];
 	readonly showHatch?: boolean;
 	readonly showRooms?: boolean;
 	readonly showAnnotations?: boolean;
@@ -521,9 +544,10 @@ function toPdfAsciiBytes(s: string): Uint8Array {
 
 function buildSheetPdfPage(config: SheetConfig, geom: SheetGeometryInput): PdfPageData {
 	const hasSchedules = geom.showSchedules !== false && !!geom.schedules && (geom.schedules.rooms.length > 0 || geom.schedules.openings.length > 0);
+	const hasSheetIndex = config.showSheetIndex === true && !!geom.sheetIndex && geom.sheetIndex.length > 0;
 	const vpMode: SheetViewportMode = config.viewportMode ?? 'plan';
 	const activeSection = (vpMode === 'sectionB' || vpMode === 'plan+sectionB') ? (geom.sectionB ?? geom.section) : geom.section;
-	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules, activeSection, geom.elevations);
+	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules || hasSheetIndex, activeSection, geom.elevations);
 	const ops: string[] = [];
 
 	const line = (x1: number, y1: number, x2: number, y2: number) => {
@@ -1013,8 +1037,8 @@ function buildSheetPdfPage(config: SheetConfig, geom: SheetGeometryInput): PdfPa
 		}
 	}
 
-	// Automatic Room Area Schedule & Door/Window Schedule tables (right-hand column above title block)
-	if (hasSchedules && layout.scheduleRect && geom.schedules) {
+	// Automatic Drawing Sheet Index, Room Area Schedule & Door/Window Schedule tables (right-hand column above title block)
+	if ((hasSchedules || hasSheetIndex) && layout.scheduleRect) {
 		const ascii = (s: string) => s.replace(/²/g, '2').replace(/×/g, 'x');
 		const sr = layout.scheduleRect;
 		let cursorTop = sr.y + sr.h;
@@ -1060,7 +1084,15 @@ function buildSheetPdfPage(config: SheetConfig, geom: SheetGeometryInput): PdfPa
 			}
 			cursorTop -= 5.0;
 		};
-		if (geom.schedules.rooms.length) {
+		if (hasSheetIndex && geom.sheetIndex) {
+			drawPdfTable(
+				'DRAWING SHEET INDEX',
+				[{ label: 'SHEET', frac: 0.18 }, { label: 'TITLE', frac: 0.48 }, { label: 'SCALE', frac: 0.20 }, { label: 'REV', frac: 0.14 }],
+				geom.sheetIndex.map(r => [r.sheetNumber, r.sheetTitle, r.scaleLabel, r.revision]),
+				['', `${geom.sheetIndex.length} SHEETS IN SET`, '', ''],
+			);
+		}
+		if (hasSchedules && geom.schedules && geom.schedules.rooms.length) {
 			drawPdfTable(
 				'ROOM AREA SCHEDULE',
 				[{ label: 'NO.', frac: 0.14 }, { label: 'ROOM', frac: 0.34 }, { label: 'CLEAR SIZE', frac: 0.30 }, { label: 'AREA', frac: 0.22 }],
@@ -1068,7 +1100,7 @@ function buildSheetPdfPage(config: SheetConfig, geom: SheetGeometryInput): PdfPa
 				['', 'TOTAL NET', '', geom.schedules.totalAreaLabel],
 			);
 		}
-		if (geom.schedules.openings.length) {
+		if (hasSchedules && geom.schedules && geom.schedules.openings.length) {
 			drawPdfTable(
 				'DOOR & WINDOW SCHEDULE',
 				[{ label: 'MARK', frac: 0.14 }, { label: 'TYPE', frac: 0.32 }, { label: 'W x H', frac: 0.28 }, { label: 'SILL', frac: 0.14 }, { label: 'QTY', frac: 0.12 }],
@@ -1192,7 +1224,8 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
  * each with its own MediaBox paper size, scale, viewport mode, and title block.
  */
 export function exportDrawingSetToPdf(sheets: readonly DrawingSheet[], geom: SheetGeometryInput): Uint8Array {
-	const pages = sheets.map(s => buildSheetPdfPage(s.config, geom));
+	const geomWithIndex: SheetGeometryInput = geom.sheetIndex ? geom : { ...geom, sheetIndex: buildSheetIndexRows(sheets) };
+	const pages = sheets.map(s => buildSheetPdfPage(s.config, geomWithIndex));
 	return assembleMultiPagePdf(pages);
 }
 
@@ -1204,9 +1237,10 @@ export function exportDrawingSetToPdf(sheets: readonly DrawingSheet[], geom: She
  */
 export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput): string {
 	const hasSchedules = geom.showSchedules !== false && !!geom.schedules && (geom.schedules.rooms.length > 0 || geom.schedules.openings.length > 0);
+	const hasSheetIndex = config.showSheetIndex === true && !!geom.sheetIndex && geom.sheetIndex.length > 0;
 	const vpMode: SheetViewportMode = config.viewportMode ?? 'plan';
 	const activeSection = (vpMode === 'sectionB' || vpMode === 'plan+sectionB') ? (geom.sectionB ?? geom.section) : geom.section;
-	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules, activeSection, geom.elevations);
+	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules || hasSheetIndex, activeSection, geom.elevations);
 	const out: string[] = [];
 	const push = (code: number, value: string | number) => {
 		out.push(String(code), String(value));
@@ -1564,8 +1598,8 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 		}
 	}
 
-	// Automatic Room Area & Door/Window Schedule tables in DXF (A-ANNO-SCHD)
-	if (hasSchedules && layout.scheduleRect && geom.schedules) {
+	// Automatic Drawing Sheet Index, Room Area & Door/Window Schedule tables in DXF (A-ANNO-SCHD)
+	if ((hasSchedules || hasSheetIndex) && layout.scheduleRect) {
 		const ascii = (s: string) => s.replace(/²/g, '2').replace(/×/g, 'x');
 		const sr = layout.scheduleRect;
 		let cursorTop = sr.y + sr.h;
@@ -1603,7 +1637,15 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 			}
 			cursorTop -= 5.0;
 		};
-		if (geom.schedules.rooms.length) {
+		if (hasSheetIndex && geom.sheetIndex) {
+			drawDxfTable(
+				'DRAWING SHEET INDEX',
+				[{ label: 'SHEET', frac: 0.18 }, { label: 'TITLE', frac: 0.48 }, { label: 'SCALE', frac: 0.20 }, { label: 'REV', frac: 0.14 }],
+				geom.sheetIndex.map(r => [r.sheetNumber, r.sheetTitle, r.scaleLabel, r.revision]),
+				['', `${geom.sheetIndex.length} SHEETS IN SET`, '', ''],
+			);
+		}
+		if (hasSchedules && geom.schedules && geom.schedules.rooms.length) {
 			drawDxfTable(
 				'ROOM AREA SCHEDULE',
 				[{ label: 'NO.', frac: 0.14 }, { label: 'ROOM', frac: 0.34 }, { label: 'CLEAR SIZE', frac: 0.30 }, { label: 'AREA', frac: 0.22 }],
@@ -1611,7 +1653,7 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 				['', 'TOTAL NET', '', geom.schedules.totalAreaLabel],
 			);
 		}
-		if (geom.schedules.openings.length) {
+		if (hasSchedules && geom.schedules && geom.schedules.openings.length) {
 			drawDxfTable(
 				'DOOR & WINDOW SCHEDULE',
 				[{ label: 'MARK', frac: 0.14 }, { label: 'TYPE', frac: 0.32 }, { label: 'W x H', frac: 0.28 }, { label: 'SILL', frac: 0.14 }, { label: 'QTY', frac: 0.12 }],
