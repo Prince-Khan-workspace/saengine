@@ -1231,6 +1231,46 @@ export class ArchitectureEditor extends EditorPane {
 				}
 			}
 		}
+		const allStories = storiesOf(parse(this.planModel))
+			.map(s => ({ id: s.id, name: s.name || s.id, elevationMm: elevations.get(s.id) ?? 0 }))
+			.sort((a, b) => a.elevationMm - b.elevationMm);
+		const stackedStories = allStories.map((st, idx) => {
+			const nextElev = idx + 1 < allStories.length ? allStories[idx + 1].elevationMm : st.elevationMm + 3000;
+			const heightMm = Math.max(2000, nextElev - st.elevationMm);
+			const sw = wallsOnStory(arch, st.id, elevations);
+			const swIds = new Set(sw.map(w => w.wall.id));
+			return {
+				id: st.id,
+				name: st.name,
+				elevationMm: st.elevationMm,
+				heightMm,
+				walls: sw.map(({ wall }) => ({
+					id: wall.id,
+					type: wall.type,
+					base: wall.base,
+					top: wall.top,
+					height: wall.height,
+					baseOffset: wall.baseOffset,
+					path: wall.path,
+					structuralRef: wall.structuralRef,
+				})),
+				doors: arch.doors.filter(d => swIds.has(d.wall)).map(d => ({
+					id: d.id,
+					type: d.type,
+					wall: d.wall,
+					offset: d.offset,
+					flip: d.flip,
+				})),
+				windows: arch.windows.filter(w => swIds.has(w.wall)).map(w => ({
+					id: w.id,
+					type: w.type,
+					wall: w.wall,
+					offset: w.offset,
+					sill: w.sill,
+				})),
+			};
+		});
+
 		return {
 			walls: storyWalls.map(({ wall }) => ({
 				id: wall.id,
@@ -1264,6 +1304,7 @@ export class ArchitectureEditor extends EditorPane {
 			doorTypes: arch.doorTypes.map(t => ({ id: t.id, name: t.name, width: t.width, height: t.height })),
 			windowTypes: arch.windowTypes.map(t => ({ id: t.id, name: t.name, width: t.width, height: t.height, sill: t.sill })),
 			storyHeightMm,
+			stories: stackedStories,
 			gridPoints,
 			explicitGrids: layout?.grids,
 		};

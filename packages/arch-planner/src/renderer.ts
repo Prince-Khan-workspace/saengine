@@ -1099,9 +1099,9 @@ export function renderSectionFrame(
 	const availW = Math.max(80, widthPx - padLeft - padRight);
 	const availH = Math.max(80, heightPx - padTop - padBottom);
 
-	const roofTopMm = section.storyHeightMm + section.slabThicknessMm;
+	const roofTopMm = section.roofElevationMm;
 	const parapetTopMm = roofTopMm + section.parapetHeightMm;
-	const groundYMm = -section.slabThicknessMm;
+	const groundYMm = section.baseElevationMm - section.slabThicknessMm;
 
 	const worldMinX = section.xMinMm - 400;
 	const worldMaxX = section.xMaxMm + 400;
@@ -1120,8 +1120,9 @@ export function renderSectionFrame(
 	ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 	ctx.textAlign = 'center';
 	ctx.textBaseline = 'top';
+	const storyTag = section.storyCount > 1 ? `${section.storyCount} Stories, Looking North` : 'Looking North';
 	ctx.fillText(
-		`${section.label} (Looking North) — Span ${formatLengthMm(section.spanMm, unitSystem)} × Story ${formatLengthMm(section.storyHeightMm, unitSystem)}`,
+		`${section.label} (${storyTag}) — Span ${formatLengthMm(section.spanMm, unitSystem)} × Height ${formatLengthMm(section.totalHeightMm, unitSystem)}`,
 		widthPx / 2,
 		14,
 	);
@@ -1159,15 +1160,11 @@ export function renderSectionFrame(
 		ctx.restore();
 	}
 
-	// Elevation datum levels on the left
-	const datums: readonly (readonly [string, number])[] = [
-		[`FFL ${formatLengthMm(0, unitSystem)}`, 0],
-		[`CLG ${formatLengthMm(section.storyHeightMm, unitSystem)}`, section.storyHeightMm],
-		[`ROOF ${formatLengthMm(roofTopMm, unitSystem)}`, roofTopMm],
-		[`PAR ${formatLengthMm(parapetTopMm, unitSystem)}`, parapetTopMm],
-	];
+	// Elevation datum levels on the left (all stories + roof + parapet)
 	ctx.save();
-	for (const [label, yMm] of datums) {
+	for (const dm of section.datums) {
+		const label = `${dm.label} ${formatLengthMm(dm.elevationMm, unitSystem)}`;
+		const yMm = dm.elevationMm;
 		const [, sy] = toScreen(section.xMinMm, yMm);
 		ctx.strokeStyle = theme.elevationDatum;
 		ctx.globalAlpha = 0.55;
@@ -1262,9 +1259,9 @@ export function renderSectionFrame(
 		ctx.strokeRect(sx1, syTop, rw, rh);
 	};
 
-	// Interior background elevation box between outer walls
-	const [bgX1, bgYTop] = toScreen(section.xMinMm, section.storyHeightMm);
-	const [bgX2, bgYBot] = toScreen(section.xMaxMm, 0);
+	// Interior background elevation box between outer walls across all stories
+	const [bgX1, bgYTop] = toScreen(section.xMinMm, roofTopMm - section.slabThicknessMm);
+	const [bgX2, bgYBot] = toScreen(section.xMaxMm, section.baseElevationMm);
 	ctx.fillStyle = theme.background;
 	ctx.fillRect(bgX1, bgYTop, bgX2 - bgX1, bgYBot - bgYTop);
 
@@ -1314,16 +1311,17 @@ export function renderSectionFrame(
 		ctx.restore();
 	}
 
-	// Floor slab & roof slab (concrete cross-hatch)
-	drawSectionRect(section.xMinMm, section.xMaxMm, groundYMm, 0, theme.wallCoreFill, theme.wallStroke, 2.0, 'concrete');
-	drawSectionRect(section.xMinMm, section.xMaxMm, section.storyHeightMm, roofTopMm, theme.wallCoreFill, theme.wallStroke, 2.0, 'concrete');
+	// All floor-to-floor slabs & roof slab (concrete cross-hatch)
+	for (const sl of section.slabs) {
+		drawSectionRect(sl.xMinMm, sl.xMaxMm, sl.bottomMm, sl.topMm, theme.wallCoreFill, theme.wallStroke, 2.0, 'concrete');
+	}
 
-	// Parapet walls at outer left & right edges
-	const leftParapetW = section.cutWalls[0] ? Math.max(150, section.cutWalls[0].xRightMm - section.cutWalls[0].xLeftMm) : 200;
-	const lastCut = section.cutWalls[section.cutWalls.length - 1];
-	const rightParapetW = lastCut ? Math.max(150, lastCut.xRightMm - lastCut.xLeftMm) : 200;
-	drawSectionRect(section.xMinMm, section.xMinMm + leftParapetW, roofTopMm, parapetTopMm, theme.wallCoreFill, theme.wallStroke, 1.8, 'brick');
-	drawSectionRect(section.xMaxMm - rightParapetW, section.xMaxMm, roofTopMm, parapetTopMm, theme.wallCoreFill, theme.wallStroke, 1.8, 'brick');
+	// Parapet walls at outer left & right roof edges
+	const roofSlab = section.slabs[section.slabs.length - 1];
+	const rMinX = roofSlab?.xMinMm ?? section.xMinMm;
+	const rMaxX = roofSlab?.xMaxMm ?? section.xMaxMm;
+	drawSectionRect(rMinX, rMinX + 200, roofTopMm, parapetTopMm, theme.wallCoreFill, theme.wallStroke, 1.8, 'brick');
+	drawSectionRect(rMaxX - 200, rMaxX, roofTopMm, parapetTopMm, theme.wallCoreFill, theme.wallStroke, 1.8, 'brick');
 
 	// Cut walls along Section A-A
 	for (const cw of section.cutWalls) {

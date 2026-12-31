@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
 	buildAutoDimensionChains,
 	buildBuildingSection,
+	buildMultiStoryBuildingSection,
 	buildDefaultCalloutMarkers,
 	buildSheetSchedules,
 	buildStructuralGridBubbles,
@@ -429,4 +430,40 @@ test('paperSpace plots Section A-A as a scaled viewport in plan+section and sect
 	const secOnlyPdf = new TextDecoder().decode(exportSheetToPdf(secOnlyCfg, { miteredWalls, openings: resolved.openings, bounds, gridAxes, section }));
 	assert.ok(secOnlyPdf.includes('SECTION A-A'));
 	assert.ok(!secOnlyPdf.includes('1  FLOOR PLAN'));
+});
+
+test('buildMultiStoryBuildingSection stacks all stories with floor-to-floor slabs, datums, and openings', () => {
+	const walls = [
+		{ id: 'W1', type: 'W250', base: 'GF', path: [[0, 0], [6000, 0], [6000, 4000], [0, 4000], [0, 0]] },
+		{ id: 'W2', type: 'W250', base: 'GF', path: [[3500, 0], [3500, 4000]] },
+	];
+	const windows = [{ id: 'WN1', type: 'WN1200', wall: 'W1', offset: 12000, sill: 900 }];
+	const graph = buildWallGraph(walls, wallTypes);
+	const resolved = resolveOpenings(graph, [], windows, doorTypes, windowTypes);
+	const bounds = { minX: 0, minY: 0, maxX: 6000, maxY: 4000 };
+	const gridAxes = buildStructuralGridBubbles(graph, bounds);
+
+	const multi = buildMultiStoryBuildingSection([
+		{ id: 'GF', name: 'GF', elevationMm: 0, heightMm: 3000, graph, openings: resolved.openings },
+		{ id: 'L2', name: 'L2', elevationMm: 3000, heightMm: 3000, graph, openings: resolved.openings },
+		{ id: 'L3', name: 'L3', elevationMm: 6000, heightMm: 3000, graph, openings: resolved.openings },
+	], bounds, 2000, gridAxes);
+
+	assert.equal(multi.storyCount, 3);
+	assert.equal(multi.slabs.length, 4);
+	assert.equal(multi.datums.length, 5);
+	assert.equal(multi.cutWalls.length, 9);
+	assert.equal(multi.openings.length, 3);
+	assert.equal(multi.openings[0].sillMm, 900);
+	assert.equal(multi.openings[1].sillMm, 3900);
+	assert.equal(multi.openings[2].sillMm, 6900);
+	assert.equal(multi.roofElevationMm, 9150);
+
+	const miteredWalls = computeMiteredWalls(graph, resolved.cutoutsBySegment);
+	const secCfg = { ...DEFAULT_SHEET_CONFIG, viewportMode: 'section' };
+	const pdf = new TextDecoder().decode(exportSheetToPdf(secCfg, { miteredWalls, openings: resolved.openings, bounds, gridAxes, section: multi }));
+	assert.ok(pdf.includes('GF'));
+	assert.ok(pdf.includes('L2'));
+	assert.ok(pdf.includes('L3'));
+	assert.ok(pdf.includes('ROOF'));
 });

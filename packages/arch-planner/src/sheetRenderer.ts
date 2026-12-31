@@ -452,9 +452,9 @@ export function renderSheetFrame(
 		const svp = layout.sectionViewport;
 		const secDenom = layout.sectionScaleDenominator ?? layout.scaleDenominator;
 		const unitSys = geom.unitSystem ?? 'si';
-		const roofTop = sec.storyHeightMm + sec.slabThicknessMm;
+		const roofTop = sec.roofElevationMm;
 		const parapetTop = roofTop + sec.parapetHeightMm;
-		const groundY = -sec.slabThicknessMm;
+		const groundY = sec.baseElevationMm - sec.slabThicknessMm;
 
 		drawRectMm(svp.x, svp.y, svp.w, svp.h, '#fcfdfe', '#cbd5e1', 0.75);
 		ctx.save();
@@ -497,16 +497,12 @@ export function renderSheetFrame(
 			}
 		}
 
-		// Elevation datum lines
+		// Elevation datum lines (all stories + roof + parapet)
 		const datumFont = Math.max(6.5, Math.min(9, 1.8 * pxPerMm));
-		for (const [dLabel, yMm] of [
-			[`FFL ${formatLengthMm(0, unitSys)}`, 0],
-			[`CLG ${formatLengthMm(sec.storyHeightMm, unitSys)}`, sec.storyHeightMm],
-			[`ROOF ${formatLengthMm(roofTop, unitSys)}`, roofTop],
-			[`PAR ${formatLengthMm(parapetTop, unitSys)}`, parapetTop],
-		] as const) {
-			const [x1, sy] = secPx(sec.xMinMm - 750, yMm);
-			const [x2] = secPx(sec.xMaxMm + 300, yMm);
+		for (const dm of sec.datums) {
+			const dLabel = `${dm.label} ${formatLengthMm(dm.elevationMm, unitSys)}`;
+			const [x1, sy] = secPx(sec.xMinMm - 800, dm.elevationMm);
+			const [x2] = secPx(sec.xMaxMm + 300, dm.elevationMm);
 			ctx.strokeStyle = '#94a3b8';
 			ctx.lineWidth = 0.5;
 			ctx.setLineDash([4, 3]);
@@ -594,16 +590,17 @@ export function renderSheetFrame(
 			}
 		}
 
-		// Floor & roof slabs
-		drawSecRect(sec.xMinMm, sec.xMaxMm, groundY, 0, '#cbd5e1', 1.1, 'concrete');
-		drawSecRect(sec.xMinMm, sec.xMaxMm, sec.storyHeightMm, roofTop, '#cbd5e1', 1.1, 'concrete');
+		// All floor-to-floor slabs & roof slab
+		for (const sl of sec.slabs) {
+			drawSecRect(sl.xMinMm, sl.xMaxMm, sl.bottomMm, sl.topMm, '#cbd5e1', 1.1, 'concrete');
+		}
 
-		// Parapets
-		const leftPW = sec.cutWalls[0] ? Math.max(150, sec.cutWalls[0].xRightMm - sec.cutWalls[0].xLeftMm) : 200;
-		const lastCW = sec.cutWalls[sec.cutWalls.length - 1];
-		const rightPW = lastCW ? Math.max(150, lastCW.xRightMm - lastCW.xLeftMm) : 200;
-		drawSecRect(sec.xMinMm, sec.xMinMm + leftPW, roofTop, parapetTop, '#e2e8f0', 0.95, 'brick');
-		drawSecRect(sec.xMaxMm - rightPW, sec.xMaxMm, roofTop, parapetTop, '#e2e8f0', 0.95, 'brick');
+		// Parapets at outer roof edges
+		const roofSlab = sec.slabs[sec.slabs.length - 1];
+		const rMinX = roofSlab?.xMinMm ?? sec.xMinMm;
+		const rMaxX = roofSlab?.xMaxMm ?? sec.xMaxMm;
+		drawSecRect(rMinX, rMinX + 200, roofTop, parapetTop, '#e2e8f0', 0.95, 'brick');
+		drawSecRect(rMaxX - 200, rMaxX, roofTop, parapetTop, '#e2e8f0', 0.95, 'brick');
 
 		// Cut walls
 		for (const cw of sec.cutWalls) {

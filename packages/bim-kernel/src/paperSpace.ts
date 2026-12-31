@@ -128,12 +128,12 @@ export function paperDimensionsMm(sizeId: PaperSizeId, orientation: PaperOrienta
 
 /** Computes the 2D model-space bounding box [mm] of a Building Section projection including datums & grid bubbles. */
 export function sectionBoundsMm(section: BuildingSectionProjection): Bounds2D {
-	const roofTop = section.storyHeightMm + section.slabThicknessMm;
+	const roofTop = section.roofElevationMm;
 	const parapetTop = roofTop + section.parapetHeightMm;
 	return {
-		minX: section.xMinMm - 900,
+		minX: section.xMinMm - 950,
 		maxX: section.xMaxMm + 500,
-		minY: -section.slabThicknessMm - 350,
+		minY: section.baseElevationMm - section.slabThicknessMm - 350,
 		maxY: parapetTop + 550,
 	};
 }
@@ -560,9 +560,9 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 		const svp = layout.sectionViewport;
 		const secDenom = layout.sectionScaleDenominator ?? layout.scaleDenominator;
 		const unitSys = geom.unitSystem ?? 'si';
-		const roofTop = sec.storyHeightMm + sec.slabThicknessMm;
+		const roofTop = sec.roofElevationMm;
 		const parapetTop = roofTop + sec.parapetHeightMm;
-		const groundY = -sec.slabThicknessMm;
+		const groundY = sec.baseElevationMm - sec.slabThicknessMm;
 
 		ops.push('0.75 0.78 0.82 RG 0.4 w');
 		rect(svp, false, true);
@@ -584,16 +584,11 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 			}
 		}
 
-		// Elevation datum lines
-		const datums: readonly (readonly [string, number])[] = [
-			[`FFL ${formatLengthMm(0, unitSys)}`, 0],
-			[`CLG ${formatLengthMm(sec.storyHeightMm, unitSys)}`, sec.storyHeightMm],
-			[`ROOF ${formatLengthMm(roofTop, unitSys)}`, roofTop],
-			[`PAR ${formatLengthMm(parapetTop, unitSys)}`, parapetTop],
-		];
-		for (const [dLabel, yMm] of datums) {
-			const dL = sectionToPaperMm([sec.xMinMm - 750, yMm], layout);
-			const dR = sectionToPaperMm([sec.xMaxMm + 300, yMm], layout);
+		// Elevation datum lines (all stories + roof + parapet)
+		for (const dm of sec.datums) {
+			const dLabel = `${dm.label} ${formatLengthMm(dm.elevationMm, unitSys)}`;
+			const dL = sectionToPaperMm([sec.xMinMm - 800, dm.elevationMm], layout);
+			const dR = sectionToPaperMm([sec.xMaxMm + 300, dm.elevationMm], layout);
 			ops.push('0.62 0.66 0.72 RG 0.25 w [3 2] 0 d');
 			line(dL[0], dL[1], dR[0], dR[1]);
 			ops.push('[] 0 d 0.25 0.3 0.38 rg');
@@ -631,7 +626,7 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 			}
 		};
 
-		// Projected doors & windows
+		// Projected doors & windows across all stories
 		for (const op of sec.openings) {
 			const pBL = sectionToPaperMm([op.xLeftMm, op.sillMm], layout);
 			const pTR = sectionToPaperMm([op.xRightMm, op.headMm], layout);
@@ -652,16 +647,17 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 			}
 		}
 
-		// Floor slab & roof slab
-		drawPdfSectionRect(sec.xMinMm, sec.xMaxMm, groundY, 0, '0.84 0.87 0.9', 0.7, 'concrete');
-		drawPdfSectionRect(sec.xMinMm, sec.xMaxMm, sec.storyHeightMm, roofTop, '0.84 0.87 0.9', 0.7, 'concrete');
+		// All floor-to-floor slabs & roof slab
+		for (const sl of sec.slabs) {
+			drawPdfSectionRect(sl.xMinMm, sl.xMaxMm, sl.bottomMm, sl.topMm, '0.84 0.87 0.9', 0.7, 'concrete');
+		}
 
-		// Parapets at outer edges
-		const leftPW = sec.cutWalls[0] ? Math.max(150, sec.cutWalls[0].xRightMm - sec.cutWalls[0].xLeftMm) : 200;
-		const lastCW = sec.cutWalls[sec.cutWalls.length - 1];
-		const rightPW = lastCW ? Math.max(150, lastCW.xRightMm - lastCW.xLeftMm) : 200;
-		drawPdfSectionRect(sec.xMinMm, sec.xMinMm + leftPW, roofTop, parapetTop, '0.88 0.9 0.93', 0.6, 'brick');
-		drawPdfSectionRect(sec.xMaxMm - rightPW, sec.xMaxMm, roofTop, parapetTop, '0.88 0.9 0.93', 0.6, 'brick');
+		// Parapets at outer roof edges
+		const roofSlab = sec.slabs[sec.slabs.length - 1];
+		const rMinX = roofSlab?.xMinMm ?? sec.xMinMm;
+		const rMaxX = roofSlab?.xMaxMm ?? sec.xMaxMm;
+		drawPdfSectionRect(rMinX, rMinX + 200, roofTop, parapetTop, '0.88 0.9 0.93', 0.6, 'brick');
+		drawPdfSectionRect(rMaxX - 200, rMaxX, roofTop, parapetTop, '0.88 0.9 0.93', 0.6, 'brick');
 
 		// Cut walls
 		for (const cw of sec.cutWalls) {
@@ -1051,9 +1047,9 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 		const svp = layout.sectionViewport;
 		const secDenom = layout.sectionScaleDenominator ?? layout.scaleDenominator;
 		const unitSys = geom.unitSystem ?? 'si';
-		const roofTop = sec.storyHeightMm + sec.slabThicknessMm;
+		const roofTop = sec.roofElevationMm;
 		const parapetTop = roofTop + sec.parapetHeightMm;
-		const groundY = -sec.slabThicknessMm;
+		const groundY = sec.baseElevationMm - sec.slabThicknessMm;
 
 		const dxfSecRect = (layer: string, x1: number, x2: number, yBot: number, yTop: number) => {
 			const a = sectionToPaperMm([x1, yBot], layout);
@@ -1066,23 +1062,24 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 		const gR = sectionToPaperMm([sec.xMaxMm + 450, groundY], layout);
 		dxfLine('A-SECT-SLAB', gL[0], gL[1], gR[0], gR[1]);
 
-		// Floor & roof slabs
-		dxfSecRect('A-SECT-SLAB', sec.xMinMm, sec.xMaxMm, groundY, 0);
-		dxfSecRect('A-SECT-SLAB', sec.xMinMm, sec.xMaxMm, sec.storyHeightMm, roofTop);
+		// All floor-to-floor slabs & roof slab
+		for (const sl of sec.slabs) {
+			dxfSecRect('A-SECT-SLAB', sl.xMinMm, sl.xMaxMm, sl.bottomMm, sl.topMm);
+		}
 
 		// Parapets
-		const leftPW = sec.cutWalls[0] ? Math.max(150, sec.cutWalls[0].xRightMm - sec.cutWalls[0].xLeftMm) : 200;
-		const lastCW = sec.cutWalls[sec.cutWalls.length - 1];
-		const rightPW = lastCW ? Math.max(150, lastCW.xRightMm - lastCW.xLeftMm) : 200;
-		dxfSecRect('A-SECT-WALL', sec.xMinMm, sec.xMinMm + leftPW, roofTop, parapetTop);
-		dxfSecRect('A-SECT-WALL', sec.xMaxMm - rightPW, sec.xMaxMm, roofTop, parapetTop);
+		const roofSlab = sec.slabs[sec.slabs.length - 1];
+		const rMinX = roofSlab?.xMinMm ?? sec.xMinMm;
+		const rMaxX = roofSlab?.xMaxMm ?? sec.xMaxMm;
+		dxfSecRect('A-SECT-WALL', rMinX, rMinX + 200, roofTop, parapetTop);
+		dxfSecRect('A-SECT-WALL', rMaxX - 200, rMaxX, roofTop, parapetTop);
 
-		// Cut walls
+		// Cut walls across all stories
 		for (const cw of sec.cutWalls) {
 			dxfSecRect('A-SECT-WALL', cw.xLeftMm, cw.xRightMm, cw.baseMm, cw.topMm);
 		}
 
-		// Projected doors & windows
+		// Projected doors & windows across all stories
 		for (const op of sec.openings) {
 			dxfSecRect('A-SECT-OPEN', op.xLeftMm, op.xRightMm, op.sillMm, op.headMm);
 			const c = sectionToPaperMm([(op.xLeftMm + op.xRightMm) / 2, (op.sillMm + op.headMm) / 2], layout);
@@ -1102,14 +1099,10 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 		}
 
 		// Elevation datums & title
-		for (const [dLabel, yMm] of [
-			[`FFL ${formatLengthMm(0, unitSys)}`, 0],
-			[`CLG ${formatLengthMm(sec.storyHeightMm, unitSys)}`, sec.storyHeightMm],
-			[`ROOF ${formatLengthMm(roofTop, unitSys)}`, roofTop],
-			[`PAR ${formatLengthMm(parapetTop, unitSys)}`, parapetTop],
-		] as const) {
-			const dL = sectionToPaperMm([sec.xMinMm - 750, yMm], layout);
-			const dR = sectionToPaperMm([sec.xMaxMm + 300, yMm], layout);
+		for (const dm of sec.datums) {
+			const dLabel = `${dm.label} ${formatLengthMm(dm.elevationMm, unitSys)}`;
+			const dL = sectionToPaperMm([sec.xMinMm - 800, dm.elevationMm], layout);
+			const dR = sectionToPaperMm([sec.xMaxMm + 300, dm.elevationMm], layout);
 			dxfLine('A-ANNO-DIMS', dL[0], dL[1], dR[0], dR[1]);
 			dxfText('A-ANNO-DIMS', dL[0] + 0.5, dL[1] + 0.6, 1.6, dLabel);
 		}

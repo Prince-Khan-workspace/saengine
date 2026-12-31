@@ -11,6 +11,7 @@ import {
 	Bounds2D,
 	buildAutoDimensionChains,
 	buildBuildingSection,
+	buildMultiStoryBuildingSection,
 	buildDefaultCalloutMarkers,
 	buildSheetSchedules,
 	buildStructuralGridBubbles,
@@ -66,6 +67,16 @@ import { ArchPlannerTheme, DARK_THEME, LIGHT_THEME } from './theme.js';
 
 export type PlannerViewMode = 'plan' | 'elevation' | 'section' | 'sheet';
 
+export interface ArchPlannerStoryInput {
+	readonly id: string;
+	readonly name: string;
+	readonly elevationMm: number;
+	readonly heightMm: number;
+	readonly walls: readonly ArchWallInput[];
+	readonly doors: readonly ArchDoorInput[];
+	readonly windows: readonly ArchWindowInput[];
+}
+
 export interface ArchPlannerModelInput {
 	readonly walls: readonly ArchWallInput[];
 	readonly doors: readonly ArchDoorInput[];
@@ -74,6 +85,7 @@ export interface ArchPlannerModelInput {
 	readonly doorTypes: readonly DoorTypeSpec[];
 	readonly windowTypes: readonly WindowTypeSpec[];
 	readonly storyHeightMm?: number;
+	readonly stories?: readonly ArchPlannerStoryInput[];
 	readonly gridPoints?: readonly Point2D[];
 	readonly explicitGrids?: ExplicitGridInput;
 }
@@ -359,6 +371,27 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 		cam.setViewport(w, h);
 	}
 
+	function buildActiveSection() {
+		const bounds = computeBounds();
+		const grids = showAnnotations ? gridAxes : [];
+		if (model.stories && model.stories.length > 1) {
+			const storyInputs = model.stories.map(st => {
+				const stGraph = buildWallGraph(st.walls, wallTypeMap);
+				const stOpenings = resolveOpenings(stGraph, st.doors, st.windows, doorTypeMap, windowTypeMap).openings;
+				return {
+					id: st.id,
+					name: st.name,
+					elevationMm: st.elevationMm,
+					heightMm: st.heightMm,
+					graph: stGraph,
+					openings: stOpenings,
+				};
+			});
+			return buildMultiStoryBuildingSection(storyInputs, bounds, undefined, grids);
+		}
+		return buildBuildingSection(graph, openings, bounds, model.storyHeightMm ?? 3000, undefined, grids);
+	}
+
 	function buildSheetGeometry(): SheetGeometryInput {
 		const gridLines: (readonly [Point2D, Point2D])[] = [];
 		const roomLabels: { readonly text: string; readonly position: Point2D }[] = [];
@@ -372,7 +405,7 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 			}
 		}
 		const bounds = computeBounds();
-		const section = buildBuildingSection(graph, openings, bounds, model.storyHeightMm ?? 3000, undefined, showAnnotations ? gridAxes : []);
+		const section = buildActiveSection();
 		return {
 			miteredWalls,
 			openings,
@@ -403,7 +436,7 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 			return;
 		}
 		if (mode === 'section') {
-			const sec = buildBuildingSection(graph, openings, computeBounds(), model.storyHeightMm ?? 3000, undefined, showAnnotations ? gridAxes : []);
+			const sec = buildActiveSection();
 			renderSectionFrame(ctx!, cam.widthPx, cam.heightPx, sec, theme, unitSystem, showHatch);
 			lastGrips = [];
 			lastDimPills = [];
