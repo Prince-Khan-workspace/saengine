@@ -10,7 +10,9 @@ import {
 	AutoDimensionItem,
 	Bounds2D,
 	buildAutoDimensionChains,
+	buildBuildingElevation,
 	buildBuildingSection,
+	buildMultiStoryBuildingElevation,
 	buildMultiStoryBuildingSection,
 	buildDefaultCalloutMarkers,
 	buildSheetSchedules,
@@ -18,6 +20,7 @@ import {
 	buildWallElevation,
 	buildWallGraph,
 	CalloutMarker,
+	CardinalDirection,
 	clampWindowSill,
 	computeMiteredWalls,
 	DEFAULT_SHEET_CONFIG,
@@ -58,6 +61,7 @@ import {
 	DimPillHitbox,
 	GripHandle,
 	OverlayDrawing,
+	renderBuildingElevationFrame,
 	renderElevationFrame,
 	renderPlanFrame,
 	renderSectionFrame,
@@ -65,7 +69,7 @@ import {
 import { renderSheetFrame } from './sheetRenderer.js';
 import { ArchPlannerTheme, DARK_THEME, LIGHT_THEME } from './theme.js';
 
-export type PlannerViewMode = 'plan' | 'elevation' | 'section' | 'sectionB' | 'sheet';
+export type PlannerViewMode = 'plan' | 'elevation' | 'section' | 'sectionB' | 'elevN' | 'elevS' | 'elevE' | 'elevW' | 'sheet';
 
 export interface ArchPlannerStoryInput {
 	readonly id: string;
@@ -109,6 +113,8 @@ export interface ArchPlannerCallbacks {
 	readonly onSectionCutChange?: (cutYMm: number) => void;
 	/** Called when the user drags the vertical Section B–B cut line in 2D Plan view. */
 	readonly onSectionCutBChange?: (cutXMm: number) => void;
+	/** Called when the user clicks an N / S / E / W Exterior Elevation callout marker in 2D Plan view. */
+	readonly onElevationCalloutClick?: (direction: CardinalDirection) => void;
 }
 
 export interface ArchPlannerOptions {
@@ -403,6 +409,27 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 		return buildBuildingSection(graph, openings, bounds, model.storyHeightMm ?? 3000, cutPos, grids, axis);
 	}
 
+	function buildActiveElevation(direction: CardinalDirection) {
+		const bounds = computeBounds();
+		const grids = showAnnotations ? gridAxes : [];
+		if (model.stories && model.stories.length > 1) {
+			const storyInputs = model.stories.map(st => {
+				const stGraph = buildWallGraph(st.walls, wallTypeMap);
+				const stOpenings = resolveOpenings(stGraph, st.doors, st.windows, doorTypeMap, windowTypeMap).openings;
+				return {
+					id: st.id,
+					name: st.name,
+					elevationMm: st.elevationMm,
+					heightMm: st.heightMm,
+					graph: stGraph,
+					openings: stOpenings,
+				};
+			});
+			return buildMultiStoryBuildingElevation(storyInputs, bounds, direction, grids);
+		}
+		return buildBuildingElevation(graph, openings, bounds, model.storyHeightMm ?? 3000, direction, grids);
+	}
+
 	function buildSheetGeometry(): SheetGeometryInput {
 		const gridLines: (readonly [Point2D, Point2D])[] = [];
 		const roomLabels: { readonly text: string; readonly position: Point2D }[] = [];
@@ -418,12 +445,19 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 		const bounds = computeBounds();
 		const section = buildActiveSection('A');
 		const sectionB = buildActiveSection('B');
+		const elevations = {
+			N: buildActiveElevation('N'),
+			S: buildActiveElevation('S'),
+			E: buildActiveElevation('E'),
+			W: buildActiveElevation('W'),
+		};
 		return {
 			miteredWalls,
 			openings,
 			bounds,
 			section,
 			sectionB,
+			elevations,
 			unitSystem,
 			gridLines,
 			gridAxes: showAnnotations ? gridAxes : [],
@@ -451,6 +485,15 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 		if (mode === 'section' || mode === 'sectionB') {
 			const sec = buildActiveSection(mode === 'sectionB' ? 'B' : 'A');
 			renderSectionFrame(ctx!, cam.widthPx, cam.heightPx, sec, theme, unitSystem, showHatch);
+			lastGrips = [];
+			lastDimPills = [];
+			lastToElevMm = undefined;
+			return;
+		}
+		if (mode === 'elevN' || mode === 'elevS' || mode === 'elevE' || mode === 'elevW') {
+			const dir: CardinalDirection = mode === 'elevN' ? 'N' : mode === 'elevS' ? 'S' : mode === 'elevE' ? 'E' : 'W';
+			const elev = buildActiveElevation(dir);
+			renderBuildingElevationFrame(ctx!, cam.widthPx, cam.heightPx, elev, theme, unitSystem);
 			lastGrips = [];
 			lastDimPills = [];
 			lastToElevMm = undefined;
@@ -596,6 +639,10 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 			e.stopPropagation();
 			if (grip.kind === 'openingFlip') {
 				callbacks?.onOpeningFlip?.(grip.targetId);
+				return;
+			}
+			if (grip.kind === 'elevCallout' && grip.direction) {
+				callbacks?.onElevationCalloutClick?.(grip.direction);
 				return;
 			}
 			canvas.setPointerCapture(e.pointerId);

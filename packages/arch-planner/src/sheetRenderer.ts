@@ -5,11 +5,12 @@
 
 import {
 	classifyWallHatch,
+	elevationToPaperMm,
 	formatLengthMm,
 	generatePolygonHatchSegments,
 	hasSectionViewport,
 	isPlanAndSectionViewport,
-	isSectionOnlyViewport,
+	isPlanOmittedViewport,
 	modelToPaperMm,
 	Point2D,
 	resolveSheetLayout,
@@ -36,7 +37,7 @@ export function renderSheetFrame(
 	const hasSchedules = geom.showSchedules !== false && !!geom.schedules && (geom.schedules.rooms.length > 0 || geom.schedules.openings.length > 0);
 	const vpMode = config.viewportMode ?? 'plan';
 	const activeSection = (vpMode === 'sectionB' || vpMode === 'plan+sectionB') ? (geom.sectionB ?? geom.section) : geom.section;
-	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules, activeSection);
+	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules, activeSection, geom.elevations);
 
 	// Desk backdrop
 	ctx.fillStyle = theme.elevationBg;
@@ -85,8 +86,8 @@ export function renderSheetFrame(
 	drawRectMm(layout.border.x, layout.border.y, layout.border.w, layout.border.h, undefined, '#0f172a', 1.6);
 	drawRectMm(layout.border.x + 1.5, layout.border.y + 1.5, layout.border.w - 3, layout.border.h - 3, undefined, '#334155', 0.7);
 
-	// Plan viewport (omitted only in Section-only modes)
-	if (!isSectionOnlyViewport(vpMode)) {
+	// Plan viewport (omitted in Section-only and Elevation modes)
+	if (!isPlanOmittedViewport(vpMode)) {
 	drawRectMm(layout.viewport.x, layout.viewport.y, layout.viewport.w, layout.viewport.h, '#fcfdfe', '#cbd5e1', 0.75);
 
 	// Clip to viewport and draw scaled model
@@ -638,6 +639,174 @@ export function renderSheetFrame(
 		const vpNum = isPlanAndSectionViewport(vpMode) ? '2  ' : '';
 		ctx.fillText(`${vpNum}${sec.label}  —  SCALE 1:${secDenom}`, stx, sty);
 		ctx.restore();
+	}
+
+	// Scaled Building Elevation viewport(s) (N / S / E / W or 4-up quad)
+	if (layout.elevationViewports?.length && geom.elevations) {
+		const unitSys = geom.unitSystem ?? 'si';
+		for (let idx = 0; idx < layout.elevationViewports.length; idx++) {
+			const evp = layout.elevationViewports[idx];
+			const elev = geom.elevations[evp.direction];
+			if (!elev) { continue; }
+			const vr = evp.rect;
+			const roofTop = elev.roofElevationMm;
+			const parapetTop = roofTop + elev.parapetHeightMm;
+			const groundY = elev.baseElevationMm - elev.slabThicknessMm;
+
+			drawRectMm(vr.x, vr.y, vr.w, vr.h, '#fcfdfe', '#cbd5e1', 0.75);
+			ctx.save();
+			const [eLeft, eTop] = toPx(vr.x, vr.y + vr.h);
+			ctx.beginPath();
+			ctx.rect(eLeft, eTop, vr.w * pxPerMm, vr.h * pxPerMm);
+			ctx.clip();
+
+			const elPx = (uMm: number, zMm: number): Point2D => {
+				const p = elevationToPaperMm([uMm, zMm], evp);
+				return toPx(p[0], p[1]);
+			};
+
+			// Grid axes & top bubbles
+			for (const gm of elev.gridMarkers) {
+				const [gx, gyTop] = elPx(gm.xMm, parapetTop + 260);
+				const [, gyBot] = elPx(gm.xMm, groundY - 120);
+				const br = Math.max(5, 2.2 * pxPerMm);
+				ctx.strokeStyle = '#94a3b8';
+				ctx.lineWidth = 0.6;
+				ctx.setLineDash([5, 2.5, 1.2, 2.5]);
+				ctx.beginPath();
+				ctx.moveTo(gx, gyTop + br);
+				ctx.lineTo(gx, gyBot);
+				ctx.stroke();
+				ctx.setLineDash([]);
+				ctx.fillStyle = '#ffffff';
+				ctx.strokeStyle = '#0f172a';
+				ctx.lineWidth = 0.85;
+				ctx.beginPath();
+				ctx.arc(gx, gyTop, br, 0, Math.PI * 2);
+				ctx.fill();
+				ctx.stroke();
+				ctx.fillStyle = '#0f172a';
+				ctx.font = `700 ${Math.max(6.5, br * 1.15)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+				ctx.textAlign = 'center';
+				ctx.textBaseline = 'middle';
+				ctx.fillText(gm.label, gx, gyTop + 0.5);
+			}
+
+			// Ground line
+			const [glx1, gly] = elPx(elev.uMinMm - 400, groundY);
+			const [glx2] = elPx(elev.uMaxMm + 400, groundY);
+			ctx.strokeStyle = '#0f172a';
+			ctx.lineWidth = 1.6;
+			ctx.beginPath();
+			ctx.moveTo(glx1, gly);
+			ctx.lineTo(glx2, gly);
+			ctx.stroke();
+
+			// Exterior wall faces (back-to-front with subtle depth shading)
+			const maxDepth = Math.max(1, ...elev.wallFaces.map(w => w.depthMm));
+			for (const wf of elev.wallFaces) {
+				const [x1, yTop] = elPx(wf.uLeftMm, wf.topMm);
+				const [x2, yBot] = elPx(wf.uRightMm, wf.baseMm);
+				const t = Math.min(1, wf.depthMm / maxDepth);
+				const lum = Math.round(248 - t * 24);
+				ctx.fillStyle = `rgb(${lum}, ${lum}, ${Math.min(255, lum + 3)})`;
+				ctx.strokeStyle = '#0f172a';
+				ctx.lineWidth = 1.0;
+				ctx.fillRect(x1, yTop, x2 - x1, yBot - yTop);
+				ctx.strokeRect(x1, yTop, x2 - x1, yBot - yTop);
+			}
+
+			// Slab band lines & roof parapet coping
+			for (const sb of elev.slabBands) {
+				const [sx1, sy] = elPx(sb.uMinMm, sb.topMm);
+				const [sx2] = elPx(sb.uMaxMm, sb.topMm);
+				ctx.strokeStyle = '#475569';
+				ctx.lineWidth = 0.7;
+				ctx.beginPath();
+				ctx.moveTo(sx1, sy);
+				ctx.lineTo(sx2, sy);
+				ctx.stroke();
+				if (sb.isRoof) {
+					const [px1, pyTop] = elPx(sb.uMinMm, parapetTop);
+					const [px2, pyBot] = elPx(sb.uMaxMm, sb.topMm);
+					ctx.fillStyle = '#f1f5f9';
+					ctx.strokeStyle = '#0f172a';
+					ctx.lineWidth = 1.1;
+					ctx.fillRect(px1, pyTop, px2 - px1, pyBot - pyTop);
+					ctx.strokeRect(px1, pyTop, px2 - px1, pyBot - pyTop);
+				}
+			}
+
+			// Exterior doors & windows
+			for (const op of elev.openings) {
+				const [ox1, oyTop] = elPx(op.uLeftMm, op.headMm);
+				const [ox2, oyBot] = elPx(op.uRightMm, op.sillMm);
+				const ow = ox2 - ox1;
+				const oh = oyBot - oyTop;
+				if (op.kind === 'door') {
+					ctx.fillStyle = '#f5ebe0';
+					ctx.strokeStyle = '#92400e';
+					ctx.lineWidth = 1.0;
+					ctx.fillRect(ox1, oyTop, ow, oh);
+					ctx.strokeRect(ox1, oyTop, ow, oh);
+					ctx.setLineDash([3, 2]);
+					ctx.lineWidth = 0.6;
+					ctx.beginPath();
+					ctx.moveTo(ox1, oyTop);
+					ctx.lineTo(ox2, oyTop + oh / 2);
+					ctx.lineTo(ox1, oyBot);
+					ctx.stroke();
+					ctx.setLineDash([]);
+				} else {
+					ctx.fillStyle = '#dbeafe';
+					ctx.strokeStyle = '#0369a1';
+					ctx.lineWidth = 1.0;
+					ctx.fillRect(ox1, oyTop, ow, oh);
+					ctx.strokeRect(ox1, oyTop, ow, oh);
+					ctx.lineWidth = 0.65;
+					ctx.beginPath();
+					ctx.moveTo(ox1 + ow / 2, oyTop);
+					ctx.lineTo(ox1 + ow / 2, oyBot);
+					ctx.moveTo(ox1 - 2, oyBot);
+					ctx.lineTo(ox2 + 2, oyBot);
+					ctx.stroke();
+				}
+			}
+
+			// Elevation datum levels
+			for (const d of elev.datums) {
+				const [dlx, dy] = elPx(elev.uMinMm - 750, d.elevationMm);
+				const [drx] = elPx(elev.uMinMm - 40, d.elevationMm);
+				ctx.strokeStyle = '#64748b';
+				ctx.lineWidth = 0.6;
+				ctx.setLineDash([4, 2]);
+				ctx.beginPath();
+				ctx.moveTo(dlx, dy);
+				ctx.lineTo(drx, dy);
+				ctx.stroke();
+				ctx.setLineDash([]);
+				ctx.fillStyle = '#334155';
+				ctx.font = `600 ${Math.max(6, 1.6 * pxPerMm)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+				ctx.textAlign = 'left';
+				ctx.textBaseline = 'bottom';
+				ctx.fillText(`${d.label} +${(d.elevationMm / 1000).toFixed(2)}m`, dlx, dy - 1.5);
+			}
+
+			// Viewport title
+			const [etx, ety] = toPx(vr.x + 3, vr.y + 3.2);
+			ctx.fillStyle = '#0f172a';
+			ctx.font = `700 ${Math.max(7.5, 2.1 * pxPerMm)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+			ctx.textAlign = 'left';
+			ctx.textBaseline = 'middle';
+			const prefix = layout.elevationViewports.length > 1 ? `${idx + 1}  ` : '';
+			ctx.fillText(`${prefix}${elev.label} (${elev.sheetRef})  —  SCALE 1:${evp.scaleDenominator}`, etx, ety);
+			const [esx, esy] = toPx(vr.x + vr.w - 3, vr.y + 3.2);
+			ctx.textAlign = 'right';
+			ctx.font = `600 ${Math.max(6.5, 1.7 * pxPerMm)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+			ctx.fillStyle = '#475569';
+			ctx.fillText(`SPAN ${formatLengthMm(elev.spanMm, unitSys)}`, esx, esy);
+			ctx.restore();
+		}
 	}
 
 	// Automatic Room Area & Door/Window Schedule tables (right-hand column above title block)

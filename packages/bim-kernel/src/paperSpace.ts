@@ -10,10 +10,11 @@ import type { DetectedRoom } from './rooms.js';
 import type { CalloutMarker, StructuralGridAxis } from './annotations.js';
 import type { SheetSchedules } from './schedules.js';
 import type { BuildingSectionProjection } from './section.js';
+import { BuildingElevationProjection, CardinalDirection, elevationBoundsMm } from './buildingElevation.js';
 
 export type PaperSizeId = 'A4' | 'A3' | 'A2' | 'A1' | 'A0' | 'ARCH_D';
 export type PaperOrientation = 'landscape' | 'portrait';
-export type SheetViewportMode = 'plan' | 'plan+section' | 'section' | 'plan+sectionB' | 'sectionB';
+export type SheetViewportMode = 'plan' | 'plan+section' | 'section' | 'plan+sectionB' | 'sectionB' | 'elevN' | 'elevS' | 'elevE' | 'elevW' | 'elevations4';
 
 export function isSectionOnlyViewport(mode: SheetViewportMode): boolean {
 	return mode === 'section' || mode === 'sectionB';
@@ -25,6 +26,24 @@ export function isPlanAndSectionViewport(mode: SheetViewportMode): boolean {
 
 export function hasSectionViewport(mode: SheetViewportMode): boolean {
 	return isSectionOnlyViewport(mode) || isPlanAndSectionViewport(mode);
+}
+
+export function isElevationViewport(mode: SheetViewportMode): boolean {
+	return mode === 'elevN' || mode === 'elevS' || mode === 'elevE' || mode === 'elevW' || mode === 'elevations4';
+}
+
+export function elevationDirectionForViewport(mode: SheetViewportMode): CardinalDirection | undefined {
+	switch (mode) {
+		case 'elevN': return 'N';
+		case 'elevS': return 'S';
+		case 'elevE': return 'E';
+		case 'elevW': return 'W';
+		default: return undefined;
+	}
+}
+
+export function isPlanOmittedViewport(mode: SheetViewportMode): boolean {
+	return isSectionOnlyViewport(mode) || isElevationViewport(mode);
 }
 
 export interface PaperSizeSpec {
@@ -90,6 +109,13 @@ export interface RectMm {
 	readonly h: number;
 }
 
+export interface ResolvedElevationViewport {
+	readonly direction: CardinalDirection;
+	readonly rect: RectMm;
+	readonly scaleDenominator: number;
+	readonly modelCenter: Point2D;
+}
+
 export interface ResolvedSheetLayout {
 	readonly widthMm: number;
 	readonly heightMm: number;
@@ -97,8 +123,10 @@ export interface ResolvedSheetLayout {
 	readonly border: RectMm;
 	/** Primary scaled model viewport rectangle [mm] (origin bottom-left of paper). */
 	readonly viewport: RectMm;
-	/** Optional scaled Section A-A viewport rectangle [mm] when `viewportMode` includes section. */
+	/** Optional scaled Section viewport rectangle [mm] when `viewportMode` includes section. */
 	readonly sectionViewport?: RectMm;
+	/** Optional scaled Building Elevation viewport(s) [mm] when `viewportMode` is an elevation sheet. */
+	readonly elevationViewports?: readonly ResolvedElevationViewport[];
 	/** Title block rectangle [mm] (bottom-right inside border). */
 	readonly titleBlockRect: RectMm;
 	/** Optional right-hand schedule strip rectangle [mm] above the title block. */
@@ -107,7 +135,7 @@ export interface ResolvedSheetLayout {
 	readonly scaleDenominator: number;
 	/** Model point [mm] placed at the center of `viewport`. */
 	readonly modelCenter: Point2D;
-	/** Resolved scale denominator `N` for the Section A-A viewport. */
+	/** Resolved scale denominator `N` for the Section viewport. */
 	readonly sectionScaleDenominator?: number;
 	/** Section model point [mm] placed at the center of `sectionViewport`. */
 	readonly sectionModelCenter?: Point2D;
@@ -119,6 +147,7 @@ export interface SheetGeometryInput {
 	readonly bounds: Bounds2D | undefined;
 	readonly section?: BuildingSectionProjection;
 	readonly sectionB?: BuildingSectionProjection;
+	readonly elevations?: Readonly<Partial<Record<CardinalDirection, BuildingElevationProjection>>>;
 	readonly unitSystem?: 'si' | 'imperial';
 	readonly gridLines?: readonly (readonly [Point2D, Point2D])[];
 	readonly gridAxes?: readonly StructuralGridAxis[];
@@ -167,6 +196,7 @@ export function resolveSheetLayout(
 	bounds: Bounds2D | undefined,
 	reserveScheduleColumn = false,
 	section?: BuildingSectionProjection,
+	elevations?: Readonly<Partial<Record<CardinalDirection, BuildingElevationProjection>>>,
 ): ResolvedSheetLayout {
 	const [widthMm, heightMm] = paperDimensionsMm(config.paperSize, config.orientation);
 	const marginLeft = 20; // binding margin
@@ -238,12 +268,60 @@ export function resolveSheetLayout(
 		}
 	}
 
+	let elevationViewports: ResolvedElevationViewport[] | undefined;
+	if (isElevationViewport(vpMode) && elevations) {
+		const singleDir = elevationDirectionForViewport(vpMode);
+		if (singleDir && elevations[singleDir]) {
+			const eb = elevationBoundsMm(elevations[singleDir]!);
+			const denom = pickScaleForBounds(config.scale, eb, fullVp);
+			elevationViewports = [{
+				direction: singleDir,
+				rect: fullVp,
+				scaleDenominator: denom,
+				modelCenter: [(eb.minX + eb.maxX) / 2, (eb.minY + eb.maxY) / 2],
+			}];
+			scaleDenominator = denom;
+		} else if (vpMode === 'elevations4') {
+			const gap = 5;
+			const cellW = Math.max(30, (fullVp.w - gap) / 2);
+			const cellH = Math.max(30, (fullVp.h - gap) / 2);
+			const cells: readonly { readonly dir: CardinalDirection; readonly rect: RectMm }[] = [
+				{ dir: 'N', rect: { x: fullVp.x, y: fullVp.y + cellH + gap, w: cellW, h: cellH } },
+				{ dir: 'S', rect: { x: fullVp.x + cellW + gap, y: fullVp.y + cellH + gap, w: cellW, h: cellH } },
+				{ dir: 'E', rect: { x: fullVp.x, y: fullVp.y, w: cellW, h: cellH } },
+				{ dir: 'W', rect: { x: fullVp.x + cellW + gap, y: fullVp.y, w: cellW, h: cellH } },
+			];
+			let sharedDenom = 1;
+			for (const c of cells) {
+				const el = elevations[c.dir];
+				if (el) {
+					sharedDenom = Math.max(sharedDenom, pickScaleForBounds(config.scale, elevationBoundsMm(el), c.rect));
+				}
+			}
+			elevationViewports = [];
+			for (const c of cells) {
+				const el = elevations[c.dir];
+				if (el) {
+					const eb = elevationBoundsMm(el);
+					elevationViewports.push({
+						direction: c.dir,
+						rect: c.rect,
+						scaleDenominator: sharedDenom,
+						modelCenter: [(eb.minX + eb.maxX) / 2, (eb.minY + eb.maxY) / 2],
+					});
+				}
+			}
+			scaleDenominator = sharedDenom;
+		}
+	}
+
 	return {
 		widthMm,
 		heightMm,
 		border,
 		viewport,
 		sectionViewport,
+		elevationViewports,
 		titleBlockRect,
 		scheduleRect,
 		scaleDenominator,
@@ -278,6 +356,17 @@ export function sectionToPaperMm(pt: Point2D, layout: ResolvedSheetLayout): Poin
 	];
 }
 
+/** Projects a Building Elevation point `[uMm, elevationMm]` into paper-space [mm] inside `vp.rect`. */
+export function elevationToPaperMm(pt: Point2D, vp: ResolvedElevationViewport): Point2D {
+	const s = 1 / vp.scaleDenominator;
+	const cx = vp.rect.x + vp.rect.w / 2;
+	const cy = vp.rect.y + vp.rect.h / 2;
+	return [
+		cx + (pt[0] - vp.modelCenter[0]) * s,
+		cy + (pt[1] - vp.modelCenter[1]) * s,
+	];
+}
+
 // ───────────────────────────── Vector PDF 1.4 Exporter ─────────────────────────────
 
 const MM_TO_PT = 72 / 25.4;
@@ -298,7 +387,7 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 	const hasSchedules = geom.showSchedules !== false && !!geom.schedules && (geom.schedules.rooms.length > 0 || geom.schedules.openings.length > 0);
 	const vpMode: SheetViewportMode = config.viewportMode ?? 'plan';
 	const activeSection = (vpMode === 'sectionB' || vpMode === 'plan+sectionB') ? (geom.sectionB ?? geom.section) : geom.section;
-	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules, activeSection);
+	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules, activeSection, geom.elevations);
 	const ops: string[] = [];
 
 	const line = (x1: number, y1: number, x2: number, y2: number) => {
@@ -337,8 +426,8 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 
 	const drawHatch = geom.showHatch !== false;
 
-	// Plan viewport (omitted only in Section-only modes)
-	if (!isSectionOnlyViewport(vpMode)) {
+	// Plan viewport (omitted in Section-only and Elevation modes)
+	if (!isPlanOmittedViewport(vpMode)) {
 		ops.push('0.75 0.78 0.82 RG 0.4 w');
 		rect(layout.viewport, false, true);
 
@@ -694,6 +783,100 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 		ops.push('Q');
 	}
 
+	// Scaled Building Elevation viewport(s) (North / South / East / West or 4-up quad)
+	if (layout.elevationViewports?.length && geom.elevations) {
+		const unitSys = geom.unitSystem ?? 'si';
+		for (let idx = 0; idx < layout.elevationViewports.length; idx++) {
+			const evp = layout.elevationViewports[idx];
+			const elev = geom.elevations[evp.direction];
+			if (!elev) { continue; }
+			const vr = evp.rect;
+			const roofTop = elev.roofElevationMm;
+			const parapetTop = roofTop + elev.parapetHeightMm;
+			const groundY = elev.baseElevationMm - elev.slabThicknessMm;
+
+			ops.push('0.75 0.78 0.82 RG 0.4 w');
+			rect(vr, false, true);
+			ops.push('q');
+			ops.push(`${pt(vr.x)} ${pt(vr.y)} ${pt(vr.w)} ${pt(vr.h)} re W n`);
+
+			for (const gm of elev.gridMarkers) {
+				const gTop = elevationToPaperMm([gm.xMm, parapetTop + 260], evp);
+				const gBot = elevationToPaperMm([gm.xMm, groundY - 120], evp);
+				ops.push('0.55 0.6 0.68 RG 0.25 w [3 1.5 0.8 1.5] 0 d');
+				line(gTop[0], gTop[1] - 2.4, gBot[0], gBot[1]);
+				ops.push('[] 0 d 0.15 0.2 0.28 RG 0.4 w 1 1 1 rg');
+				drawCirclePaper(gTop[0], gTop[1], 2.2, true);
+				ops.push('0.1 0.14 0.2 rg');
+				drawText(gm.label, gTop[0] - gm.label.length * 0.7, gTop[1] - 0.8, 5.2, true);
+			}
+
+			const glA = elevationToPaperMm([elev.uMinMm - 400, groundY], evp);
+			const glB = elevationToPaperMm([elev.uMaxMm + 400, groundY], evp);
+			ops.push('0.12 0.16 0.24 RG 0.9 w');
+			line(glA[0], glA[1], glB[0], glB[1]);
+
+			const maxDepth = Math.max(1, ...elev.wallFaces.map(w => w.depthMm));
+			for (const wf of elev.wallFaces) {
+				const a = elevationToPaperMm([wf.uLeftMm, wf.baseMm], evp);
+				const b = elevationToPaperMm([wf.uRightMm, wf.topMm], evp);
+				const shade = 0.97 - Math.min(0.10, (wf.depthMm / maxDepth) * 0.09);
+				ops.push(`${shade.toFixed(2)} ${shade.toFixed(2)} ${(shade + 0.01).toFixed(2)} rg 0.1 0.14 0.2 RG 0.55 w`);
+				rect({ x: a[0], y: a[1], w: b[0] - a[0], h: b[1] - a[1] }, true, true);
+			}
+
+			for (const sb of elev.slabBands) {
+				const sA = elevationToPaperMm([sb.uMinMm, sb.topMm], evp);
+				const sB = elevationToPaperMm([sb.uMaxMm, sb.topMm], evp);
+				ops.push('0.35 0.42 0.52 RG 0.35 w');
+				line(sA[0], sA[1], sB[0], sB[1]);
+				if (sb.isRoof) {
+					const pA = elevationToPaperMm([sb.uMinMm, sb.topMm], evp);
+					const pB = elevationToPaperMm([sb.uMaxMm, parapetTop], evp);
+					ops.push('0.94 0.95 0.97 rg 0.1 0.14 0.2 RG 0.6 w');
+					rect({ x: pA[0], y: pA[1], w: pB[0] - pA[0], h: pB[1] - pA[1] }, true, true);
+				}
+			}
+
+			for (const op of elev.openings) {
+				const a = elevationToPaperMm([op.uLeftMm, op.sillMm], evp);
+				const b = elevationToPaperMm([op.uRightMm, op.headMm], evp);
+				const ow = b[0] - a[0];
+				const oh = b[1] - a[1];
+				if (op.kind === 'door') {
+					ops.push('0.97 0.93 0.87 rg 0.55 0.32 0.12 RG 0.55 w');
+					rect({ x: a[0], y: a[1], w: ow, h: oh }, true, true);
+					ops.push('0.55 0.32 0.12 RG 0.3 w [1.8 1.2] 0 d');
+					line(a[0], a[1], a[0] + ow, a[1] + oh * 0.5);
+					line(a[0] + ow, a[1] + oh * 0.5, a[0], a[1] + oh);
+					ops.push('[] 0 d');
+				} else {
+					ops.push('0.86 0.95 0.99 rg 0.08 0.42 0.65 RG 0.55 w');
+					rect({ x: a[0], y: a[1], w: ow, h: oh }, true, true);
+					ops.push('0.08 0.42 0.65 RG 0.3 w');
+					line((a[0] + b[0]) / 2, a[1], (a[0] + b[0]) / 2, b[1]);
+					line(a[0] - 0.5, a[1], b[0] + 0.5, a[1]);
+				}
+			}
+
+			for (const d of elev.datums) {
+				const dL = elevationToPaperMm([elev.uMinMm - 750, d.elevationMm], evp);
+				const dR = elevationToPaperMm([elev.uMinMm - 40, d.elevationMm], evp);
+				ops.push('0.45 0.52 0.62 RG 0.25 w [2 1.2] 0 d');
+				line(dL[0], dL[1], dR[0], dR[1]);
+				ops.push('[] 0 d 0.15 0.2 0.28 rg');
+				drawText(`${d.label} +${(d.elevationMm / 1000).toFixed(2)}m`, dL[0], dL[1] + 0.9, 4.6, true);
+			}
+
+			ops.push('0.1 0.14 0.2 rg');
+			const prefix = layout.elevationViewports.length > 1 ? `${idx + 1}  ` : '';
+			drawText(`${prefix}${elev.label} (${elev.sheetRef})  -  SCALE 1:${evp.scaleDenominator}`, vr.x + 3, vr.y + 2.5, 6.4, true);
+			const spanLbl = formatLengthMm(elev.spanMm, unitSys);
+			drawText(`SPAN ${spanLbl}`, vr.x + vr.w - 28, vr.y + 2.5, 5.2, false);
+			ops.push('Q');
+		}
+	}
+
 	// Automatic Room Area Schedule & Door/Window Schedule tables (right-hand column above title block)
 	if (hasSchedules && layout.scheduleRect && geom.schedules) {
 		const ascii = (s: string) => s.replace(/²/g, '2').replace(/×/g, 'x');
@@ -838,7 +1021,7 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 	const hasSchedules = geom.showSchedules !== false && !!geom.schedules && (geom.schedules.rooms.length > 0 || geom.schedules.openings.length > 0);
 	const vpMode: SheetViewportMode = config.viewportMode ?? 'plan';
 	const activeSection = (vpMode === 'sectionB' || vpMode === 'plan+sectionB') ? (geom.sectionB ?? geom.section) : geom.section;
-	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules, activeSection);
+	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules, activeSection, geom.elevations);
 	const out: string[] = [];
 	const push = (code: number, value: string | number) => {
 		out.push(String(code), String(value));
@@ -900,6 +1083,9 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 		['A-ANNO-SYMB', 6],
 		['A-ANNO-SCHD', 7],
 		['A-ANNO-TBLK', 7],
+		['A-ELEV-WALL', 7],
+		['A-ELEV-SLAB', 8],
+		['A-ELEV-OPEN', 4],
 	];
 	push(70, layers.length);
 	for (const [name, color] of layers) {
@@ -918,11 +1104,14 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 
 	// Sheet border & title block
 	dxfRect('A-ANNO-TBLK', layout.border);
-	if (!isSectionOnlyViewport(vpMode)) {
+	if (!isPlanOmittedViewport(vpMode)) {
 		dxfRect('A-ANNO-TBLK', layout.viewport);
 	}
 	if (layout.sectionViewport && hasSectionViewport(vpMode)) {
 		dxfRect('A-ANNO-TBLK', layout.sectionViewport);
+	}
+	for (const evp of layout.elevationViewports ?? []) {
+		dxfRect('A-ANNO-TBLK', evp.rect);
 	}
 	dxfRect('A-ANNO-TBLK', layout.titleBlockRect);
 
@@ -943,7 +1132,7 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 		push(40, r.toFixed(2));
 	};
 
-	if (!isSectionOnlyViewport(vpMode)) {
+	if (!isPlanOmittedViewport(vpMode)) {
 	// Grids
 	for (const [a, b] of geom.gridLines ?? []) {
 		const pa = modelToPaperMm(a, layout);
@@ -1122,6 +1311,53 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 			dxfText('A-ANNO-DIMS', dL[0] + 0.5, dL[1] + 0.6, 1.6, dLabel);
 		}
 		dxfText('A-ANNO-TEXT', svp.x + 3, svp.y + 2.5, 2.4, `${sec.label} - SCALE 1:${secDenom}`);
+	}
+
+	// Scaled Building Elevation DXF entities (A-ELEV-WALL, A-ELEV-SLAB, A-ELEV-OPEN)
+	if (layout.elevationViewports?.length && geom.elevations) {
+		for (const evp of layout.elevationViewports) {
+			const elev = geom.elevations[evp.direction];
+			if (!elev) { continue; }
+			const vr = evp.rect;
+			const parapetTop = elev.roofElevationMm + elev.parapetHeightMm;
+			const groundY = elev.baseElevationMm - elev.slabThicknessMm;
+			const dxfElevRect = (layer: string, u1: number, u2: number, z1: number, z2: number) => {
+				const a = elevationToPaperMm([u1, z1], evp);
+				const b = elevationToPaperMm([u2, z2], evp);
+				dxfRect(layer, { x: a[0], y: a[1], w: b[0] - a[0], h: b[1] - a[1] });
+			};
+			const glA = elevationToPaperMm([elev.uMinMm - 400, groundY], evp);
+			const glB = elevationToPaperMm([elev.uMaxMm + 400, groundY], evp);
+			dxfLine('A-ELEV-SLAB', glA[0], glA[1], glB[0], glB[1]);
+			for (const wf of elev.wallFaces) {
+				dxfElevRect('A-ELEV-WALL', wf.uLeftMm, wf.uRightMm, wf.baseMm, wf.topMm);
+			}
+			for (const sb of elev.slabBands) {
+				const sA = elevationToPaperMm([sb.uMinMm, sb.topMm], evp);
+				const sB = elevationToPaperMm([sb.uMaxMm, sb.topMm], evp);
+				dxfLine('A-ELEV-SLAB', sA[0], sA[1], sB[0], sB[1]);
+				if (sb.isRoof) {
+					dxfElevRect('A-ELEV-WALL', sb.uMinMm, sb.uMaxMm, sb.topMm, parapetTop);
+				}
+			}
+			for (const op of elev.openings) {
+				dxfElevRect('A-ELEV-OPEN', op.uLeftMm, op.uRightMm, op.sillMm, op.headMm);
+			}
+			for (const gm of elev.gridMarkers) {
+				const gTop = elevationToPaperMm([gm.xMm, parapetTop + 260], evp);
+				const gBot = elevationToPaperMm([gm.xMm, groundY - 120], evp);
+				dxfLine('A-ANNO-GRID', gTop[0], gTop[1] - 2.2, gBot[0], gBot[1]);
+				dxfCircle('A-ANNO-GRID', gTop[0], gTop[1], 2.2);
+				dxfText('A-ANNO-GRID', gTop[0] - 0.9, gTop[1] - 0.9, 1.8, gm.label);
+			}
+			for (const d of elev.datums) {
+				const dL = elevationToPaperMm([elev.uMinMm - 750, d.elevationMm], evp);
+				const dR = elevationToPaperMm([elev.uMinMm - 40, d.elevationMm], evp);
+				dxfLine('A-ANNO-DIMS', dL[0], dL[1], dR[0], dR[1]);
+				dxfText('A-ANNO-DIMS', dL[0], dL[1] + 0.8, 1.6, `${d.label} +${(d.elevationMm / 1000).toFixed(2)}m`);
+			}
+			dxfText('A-ANNO-TEXT', vr.x + 3, vr.y + 2.5, 2.4, `${elev.label} (${elev.sheetRef}) - SCALE 1:${evp.scaleDenominator}`);
+		}
 	}
 
 	// Automatic Room Area & Door/Window Schedule tables in DXF (A-ANNO-SCHD)

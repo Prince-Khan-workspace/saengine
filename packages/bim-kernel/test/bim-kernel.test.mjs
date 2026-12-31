@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
 	buildAutoDimensionChains,
+	buildBuildingElevation,
 	buildBuildingSection,
+	buildMultiStoryBuildingElevation,
 	buildMultiStoryBuildingSection,
 	buildDefaultCalloutMarkers,
 	buildSheetSchedules,
@@ -536,4 +538,65 @@ test('vertical Section B-B callout, slicing, CAD alias, and Paper Space PDF/DXF 
 	);
 	assert.ok(dxf.includes('A-SECT-WALL'));
 	assert.ok(dxf.includes('SECTION B-B'));
+});
+
+test('Building Elevations (N/S/E/W) project multi-story facades, openings, grids, CAD aliases, and PDF/DXF sheets', () => {
+	const walls = [
+		{ id: 'W_S', type: 'W250', base: 'GF', path: [[0, 0], [6000, 0]] },
+		{ id: 'W_E', type: 'W250', base: 'GF', path: [[6000, 0], [6000, 4000]] },
+		{ id: 'W_N', type: 'W250', base: 'GF', path: [[6000, 4000], [0, 4000]] },
+		{ id: 'W_W', type: 'W250', base: 'GF', path: [[0, 4000], [0, 0]] },
+	];
+	const doors = [{ id: 'D1', type: 'D900', wall: 'W_S', offset: 3000 }];
+	const windows = [{ id: 'WIN1', type: 'WIN1200', wall: 'W_E', offset: 2000, sill: 900 }];
+	const graph = buildWallGraph(walls, wallTypes);
+	const resolved = resolveOpenings(graph, doors, windows, doorTypes, windowTypes);
+	const bounds = { minX: 0, minY: 0, maxX: 6000, maxY: 4000 };
+	const grids = buildStructuralGridBubbles(graph, bounds);
+
+	const stories = [
+		{ id: 'GF', name: 'GF', elevationMm: 0, heightMm: 3000, graph, openings: resolved.openings },
+		{ id: 'L2', name: 'L2', elevationMm: 3000, heightMm: 3000, graph, openings: resolved.openings },
+	];
+	const elevN = buildMultiStoryBuildingElevation(stories, bounds, 'N', grids);
+	const elevS = buildMultiStoryBuildingElevation(stories, bounds, 'S', grids);
+	const elevE = buildMultiStoryBuildingElevation(stories, bounds, 'E', grids);
+	const elevW = buildMultiStoryBuildingElevation(stories, bounds, 'W', grids);
+
+	assert.equal(elevN.label, 'NORTH ELEVATION');
+	assert.equal(elevN.sheetRef, 'A-201');
+	assert.equal(elevS.storyCount, 2);
+	assert.deepEqual(elevS.gridMarkers.map(g => g.label), ['A', 'B']);
+	assert.deepEqual(elevN.gridMarkers.map(g => g.label), ['B', 'A']);
+	assert.deepEqual(elevE.gridMarkers.map(g => g.label), ['1', '2']);
+	assert.deepEqual(elevW.gridMarkers.map(g => g.label), ['2', '1']);
+	assert.ok(elevS.openings.some(o => o.id === 'D1'));
+	assert.ok(elevE.openings.some(o => o.id === 'WIN1'));
+
+	assert.deepEqual(parseCadCommand('NORTH'), { kind: 'action', action: 'elevN' });
+	assert.deepEqual(parseCadCommand('ELEVS'), { kind: 'action', action: 'elevS' });
+	assert.deepEqual(parseCadCommand('EAST'), { kind: 'action', action: 'elevE' });
+	assert.deepEqual(parseCadCommand('ELEVW'), { kind: 'action', action: 'elevW' });
+
+	const elevations = { N: elevN, S: elevS, E: elevE, W: elevW };
+	const miteredWalls = computeMiteredWalls(graph, resolved.cutoutsBySegment);
+	const pdfQuad = new TextDecoder('latin1').decode(exportSheetToPdf(
+		{ ...DEFAULT_SHEET_CONFIG, viewportMode: 'elevations4' },
+		{ miteredWalls, openings: resolved.openings, bounds, elevations },
+	));
+	assert.ok(pdfQuad.includes('NORTH ELEVATION'));
+	assert.ok(pdfQuad.includes('SOUTH ELEVATION'));
+	assert.ok(pdfQuad.includes('EAST ELEVATION'));
+	assert.ok(pdfQuad.includes('WEST ELEVATION'));
+
+	const dxfSingle = exportSheetToDxf(
+		{ ...DEFAULT_SHEET_CONFIG, viewportMode: 'elevS' },
+		{ miteredWalls, openings: resolved.openings, bounds, elevations },
+	);
+	assert.ok(dxfSingle.includes('A-ELEV-WALL'));
+	assert.ok(dxfSingle.includes('A-ELEV-OPEN'));
+	assert.ok(dxfSingle.includes('SOUTH ELEVATION'));
+
+	const singleStory = buildBuildingElevation(graph, resolved.openings, bounds, 3000, 'S', grids);
+	assert.equal(singleStory.storyCount, 1);
 });

@@ -26,6 +26,10 @@ export type ArchBarAction =
 	| 'toggleElevation'
 	| 'toggleSection'
 	| 'toggleSectionB'
+	| 'elevN'
+	| 'elevS'
+	| 'elevE'
+	| 'elevW'
 	| 'toggle3d'
 	| 'undo'
 	| 'redo'
@@ -92,6 +96,14 @@ const ACTION_ALIASES: Readonly<Record<string, ArchBarAction>> = {
 	secb: 'toggleSectionB',
 	sectionb: 'toggleSectionB',
 	bb: 'toggleSectionB',
+	elevn: 'elevN',
+	north: 'elevN',
+	elevs: 'elevS',
+	south: 'elevS',
+	eleve: 'elevE',
+	east: 'elevE',
+	elevw: 'elevW',
+	west: 'elevW',
 	'3d': 'toggle3d',
 	split: 'toggle3d',
 	u: 'undo',

@@ -5,8 +5,10 @@
 
 import type {
 	AutoDimensionItem,
+	BuildingElevationProjection,
 	BuildingSectionProjection,
 	CalloutMarker,
+	CardinalDirection,
 	DetectedRoom,
 	MiteredWallSegment,
 	StructuralGridAxis,
@@ -48,8 +50,9 @@ export interface OverlayDrawing {
 
 export interface GripHandle {
 	readonly id: string;
-	readonly kind: 'wallNode' | 'wallOffset' | 'openingSlide' | 'openingFlip' | 'elevSill' | 'elevSlide' | 'sectionCut' | 'sectionCutB';
+	readonly kind: 'wallNode' | 'wallOffset' | 'openingSlide' | 'openingFlip' | 'elevSill' | 'elevSlide' | 'sectionCut' | 'sectionCutB' | 'elevCallout';
 	readonly targetId: string;
+	readonly direction?: CardinalDirection;
 	readonly openingKind?: 'door' | 'window';
 	readonly wallId?: string;
 	readonly screen: Point2D;
@@ -506,22 +509,34 @@ function drawGrips(
 		}
 	}
 
-	// Draggable Section A-A (horizontal) and Section B-B (vertical) cut-line handles
+	// Draggable Section A-A / B-B cut-line handles & clickable N/S/E/W Elevation callout markers
 	if (data.callouts?.length) {
-		for (const secCallout of data.callouts) {
-			if (secCallout.kind !== 'section' || !secCallout.cutStart || !secCallout.cutEnd) {
+		for (const c of data.callouts) {
+			if (c.kind === 'elevation' && (c.label === 'N' || c.label === 'S' || c.label === 'E' || c.label === 'W')) {
+				grips.push({
+					id: `grip:elevCallout:${c.label}`,
+					kind: 'elevCallout',
+					targetId: c.id,
+					direction: c.label,
+					screen: cam.toScreen(c.center),
+					world: c.center,
+					radiusPx: 15,
+				});
 				continue;
 			}
-			const isB = secCallout.id === 'callout:section:B';
+			if (c.kind !== 'section' || !c.cutStart || !c.cutEnd) {
+				continue;
+			}
+			const isB = c.id === 'callout:section:B';
 			const kind = isB ? 'sectionCutB' : 'sectionCut';
 			const prefix = isB ? 'grip:sectionCutB' : 'grip:sectionCut';
 			const midWorld: Point2D = isB
-				? [secCallout.cutStart[0], (secCallout.cutStart[1] + secCallout.cutEnd[1]) / 2]
-				: [(secCallout.cutStart[0] + secCallout.cutEnd[0]) / 2, secCallout.cutStart[1]];
+				? [c.cutStart[0], (c.cutStart[1] + c.cutEnd[1]) / 2]
+				: [(c.cutStart[0] + c.cutEnd[0]) / 2, c.cutStart[1]];
 			grips.push({
 				id: `${prefix}:mid`,
 				kind,
-				targetId: secCallout.id,
+				targetId: c.id,
 				screen: cam.toScreen(midWorld),
 				world: midWorld,
 				radiusPx: 9,
@@ -529,18 +544,18 @@ function drawGrips(
 			grips.push({
 				id: `${prefix}:head1`,
 				kind,
-				targetId: secCallout.id,
-				screen: cam.toScreen(secCallout.center),
-				world: secCallout.center,
+				targetId: c.id,
+				screen: cam.toScreen(c.center),
+				world: c.center,
 				radiusPx: 14,
 			});
-			if (secCallout.secondaryCenter) {
+			if (c.secondaryCenter) {
 				grips.push({
 					id: `${prefix}:head2`,
 					kind,
-					targetId: secCallout.id,
-					screen: cam.toScreen(secCallout.secondaryCenter),
-					world: secCallout.secondaryCenter,
+					targetId: c.id,
+					screen: cam.toScreen(c.secondaryCenter),
+					world: c.secondaryCenter,
 					radiusPx: 14,
 				});
 			}
@@ -555,7 +570,15 @@ function drawGrips(
 		ctx.strokeStyle = theme.gripStroke;
 		ctx.lineWidth = 1.75;
 
-		if (g.kind === 'sectionCut' || g.kind === 'sectionCutB') {
+		if (g.kind === 'elevCallout') {
+			if (hovered) {
+				ctx.strokeStyle = theme.gripHoverFill;
+				ctx.lineWidth = 2.4;
+				ctx.beginPath();
+				ctx.arc(gx, gy, g.radiusPx + 2, 0, Math.PI * 2);
+				ctx.stroke();
+			}
+		} else if (g.kind === 'sectionCut' || g.kind === 'sectionCutB') {
 			if (g.id.endsWith(':mid')) {
 				ctx.fillStyle = hovered ? theme.gripHoverFill : theme.background;
 				ctx.strokeStyle = hovered ? theme.gripStroke : theme.wallStroke;
@@ -1410,5 +1433,221 @@ export function renderSectionFrame(
 	ctx.textAlign = 'center';
 	ctx.textBaseline = 'top';
 	ctx.fillText(formatLengthMm(section.spanMm, unitSystem), (dimX1 + dimX2) / 2, dimY + 5);
+	ctx.restore();
+}
+
+/** Renders a live 2D Exterior Building Elevation (North / South / East / West) with depth-shaded facades, openings, slabs, parapets, datums, and grid bubbles. */
+export function renderBuildingElevationFrame(
+	ctx: CanvasRenderingContext2D,
+	widthPx: number,
+	heightPx: number,
+	elevation: BuildingElevationProjection,
+	theme: ArchPlannerTheme,
+	unitSystem: 'si' | 'imperial' = 'si',
+): void {
+	ctx.fillStyle = theme.elevationBg;
+	ctx.fillRect(0, 0, widthPx, heightPx);
+
+	const padLeft = 118;
+	const padRight = 48;
+	const padTop = 74;
+	const padBottom = 56;
+	const availW = Math.max(80, widthPx - padLeft - padRight);
+	const availH = Math.max(80, heightPx - padTop - padBottom);
+
+	const roofTopMm = elevation.roofElevationMm;
+	const parapetTopMm = roofTopMm + elevation.parapetHeightMm;
+	const groundYMm = elevation.baseElevationMm - elevation.slabThicknessMm;
+
+	const worldMinU = elevation.uMinMm - 400;
+	const worldMaxU = elevation.uMaxMm + 400;
+	const worldMinZ = groundYMm - 260;
+	const worldMaxZ = parapetTopMm + 300;
+	const worldW = Math.max(1000, worldMaxU - worldMinU);
+	const worldH = Math.max(1000, worldMaxZ - worldMinZ);
+
+	const scale = Math.min(availW / worldW, availH / worldH);
+	const originX = padLeft + (availW - worldW * scale) / 2 - worldMinU * scale;
+	const originY = padTop + (availH + worldH * scale) / 2 + worldMinZ * scale;
+	const toScreen = (uMm: number, zMm: number): Point2D => [originX + uMm * scale, originY - zMm * scale];
+
+	// Header
+	ctx.fillStyle = theme.roomText;
+	ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+	ctx.textAlign = 'center';
+	ctx.textBaseline = 'top';
+	const storyTag = elevation.storyCount > 1 ? `${elevation.storyCount} Stories, ${elevation.sheetRef}` : elevation.sheetRef;
+	ctx.fillText(
+		`${elevation.label} (${storyTag}) — Span ${formatLengthMm(elevation.spanMm, unitSystem)} × Height ${formatLengthMm(elevation.totalHeightMm, unitSystem)}`,
+		widthPx / 2,
+		14,
+	);
+
+	// Structural grid bubbles on top
+	const [, gridTopY] = toScreen(elevation.uMinMm, parapetTopMm + 220);
+	const [, gridBotY] = toScreen(elevation.uMinMm, groundYMm - 140);
+	for (const gm of elevation.gridMarkers) {
+		const [gx] = toScreen(gm.xMm, 0);
+		ctx.save();
+		ctx.strokeStyle = theme.roomSubtext;
+		ctx.globalAlpha = 0.42;
+		ctx.lineWidth = 0.9;
+		ctx.setLineDash([8, 4, 2, 4]);
+		ctx.beginPath();
+		ctx.moveTo(gx, gridTopY + 12);
+		ctx.lineTo(gx, gridBotY);
+		ctx.stroke();
+		ctx.setLineDash([]);
+		ctx.globalAlpha = 0.95;
+		ctx.fillStyle = theme.background;
+		ctx.strokeStyle = theme.wallStroke;
+		ctx.lineWidth = 1.25;
+		ctx.beginPath();
+		ctx.arc(gx, gridTopY, 11, 0, Math.PI * 2);
+		ctx.fill();
+		ctx.stroke();
+		ctx.fillStyle = theme.roomText;
+		ctx.font = '700 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+		ctx.textAlign = 'center';
+		ctx.textBaseline = 'middle';
+		ctx.fillText(gm.label, gx, gridTopY + 0.5);
+		ctx.restore();
+	}
+
+	// Elevation datum levels on left
+	const [datumX] = toScreen(elevation.uMinMm - 320, 0);
+	const [rightExtX] = toScreen(elevation.uMaxMm + 240, 0);
+	for (const dm of elevation.datums) {
+		const [, dy] = toScreen(0, dm.elevationMm);
+		ctx.save();
+		ctx.strokeStyle = theme.roomSubtext;
+		ctx.globalAlpha = 0.4;
+		ctx.lineWidth = 0.85;
+		ctx.setLineDash([6, 4]);
+		ctx.beginPath();
+		ctx.moveTo(datumX, dy);
+		ctx.lineTo(rightExtX, dy);
+		ctx.stroke();
+		ctx.setLineDash([]);
+		ctx.globalAlpha = 0.95;
+		ctx.fillStyle = theme.roomText;
+		ctx.font = '600 9.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+		ctx.textAlign = 'right';
+		ctx.textBaseline = 'middle';
+		ctx.fillText(`${dm.label} +${(dm.elevationMm / 1000).toFixed(2)}m`, datumX - 6, dy);
+		ctx.restore();
+	}
+
+	// Ground line
+	const [gL, gY] = toScreen(elevation.uMinMm - 350, groundYMm);
+	const [gR] = toScreen(elevation.uMaxMm + 350, groundYMm);
+	ctx.save();
+	ctx.strokeStyle = theme.wallStroke;
+	ctx.lineWidth = 2.4;
+	ctx.beginPath();
+	ctx.moveTo(gL, gY);
+	ctx.lineTo(gR, gY);
+	ctx.stroke();
+	ctx.restore();
+
+	// Exterior wall faces (back-to-front with subtle depth attenuation)
+	const maxDepth = Math.max(1, ...elevation.wallFaces.map(w => w.depthMm));
+	for (const wf of elevation.wallFaces) {
+		const [x1, yTop] = toScreen(wf.uLeftMm, wf.topMm);
+		const [x2, yBot] = toScreen(wf.uRightMm, wf.baseMm);
+		ctx.save();
+		ctx.fillStyle = theme.wallFinishFill;
+		ctx.globalAlpha = 0.96 - Math.min(0.28, (wf.depthMm / maxDepth) * 0.25);
+		ctx.fillRect(x1, yTop, x2 - x1, yBot - yTop);
+		ctx.globalAlpha = 0.95;
+		ctx.strokeStyle = theme.wallStroke;
+		ctx.lineWidth = wf.depthMm < 150 ? 1.8 : 1.1;
+		ctx.strokeRect(x1, yTop, x2 - x1, yBot - yTop);
+		ctx.restore();
+	}
+
+	// Floor slab bands & roof parapet coping
+	for (const sb of elevation.slabBands) {
+		const [sx1, sy] = toScreen(sb.uMinMm, sb.topMm);
+		const [sx2] = toScreen(sb.uMaxMm, sb.topMm);
+		ctx.save();
+		ctx.strokeStyle = theme.wallStroke;
+		ctx.globalAlpha = 0.5;
+		ctx.lineWidth = 1.0;
+		ctx.beginPath();
+		ctx.moveTo(sx1, sy);
+		ctx.lineTo(sx2, sy);
+		ctx.stroke();
+		if (sb.isRoof) {
+			const [px1, pyTop] = toScreen(sb.uMinMm, parapetTopMm);
+			const [px2, pyBot] = toScreen(sb.uMaxMm, sb.topMm);
+			ctx.globalAlpha = 0.95;
+			ctx.fillStyle = theme.wallCoreFill;
+			ctx.strokeStyle = theme.wallStroke;
+			ctx.lineWidth = 1.8;
+			ctx.fillRect(px1, pyTop, px2 - px1, pyBot - pyTop);
+			ctx.strokeRect(px1, pyTop, px2 - px1, pyBot - pyTop);
+		}
+		ctx.restore();
+	}
+
+	// Projected exterior doors & windows
+	for (const op of elevation.openings) {
+		const [ox1, oyTop] = toScreen(op.uLeftMm, op.headMm);
+		const [ox2, oyBot] = toScreen(op.uRightMm, op.sillMm);
+		const ow = Math.max(4, ox2 - ox1);
+		const oh = Math.max(4, oyBot - oyTop);
+		ctx.save();
+		ctx.fillStyle = op.kind === 'window' ? theme.windowGlass : theme.wallFinishFill;
+		ctx.strokeStyle = op.kind === 'window' ? theme.windowStroke : theme.doorStroke;
+		ctx.lineWidth = 1.5;
+		ctx.fillRect(ox1, oyTop, ow, oh);
+		ctx.strokeRect(ox1, oyTop, ow, oh);
+		if (op.kind === 'window' && ow >= 12) {
+			ctx.beginPath();
+			ctx.moveTo(ox1 + ow / 2, oyTop);
+			ctx.lineTo(ox1 + ow / 2, oyBot);
+			ctx.moveTo(ox1 - 3, oyBot);
+			ctx.lineTo(ox2 + 3, oyBot);
+			ctx.stroke();
+		} else if (op.kind === 'door' && ow >= 12) {
+			ctx.setLineDash([4, 3]);
+			ctx.lineWidth = 0.9;
+			ctx.beginPath();
+			ctx.moveTo(ox1, oyTop);
+			ctx.lineTo(ox2, oyTop + oh / 2);
+			ctx.lineTo(ox1, oyBot);
+			ctx.stroke();
+			ctx.setLineDash([]);
+		}
+		if (ow >= 24) {
+			ctx.fillStyle = theme.roomText;
+			ctx.font = '600 9.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+			ctx.textAlign = 'center';
+			ctx.textBaseline = 'middle';
+			ctx.fillText(op.id, ox1 + ow / 2, oyTop + oh / 2);
+		}
+		ctx.restore();
+	}
+
+	// Overall span dimension at bottom
+	const [dimX1, dimY] = toScreen(elevation.uMinMm, groundYMm - 190);
+	const [dimX2] = toScreen(elevation.uMaxMm, groundYMm - 190);
+	ctx.save();
+	ctx.strokeStyle = theme.roomSubtext;
+	ctx.lineWidth = 1;
+	ctx.beginPath();
+	ctx.moveTo(dimX1, dimY);
+	ctx.lineTo(dimX2, dimY);
+	ctx.moveTo(dimX1 - 4, dimY + 4);
+	ctx.lineTo(dimX1 + 4, dimY - 4);
+	ctx.moveTo(dimX2 - 4, dimY + 4);
+	ctx.lineTo(dimX2 + 4, dimY - 4);
+	ctx.stroke();
+	ctx.fillStyle = theme.roomText;
+	ctx.font = '600 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+	ctx.textAlign = 'center';
+	ctx.textBaseline = 'top';
+	ctx.fillText(formatLengthMm(elevation.spanMm, unitSystem), (dimX1 + dimX2) / 2, dimY + 5);
 	ctx.restore();
 }
