@@ -406,8 +406,10 @@
 	position: absolute;
 	top: 8px;
 	left: 8px;
+	max-width: calc(100% - 16px);
 	z-index: 6;
 	align-items: center;
+	flex-wrap: wrap;
 	gap: 6px;
 	padding: 4px 8px;
 	border-radius: 4px;
@@ -430,6 +432,35 @@
 	color: var(--vscode-dropdown-foreground, var(--vscode-foreground));
 	font-size: 11px;
 	outline: none;
+}
+
+.saengine-architecture .cad-sheet-field {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.saengine-architecture .cad-sheet-field-label {
+	color: var(--vscode-descriptionForeground, #9ca3af);
+	font-size: 10px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.saengine-architecture .cad-sheet-input {
+	height: 22px;
+	padding: 0 5px;
+	border-radius: 3px;
+	border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.35));
+	background: var(--vscode-input-background, #1e1e1e);
+	color: var(--vscode-input-foreground, var(--vscode-foreground));
+	font-size: 11px;
+	outline: none;
+	box-sizing: border-box;
+}
+
+.saengine-architecture .cad-sheet-input:focus {
+	border-color: var(--vscode-focusBorder, #38bdf8);
 }
 
 

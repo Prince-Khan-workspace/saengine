@@ -220,6 +220,10 @@ export class ArchitectureEditor extends EditorPane {
 	private host3d!: HTMLElement;
 	private storyScopeBtn!: HTMLButtonElement;
 	private sheetBar!: HTMLElement;
+	private sheetProjectInput!: HTMLInputElement;
+	private sheetTitleInput!: HTMLInputElement;
+	private sheetNumberInput!: HTMLInputElement;
+	private sheetRevInput!: HTMLInputElement;
 	private cadBar!: ArchCadBar;
 	private message!: HTMLElement;
 	private storyControl!: RibbonSelectModel;
@@ -485,7 +489,38 @@ export class ArchitectureEditor extends EditorPane {
 				viewportMode: mode,
 				titleBlock: prev ? { ...prev.titleBlock, sheetTitle, sheetNumber } : undefined,
 			});
+			this.syncSheetTitleInputs();
 		}));
+
+		const updateTitleField = (patch: Partial<{ projectName: string; sheetTitle: string; sheetNumber: string; revision: string }>) => {
+			if (!this.editor) {
+				return;
+			}
+			const prev = this.editor.getSheetConfig();
+			this.editor.setSheetConfig({
+				titleBlock: { ...prev.titleBlock, ...patch },
+			});
+		};
+		const makeTextField = (label: string, widthPx: number, placeholder: string, onInput: (value: string) => void): HTMLInputElement => {
+			const wrap = append(bar, $('label.cad-sheet-field'));
+			const lbl = append(wrap, $('span.cad-sheet-field-label'));
+			lbl.textContent = label;
+			const input = append(wrap, $('input.cad-sheet-input')) as HTMLInputElement;
+			input.type = 'text';
+			input.placeholder = placeholder;
+			input.style.width = `${widthPx}px`;
+			this._register(addDisposableListener(input, EventType.KEY_DOWN, (e: KeyboardEvent) => {
+				e.stopPropagation();
+			}));
+			this._register(addDisposableListener(input, EventType.INPUT, () => {
+				onInput(input.value);
+			}));
+			return input;
+		};
+		this.sheetProjectInput = makeTextField(localize('archSheet.project', "Project"), 136, 'SAENGINE PROJECT', v => updateTitleField({ projectName: v }));
+		this.sheetTitleInput = makeTextField(localize('archSheet.title', "Title"), 158, 'ARCHITECTURAL FLOOR PLAN', v => updateTitleField({ sheetTitle: v }));
+		this.sheetNumberInput = makeTextField(localize('archSheet.number', "Sheet #"), 64, 'A-101', v => updateTitleField({ sheetNumber: v }));
+		this.sheetRevInput = makeTextField(localize('archSheet.revision', "Rev"), 40, '01', v => updateTitleField({ revision: v }));
 
 		const makeBtn = (label: string, onClick: () => void) => {
 			const btn = append(bar, $('button.cad-3d-btn')) as HTMLButtonElement;
@@ -496,6 +531,25 @@ export class ArchitectureEditor extends EditorPane {
 		makeBtn(localize('archSheet.exportPdf', "Plot PDF"), () => void this.exportSheetPdf());
 		makeBtn(localize('archSheet.exportDxf', "Export DXF"), () => void this.exportSheetDxf());
 		makeBtn(localize('archSheet.close', "Back to Plan"), () => this.toggleSheetMode());
+	}
+
+	private syncSheetTitleInputs(): void {
+		const tb = this.editor?.getSheetConfig().titleBlock;
+		if (!tb) {
+			return;
+		}
+		if (this.sheetProjectInput) {
+			this.sheetProjectInput.value = tb.projectName;
+		}
+		if (this.sheetTitleInput) {
+			this.sheetTitleInput.value = tb.sheetTitle;
+		}
+		if (this.sheetNumberInput) {
+			this.sheetNumberInput.value = tb.sheetNumber;
+		}
+		if (this.sheetRevInput) {
+			this.sheetRevInput.value = tb.revision;
+		}
 	}
 
 	private registerSplitSash(): void {
@@ -1622,12 +1676,14 @@ export class ArchitectureEditor extends EditorPane {
 				},
 			});
 			this.editor.setMode('sheet');
+			this.syncSheetTitleInputs();
 			this.sheetBar?.classList.add('visible');
 			this.sheetModeAction.label = localize('arch.viewPlan', "2D Plan");
 			this.viewModeAction.label = localize('arch.viewElevation', "Wall Elevation");
 			this.sectionModeAction.label = localize('arch.viewSection', "Section A-A");
 			this.sectionBModeAction.label = localize('arch.viewSectionB', "Section B-B");
-			this.setNotice(localize('arch.sheetHint', "Paper Space sheet preview: choose paper size and scale, then click Plot PDF or Export DXF."));
+			this.buildingElevAction.label = localize('arch.viewBuildingElev', "Elevations (N/S/E/W)");
+			this.setNotice(localize('arch.sheetHint', "Paper Space sheet preview: choose paper size, scale, or title block fields, then click Plot PDF or Export DXF."));
 		} else {
 			this.viewMode = 'plan';
 			this.editor.setMode('plan');
@@ -1638,11 +1694,22 @@ export class ArchitectureEditor extends EditorPane {
 		}
 	}
 
+	private sheetExportBaseName(): string {
+		const raw = this.editor?.getSheetConfig().titleBlock.sheetNumber?.trim();
+		if (raw) {
+			const clean = raw.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+			if (clean) {
+				return clean;
+			}
+		}
+		return `sheet-${this.story ?? 'plan'}`;
+	}
+
 	private async exportSheetPdf(): Promise<void> {
 		if (!this.editor) {
 			return;
 		}
-		const defaultUri = this.resource ? joinPath(dirname(this.resource), `sheet-${this.story ?? 'plan'}.pdf`) : undefined;
+		const defaultUri = this.resource ? joinPath(dirname(this.resource), `${this.sheetExportBaseName()}.pdf`) : undefined;
 		const uri = await this.fileDialogService.showSaveDialog({
 			defaultUri,
 			filters: [{ name: 'PDF', extensions: ['pdf'] }],
@@ -1660,7 +1727,7 @@ export class ArchitectureEditor extends EditorPane {
 		if (!this.editor) {
 			return;
 		}
-		const defaultUri = this.resource ? joinPath(dirname(this.resource), `sheet-${this.story ?? 'plan'}.dxf`) : undefined;
+		const defaultUri = this.resource ? joinPath(dirname(this.resource), `${this.sheetExportBaseName()}.dxf`) : undefined;
 		const uri = await this.fileDialogService.showSaveDialog({
 			defaultUri,
 			filters: [{ name: 'AutoCAD DXF', extensions: ['dxf'] }],
