@@ -1036,6 +1036,9 @@ const TRANSFERRED_FLOORPLAN_CATALOG_TABS = new Set<string>([
 
 function withCatalogTabs(base: readonly IRibbonTabDescriptor[]): readonly IRibbonTabDescriptor[] {
 	const tabs = base.map(tab => {
+		if (tab.id === 'plan') {
+			return tab;
+		}
 		const scope = CATALOG_TAB_SCOPES[tab.id];
 		return scope ? { ...tab, when: scopeWhen(scope) } : tab;
 	});
@@ -1175,9 +1178,9 @@ export function isCommandOfBuild(id: string): boolean {
 	return !id.startsWith('saengine.') || !!CommandsRegistry.getCommand(id);
 }
 
-/** A separate program has no window of the studies: its study tools stand on their tabs all the time. */
+/** A separate program has no window of the studies: its study tools stand on their tabs all the time, except Site & Terrain which belongs in Soil Test. */
 function programTabs(tabs: readonly IRibbonTabDescriptor[]): readonly IRibbonTabDescriptor[] {
-	return tabs.filter(tab => !OVERVIEW_TABS.has(tab.id)).flatMap(tab => {
+	return tabs.filter(tab => !OVERVIEW_TABS.has(tab.id) && tab.id !== 'studiesSite').flatMap(tab => {
 		if (!STUDIES_TABS.has(tab.id)) {
 			return [tab];
 		}

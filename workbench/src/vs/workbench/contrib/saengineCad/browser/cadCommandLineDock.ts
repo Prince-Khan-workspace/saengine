@@ -68,11 +68,11 @@ export function dockCadCommandLine(host: HTMLElement): IDisposable {
 			child = child.nextElementSibling;
 		}
 		if (placeholder) {
-			placeholder.textContent = localize('cad.commandLine.ready', "Command: Type a command or pick a tool from the Draft ribbon (press : to hide)");
+			placeholder.textContent = localize('cad.commandLine.ready', "Command: Type a command or pick a tool from the Home ribbon (press : to hide)");
 		} else if (msgPanel.children.length === 0) {
 			const line = $('div.ml-cli-history-line');
 			line.dataset.msgKey = NO_HISTORY_KEY;
-			line.textContent = localize('cad.commandLine.ready', "Command: Type a command or pick a tool from the Draft ribbon (press : to hide)");
+			line.textContent = localize('cad.commandLine.ready', "Command: Type a command or pick a tool from the Home ribbon (press : to hide)");
 			msgPanel.appendChild(line);
 		}
 

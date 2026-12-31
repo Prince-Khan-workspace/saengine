@@ -68,8 +68,15 @@
 
 /* Issue #403: while the parts run below the fold (1366×768), a fade hints that more rows
    follow; it goes once the list is scrolled to its end. */
+.saengine-project-navigator {
+	display: flex;
+	flex-direction: column;
+}
+
 .saengine-project-navigator .sa-nav-tree {
 	position: relative;
+	flex: 1 1 auto;
+	min-height: 0;
 }
 
 .saengine-project-navigator .sa-nav-tree.sa-nav-overflows::after {
