@@ -220,6 +220,11 @@ export class ArchitectureEditor extends EditorPane {
 	private host3d!: HTMLElement;
 	private storyScopeBtn!: HTMLButtonElement;
 	private sheetBar!: HTMLElement;
+	private sheetSetSelect!: HTMLSelectElement;
+	private sheetRemoveBtn!: HTMLButtonElement;
+	private sheetSizeSelect!: HTMLSelectElement;
+	private sheetScaleSelect!: HTMLSelectElement;
+	private sheetVpSelect!: HTMLSelectElement;
 	private sheetProjectInput!: HTMLInputElement;
 	private sheetTitleInput!: HTMLInputElement;
 	private sheetNumberInput!: HTMLInputElement;
@@ -408,7 +413,36 @@ export class ArchitectureEditor extends EditorPane {
 	private createSheetToolbar(): void {
 		const bar = this.sheetBar = append(this.cadContainer, $('.cad-sheet-toolbar'));
 
-		const sizeSelect = append(bar, $('select.cad-sheet-select')) as HTMLSelectElement;
+		const setSelect = this.sheetSetSelect = append(bar, $('select.cad-sheet-select')) as HTMLSelectElement;
+		setSelect.title = localize('archSheet.setSelect', "Active Sheet in Drawing Set");
+		this._register(addDisposableListener(setSelect, EventType.CHANGE, () => {
+			if (this.editor?.selectSheet(setSelect.value)) {
+				this.syncSheetControls();
+			}
+		}));
+
+		const addSheetBtn = append(bar, $('button.cad-3d-btn')) as HTMLButtonElement;
+		addSheetBtn.type = 'button';
+		addSheetBtn.textContent = localize('archSheet.addSheet', "+ Sheet");
+		addSheetBtn.title = localize('archSheet.addSheetTip', "Add a new sheet to the drawing set");
+		this._register(addDisposableListener(addSheetBtn, EventType.CLICK, () => {
+			if (this.editor) {
+				this.editor.addSheet();
+				this.syncSheetControls();
+			}
+		}));
+
+		const removeSheetBtn = this.sheetRemoveBtn = append(bar, $('button.cad-3d-btn')) as HTMLButtonElement;
+		removeSheetBtn.type = 'button';
+		removeSheetBtn.textContent = '×';
+		removeSheetBtn.title = localize('archSheet.removeSheetTip', "Remove active sheet from drawing set");
+		this._register(addDisposableListener(removeSheetBtn, EventType.CLICK, () => {
+			if (this.editor && this.editor.removeSheet(this.editor.getActiveSheetId())) {
+				this.syncSheetControls();
+			}
+		}));
+
+		const sizeSelect = this.sheetSizeSelect = append(bar, $('select.cad-sheet-select')) as HTMLSelectElement;
 		const sizes: readonly { readonly id: PaperSizeId; readonly label: string }[] = [
 			{ id: 'A4', label: 'A4 (297×210)' },
 			{ id: 'A3', label: 'A3 (420×297)' },
@@ -428,7 +462,7 @@ export class ArchitectureEditor extends EditorPane {
 			this.editor?.setSheetConfig({ paperSize: sizeSelect.value as PaperSizeId });
 		}));
 
-		const scaleSelect = append(bar, $('select.cad-sheet-select')) as HTMLSelectElement;
+		const scaleSelect = this.sheetScaleSelect = append(bar, $('select.cad-sheet-select')) as HTMLSelectElement;
 		const scales: readonly { readonly value: string; readonly label: string }[] = [
 			{ value: 'auto', label: localize('archSheet.autoScale', "Scale: Auto") },
 			{ value: '50', label: '1:50' },
@@ -446,7 +480,7 @@ export class ArchitectureEditor extends EditorPane {
 			this.editor?.setSheetConfig({ scale: v === 'auto' ? 'auto' : Number(v) });
 		}));
 
-		const vpSelect = append(bar, $('select.cad-sheet-select')) as HTMLSelectElement;
+		const vpSelect = this.sheetVpSelect = append(bar, $('select.cad-sheet-select')) as HTMLSelectElement;
 		const vpModes: readonly { readonly value: SheetViewportMode; readonly label: string }[] = [
 			{ value: 'plan', label: localize('archSheet.vpPlan', "View: Floor Plan") },
 			{ value: 'plan+section', label: localize('archSheet.vpPlanSection', "View: Plan + Section A-A") },
@@ -489,7 +523,7 @@ export class ArchitectureEditor extends EditorPane {
 				viewportMode: mode,
 				titleBlock: prev ? { ...prev.titleBlock, sheetTitle, sheetNumber } : undefined,
 			});
-			this.syncSheetTitleInputs();
+			this.syncSheetControls();
 		}));
 
 		const updateTitleField = (patch: Partial<{ projectName: string; sheetTitle: string; sheetNumber: string; revision: string }>) => {
@@ -500,6 +534,9 @@ export class ArchitectureEditor extends EditorPane {
 			this.editor.setSheetConfig({
 				titleBlock: { ...prev.titleBlock, ...patch },
 			});
+			if (patch.sheetNumber !== undefined || patch.sheetTitle !== undefined) {
+				this.refreshSheetSetOptions();
+			}
 		};
 		const makeTextField = (label: string, widthPx: number, placeholder: string, onInput: (value: string) => void): HTMLInputElement => {
 			const wrap = append(bar, $('label.cad-sheet-field'));
@@ -529,15 +566,49 @@ export class ArchitectureEditor extends EditorPane {
 			this._register(addDisposableListener(btn, EventType.CLICK, onClick));
 		};
 		makeBtn(localize('archSheet.exportPdf', "Plot PDF"), () => void this.exportSheetPdf());
+		makeBtn(localize('archSheet.exportSetPdf', "Plot Set PDF"), () => void this.exportDrawingSetPdf());
 		makeBtn(localize('archSheet.exportDxf', "Export DXF"), () => void this.exportSheetDxf());
 		makeBtn(localize('archSheet.close', "Back to Plan"), () => this.toggleSheetMode());
 	}
 
-	private syncSheetTitleInputs(): void {
-		const tb = this.editor?.getSheetConfig().titleBlock;
-		if (!tb) {
+	private refreshSheetSetOptions(): void {
+		if (!this.editor || !this.sheetSetSelect) {
 			return;
 		}
+		const sheets = this.editor.getDrawingSet();
+		const activeId = this.editor.getActiveSheetId();
+		while (this.sheetSetSelect.firstChild) {
+			this.sheetSetSelect.removeChild(this.sheetSetSelect.firstChild);
+		}
+		for (const sh of sheets) {
+			const opt = append(this.sheetSetSelect, $('option')) as HTMLOptionElement;
+			opt.value = sh.id;
+			const num = sh.config.titleBlock.sheetNumber || 'SHEET';
+			const title = sh.config.titleBlock.sheetTitle || 'Untitled';
+			opt.textContent = `${num} — ${title.slice(0, 26)}`;
+			opt.selected = sh.id === activeId;
+		}
+		if (this.sheetRemoveBtn) {
+			this.sheetRemoveBtn.disabled = sheets.length <= 1;
+		}
+	}
+
+	private syncSheetControls(): void {
+		const cfg = this.editor?.getSheetConfig();
+		if (!cfg) {
+			return;
+		}
+		this.refreshSheetSetOptions();
+		if (this.sheetSizeSelect) {
+			this.sheetSizeSelect.value = cfg.paperSize;
+		}
+		if (this.sheetScaleSelect) {
+			this.sheetScaleSelect.value = cfg.scale === 'auto' ? 'auto' : String(cfg.scale);
+		}
+		if (this.sheetVpSelect) {
+			this.sheetVpSelect.value = cfg.viewportMode ?? 'plan';
+		}
+		const tb = cfg.titleBlock;
 		if (this.sheetProjectInput) {
 			this.sheetProjectInput.value = tb.projectName;
 		}
@@ -1676,14 +1747,14 @@ export class ArchitectureEditor extends EditorPane {
 				},
 			});
 			this.editor.setMode('sheet');
-			this.syncSheetTitleInputs();
+			this.syncSheetControls();
 			this.sheetBar?.classList.add('visible');
 			this.sheetModeAction.label = localize('arch.viewPlan', "2D Plan");
 			this.viewModeAction.label = localize('arch.viewElevation', "Wall Elevation");
 			this.sectionModeAction.label = localize('arch.viewSection', "Section A-A");
 			this.sectionBModeAction.label = localize('arch.viewSectionB', "Section B-B");
 			this.buildingElevAction.label = localize('arch.viewBuildingElev', "Elevations (N/S/E/W)");
-			this.setNotice(localize('arch.sheetHint', "Paper Space sheet preview: choose paper size, scale, or title block fields, then click Plot PDF or Export DXF."));
+			this.setNotice(localize('arch.sheetHint', "Paper Space drawing set: switch or add sheets, edit title block fields, and click Plot PDF or Plot Set PDF."));
 		} else {
 			this.viewMode = 'plan';
 			this.editor.setMode('plan');
@@ -1721,6 +1792,30 @@ export class ArchitectureEditor extends EditorPane {
 		const bytes = this.editor.exportSheetPdf();
 		await this.fileService.writeFile(uri, VSBuffer.wrap(bytes));
 		this.notificationService.notify({ severity: Severity.Info, message: localize('archSheet.pdfSaved', "Plotted vector PDF sheet to {0}.", basename(uri)) });
+	}
+
+	private async exportDrawingSetPdf(): Promise<void> {
+		if (!this.editor) {
+			return;
+		}
+		const proj = this.editor.getSheetConfig().titleBlock.projectName?.trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+		const baseName = proj ? `${proj}-drawing-set` : 'drawing-set';
+		const defaultUri = this.resource ? joinPath(dirname(this.resource), `${baseName}.pdf`) : undefined;
+		const uri = await this.fileDialogService.showSaveDialog({
+			defaultUri,
+			filters: [{ name: 'PDF', extensions: ['pdf'] }],
+			title: localize('archSheet.saveSetPdfTitle', "Plot Multi-Sheet Drawing Set as Vector PDF"),
+		});
+		if (!uri) {
+			return;
+		}
+		const sheetCount = this.editor.getDrawingSet().length;
+		const bytes = this.editor.exportDrawingSetPdf();
+		await this.fileService.writeFile(uri, VSBuffer.wrap(bytes));
+		this.notificationService.notify({
+			severity: Severity.Info,
+			message: localize('archSheet.setPdfSaved', "Plotted {0}-sheet vector PDF drawing set to {1}.", sheetCount, basename(uri)),
+		});
 	}
 
 	private async exportSheetDxf(): Promise<void> {

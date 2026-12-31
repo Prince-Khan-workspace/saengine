@@ -102,6 +102,36 @@ export const DEFAULT_SHEET_CONFIG: SheetConfig = {
 	},
 };
 
+export interface DrawingSheet {
+	readonly id: string;
+	readonly config: SheetConfig;
+}
+
+/**
+ * Creates a standard 4-sheet architectural drawing set (A-101 Plan, A-200 Elevations,
+ * A-301 Section A-A, A-302 Section B-B) ready for Paper Space switching and multi-page PDF plotting.
+ */
+export function createDefaultDrawingSet(baseTitleBlock?: Partial<SheetTitleBlock>): DrawingSheet[] {
+	const tb: SheetTitleBlock = {
+		...DEFAULT_SHEET_CONFIG.titleBlock,
+		...baseTitleBlock,
+	};
+	const make = (id: string, viewportMode: SheetViewportMode, sheetNumber: string, sheetTitle: string): DrawingSheet => ({
+		id,
+		config: {
+			...DEFAULT_SHEET_CONFIG,
+			viewportMode,
+			titleBlock: { ...tb, sheetNumber, sheetTitle },
+		},
+	});
+	return [
+		make('sheet-a101', 'plan', 'A-101', 'ARCHITECTURAL FLOOR PLAN'),
+		make('sheet-a200', 'elevations4', 'A-200', 'EXTERIOR ELEVATIONS (N / S / E / W)'),
+		make('sheet-a301', 'section', 'A-301', 'BUILDING SECTION A-A'),
+		make('sheet-a302', 'sectionB', 'A-302', 'BUILDING SECTION B-B'),
+	];
+}
+
 export interface RectMm {
 	readonly x: number;
 	readonly y: number;
@@ -379,11 +409,21 @@ function pdfEscape(text: string): string {
 	return text.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)').replace(/[^\x20-\x7e]/g, '?');
 }
 
-/**
- * Generates a true vector PDF 1.4 document (`Uint8Array`) of the architectural sheet at exact
- * physical paper size and scale `1:N` — zero external dependencies, 100% crisp vector output.
- */
-export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput): Uint8Array {
+interface PdfPageData {
+	readonly widthPt: string;
+	readonly heightPt: string;
+	readonly stream: string;
+}
+
+function toPdfAsciiBytes(s: string): Uint8Array {
+	const buf = new Uint8Array(s.length);
+	for (let i = 0; i < s.length; i++) {
+		buf[i] = s.charCodeAt(i) & 0xff;
+	}
+	return buf;
+}
+
+function buildSheetPdfPage(config: SheetConfig, geom: SheetGeometryInput): PdfPageData {
 	const hasSchedules = geom.showSchedules !== false && !!geom.schedules && (geom.schedules.rooms.length > 0 || geom.schedules.openings.length > 0);
 	const vpMode: SheetViewportMode = config.viewportMode ?? 'plan';
 	const activeSection = (vpMode === 'sectionB' || vpMode === 'plan+sectionB') ? (geom.sectionB ?? geom.section) : geom.section;
@@ -972,26 +1012,34 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 	drawText(`SCALE 1:${layout.scaleDenominator}`, tb.x + tb.w * 0.71, tb.y + tb.h * 0.42, 7.5, true);
 	drawText(info.sheetNumber, tb.x + tb.w * 0.71, tb.y + tb.h * 0.1, 11, true);
 
-	const stream = ops.join('\n') + '\n';
-	const toAsciiBytes = (s: string): Uint8Array => {
-		const buf = new Uint8Array(s.length);
-		for (let i = 0; i < s.length; i++) {
-			buf[i] = s.charCodeAt(i) & 0xff;
-		}
-		return buf;
+	return {
+		widthPt: pt(layout.widthMm),
+		heightPt: pt(layout.heightMm),
+		stream: ops.join('\n') + '\n',
 	};
-	const streamBytes = toAsciiBytes(stream);
+}
 
-	const pageW = pt(layout.widthMm);
-	const pageH = pt(layout.heightMm);
-
+function assembleMultiPagePdf(pages: readonly PdfPageData[]): Uint8Array {
+	const list = pages.length > 0 ? pages : [{ widthPt: pt(420), heightPt: pt(297), stream: '' }];
+	const kidRefs: string[] = [];
+	const pageObjects: string[] = [];
+	for (let i = 0; i < list.length; i++) {
+		const p = list[i];
+		const pageObjNum = 5 + i * 2;
+		const contentObjNum = pageObjNum + 1;
+		kidRefs.push(`${pageObjNum} 0 R`);
+		const streamBytes = toPdfAsciiBytes(p.stream);
+		pageObjects.push(
+			`${pageObjNum} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${p.widthPt} ${p.heightPt}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentObjNum} 0 R >>\nendobj\n`,
+			`${contentObjNum} 0 obj\n<< /Length ${streamBytes.length} >>\nstream\n${p.stream}endstream\nendobj\n`,
+		);
+	}
 	const objects: string[] = [
 		'1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
-		'2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
-		`3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>\nendobj\n`,
-		'4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
-		'5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n',
-		`6 0 obj\n<< /Length ${streamBytes.length} >>\nstream\n${stream}endstream\nendobj\n`,
+		`2 0 obj\n<< /Type /Pages /Kids [${kidRefs.join(' ')}] /Count ${list.length} >>\nendobj\n`,
+		'3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+		'4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n',
+		...pageObjects,
 	];
 
 	let pdf = '%PDF-1.4\n';
@@ -1008,7 +1056,24 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 	}
 	pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`;
 
-	return toAsciiBytes(pdf);
+	return toPdfAsciiBytes(pdf);
+}
+
+/**
+ * Generates a true vector PDF 1.4 document (`Uint8Array`) of the architectural sheet at exact
+ * physical paper size and scale `1:N` — zero external dependencies, 100% crisp vector output.
+ */
+export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput): Uint8Array {
+	return assembleMultiPagePdf([buildSheetPdfPage(config, geom)]);
+}
+
+/**
+ * Generates a multi-page vector PDF 1.4 drawing set (`Uint8Array`) containing all sheets in order,
+ * each with its own MediaBox paper size, scale, viewport mode, and title block.
+ */
+export function exportDrawingSetToPdf(sheets: readonly DrawingSheet[], geom: SheetGeometryInput): Uint8Array {
+	const pages = sheets.map(s => buildSheetPdfPage(s.config, geom));
+	return assembleMultiPagePdf(pages);
 }
 
 // ───────────────────────────── Vector DXF R12 Sheet Exporter ─────────────────────────────

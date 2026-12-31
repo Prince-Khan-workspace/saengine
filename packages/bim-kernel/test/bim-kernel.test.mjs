@@ -15,9 +15,11 @@ import {
 	clampWindowSill,
 	classifyWallHatch,
 	computeMiteredWalls,
+	createDefaultDrawingSet,
 	DEFAULT_SHEET_CONFIG,
 	DEFAULT_SNAP_SETTINGS,
 	detectRooms,
+	exportDrawingSetToPdf,
 	exportSheetToDxf,
 	exportSheetToPdf,
 	formatAreaM2,
@@ -599,4 +601,42 @@ test('Building Elevations (N/S/E/W) project multi-story facades, openings, grids
 
 	const singleStory = buildBuildingElevation(graph, resolved.openings, bounds, 3000, 'S', grids);
 	assert.equal(singleStory.storyCount, 1);
+});
+
+test('multi-sheet drawing set creates 4 standard sheets and exports valid multi-page vector PDF', () => {
+	const walls = [
+		{ id: 'wN', type: 'W250', base: 'GF', path: [[0, 4000], [6000, 4000]] },
+		{ id: 'wE', type: 'W250', base: 'GF', path: [[6000, 4000], [6000, 0]] },
+		{ id: 'wS', type: 'W250', base: 'GF', path: [[6000, 0], [0, 0]] },
+		{ id: 'wW', type: 'W250', base: 'GF', path: [[0, 0], [0, 4000]] },
+	];
+	const graph = buildWallGraph(walls, wallTypes);
+	const resolved = resolveOpenings(graph, [{ id: 'D1', type: 'D900', wall: 'wS', offset: 2500 }], [{ id: 'W1', type: 'WIN1200', wall: 'wN', offset: 2000, sill: 900 }], doorTypes, windowTypes);
+	const bounds = { minX: 0, minY: 0, maxX: 6000, maxY: 4000 };
+	const miteredWalls = computeMiteredWalls(graph, resolved.cutoutsBySegment);
+	const grids = buildStructuralGridBubbles(graph, bounds);
+	const section = buildBuildingSection(graph, resolved.openings, bounds, 3000, 2000, grids, 'A');
+	const sectionB = buildBuildingSection(graph, resolved.openings, bounds, 3000, 3000, grids, 'B');
+	const elevations = {
+		N: buildBuildingElevation(graph, resolved.openings, bounds, 3000, 'N', grids),
+		S: buildBuildingElevation(graph, resolved.openings, bounds, 3000, 'S', grids),
+		E: buildBuildingElevation(graph, resolved.openings, bounds, 3000, 'E', grids),
+		W: buildBuildingElevation(graph, resolved.openings, bounds, 3000, 'W', grids),
+	};
+
+	const sheets = createDefaultDrawingSet({ projectName: 'Villa Horizon', revision: '2' });
+	assert.equal(sheets.length, 4);
+	assert.deepEqual(sheets.map(s => s.config.titleBlock.sheetNumber), ['A-101', 'A-200', 'A-301', 'A-302']);
+	assert.deepEqual(sheets.map(s => s.config.viewportMode), ['plan', 'elevations4', 'section', 'sectionB']);
+
+	const pdfBytes = exportDrawingSetToPdf(sheets, { miteredWalls, openings: resolved.openings, bounds, section, sectionB, elevations });
+	const pdf = new TextDecoder('latin1').decode(pdfBytes);
+	assert.ok(pdf.startsWith('%PDF-1.4'));
+	assert.ok(pdf.includes('/Type /Pages /Kids [5 0 R 7 0 R 9 0 R 11 0 R] /Count 4'));
+	assert.ok(pdf.includes('A-101'));
+	assert.ok(pdf.includes('A-200'));
+	assert.ok(pdf.includes('A-301'));
+	assert.ok(pdf.includes('A-302'));
+	assert.ok(pdf.includes('Villa Horizon'));
+	assert.ok(pdf.includes('%%EOF'));
 });

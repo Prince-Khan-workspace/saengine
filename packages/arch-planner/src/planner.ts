@@ -23,14 +23,16 @@ import {
 	CardinalDirection,
 	clampWindowSill,
 	computeMiteredWalls,
-	DEFAULT_SHEET_CONFIG,
+	createDefaultDrawingSet,
 	DEFAULT_SNAP_SETTINGS,
 	DetectedRoom,
 	detectRooms,
+	DrawingSheet,
 	ExplicitGridInput,
 	DoorTypeSpec,
 	dot2D,
 	drawingTempDimension,
+	exportDrawingSetToPdf,
 	exportSheetToDxf,
 	exportSheetToPdf,
 	MiteredWallSegment,
@@ -146,7 +148,13 @@ export interface ArchPlanner {
 	getSectionCutX(): number | undefined;
 	setSheetConfig(patch: Partial<SheetConfig>): void;
 	getSheetConfig(): SheetConfig;
+	getDrawingSet(): readonly DrawingSheet[];
+	getActiveSheetId(): string;
+	selectSheet(sheetId: string): boolean;
+	addSheet(preset?: Partial<SheetConfig>): DrawingSheet;
+	removeSheet(sheetId: string): boolean;
 	exportSheetPdf(): Uint8Array;
+	exportDrawingSetPdf(): Uint8Array;
 	exportSheetDxf(): string;
 	setDisplayOptions(patch: ArchPlannerDisplayOptions): void;
 	setTheme(light: boolean): void;
@@ -219,10 +227,10 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 	let elevationWallId: string | undefined;
 	let sectionCutY: number | undefined;
 	let sectionCutX: number | undefined;
-	let sheetConfig: SheetConfig = {
-		...DEFAULT_SHEET_CONFIG,
-		titleBlock: { ...DEFAULT_SHEET_CONFIG.titleBlock },
-	};
+	let drawingSet: DrawingSheet[] = createDefaultDrawingSet();
+	let activeSheetId = drawingSet[0].id;
+	let sheetConfig: SheetConfig = drawingSet[0].config;
+	let nextCustomSheetSeq = 1;
 
 	let model: ArchPlannerModelInput = {
 		walls: [],
@@ -906,6 +914,7 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 				...patch,
 				titleBlock: patch.titleBlock ? { ...sheetConfig.titleBlock, ...patch.titleBlock } : sheetConfig.titleBlock,
 			};
+			drawingSet = drawingSet.map(s => s.id === activeSheetId ? { ...s, config: sheetConfig } : s);
 			if (mode === 'sheet') {
 				scheduleRender();
 			}
@@ -913,8 +922,75 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 		getSheetConfig(): SheetConfig {
 			return sheetConfig;
 		},
+		getDrawingSet(): readonly DrawingSheet[] {
+			return drawingSet;
+		},
+		getActiveSheetId(): string {
+			return activeSheetId;
+		},
+		selectSheet(sheetId: string): boolean {
+			const found = drawingSet.find(s => s.id === sheetId);
+			if (!found) {
+				return false;
+			}
+			activeSheetId = found.id;
+			sheetConfig = found.config;
+			if (mode === 'sheet') {
+				scheduleRender();
+			}
+			return true;
+		},
+		addSheet(preset?: Partial<SheetConfig>): DrawingSheet {
+			const existingNums = new Set(drawingSet.map(s => s.config.titleBlock.sheetNumber.toUpperCase()));
+			let num = 101 + drawingSet.length;
+			let sheetNumber = preset?.titleBlock?.sheetNumber ?? `A-${num}`;
+			while (existingNums.has(sheetNumber.toUpperCase())) {
+				num++;
+				sheetNumber = `A-${num}`;
+			}
+			const id = `sheet-custom-${nextCustomSheetSeq++}`;
+			const config: SheetConfig = {
+				...sheetConfig,
+				...preset,
+				titleBlock: {
+					...sheetConfig.titleBlock,
+					...preset?.titleBlock,
+					sheetNumber,
+				},
+			};
+			const created: DrawingSheet = { id, config };
+			drawingSet = [...drawingSet, created];
+			activeSheetId = id;
+			sheetConfig = config;
+			if (mode === 'sheet') {
+				scheduleRender();
+			}
+			return created;
+		},
+		removeSheet(sheetId: string): boolean {
+			if (drawingSet.length <= 1) {
+				return false;
+			}
+			const idx = drawingSet.findIndex(s => s.id === sheetId);
+			if (idx < 0) {
+				return false;
+			}
+			drawingSet = [...drawingSet.slice(0, idx), ...drawingSet.slice(idx + 1)];
+			if (activeSheetId === sheetId) {
+				const next = drawingSet[Math.min(idx, drawingSet.length - 1)];
+				activeSheetId = next.id;
+				sheetConfig = next.config;
+			}
+			if (mode === 'sheet') {
+				scheduleRender();
+			}
+			return true;
+		},
 		exportSheetPdf(): Uint8Array {
 			return exportSheetToPdf(sheetConfig, buildSheetGeometry());
+		},
+		exportDrawingSetPdf(): Uint8Array {
+			return exportDrawingSetToPdf(drawingSet, buildSheetGeometry());
 		},
 		exportSheetDxf(): string {
 			return exportSheetToDxf(sheetConfig, buildSheetGeometry());
