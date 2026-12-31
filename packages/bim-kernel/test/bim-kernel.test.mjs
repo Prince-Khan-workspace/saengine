@@ -329,8 +329,9 @@ test('annotations build structural grid bubbles (A,B,C / 1,2,3) and Section/Elev
 	assert.deepEqual(yLabels, ['1', '2']);
 
 	const callouts = buildDefaultCalloutMarkers(bounds);
-	assert.equal(callouts.length, 5);
+	assert.equal(callouts.length, 6);
 	assert.ok(callouts.some(c => c.kind === 'section' && c.label === 'A' && c.sheetRef === 'A-301'));
+	assert.ok(callouts.some(c => c.kind === 'section' && c.label === 'B' && c.sheetRef === 'A-302'));
 	assert.ok(callouts.some(c => c.kind === 'elevation' && c.label === 'N' && c.sheetRef === 'A-201'));
 
 	const miteredWalls = computeMiteredWalls(graph, new Map());
@@ -488,4 +489,51 @@ test('custom sectionCutY repositions Section A-A callout markers and updates sli
 
 	const secHigh = buildBuildingSection(graph, [], bounds, 3000, 3200);
 	assert.equal(secHigh.cutWalls.length, 2); // Above W2, cuts only left & right exterior walls
+});
+
+test('vertical Section B-B callout, slicing, CAD alias, and Paper Space PDF/DXF plotting', () => {
+	const walls = [
+		{ id: 'W1', type: 'W250', base: 'GF', path: [[0, 0], [6000, 0], [6000, 4000], [0, 4000], [0, 0]] },
+		{ id: 'W2', type: 'W250', base: 'GF', path: [[0, 2000], [2500, 2000]] }, // Horizontal partition only in left half
+	];
+	const graph = buildWallGraph(walls, wallTypes);
+	const bounds = { minX: 0, minY: 0, maxX: 6000, maxY: 4000 };
+	const grids = buildStructuralGridBubbles(graph, bounds);
+
+	const callouts = buildDefaultCalloutMarkers(bounds, 1000, 1500);
+	const secB = callouts.find(c => c.id === 'callout:section:B');
+	assert.ok(secB);
+	assert.equal(secB.label, 'B');
+	assert.equal(secB.sheetRef, 'A-302');
+	assert.equal(secB.cutStart[0], 1500);
+	assert.equal(secB.cutEnd[0], 1500);
+	assert.deepEqual(secB.viewDir, [1, 0]);
+
+	const projLeft = buildBuildingSection(graph, [], bounds, 3000, 1500, grids, 'B');
+	assert.equal(projLeft.axis, 'B');
+	assert.equal(projLeft.label, 'SECTION B-B');
+	assert.equal(projLeft.viewDirectionLabel, 'Looking East');
+	assert.equal(projLeft.cutWalls.length, 3); // South, mid partition W2, and North
+	assert.ok(projLeft.gridMarkers.some(g => g.label === '1'));
+
+	const projRight = buildBuildingSection(graph, [], bounds, 3000, 4500, grids, 'B');
+	assert.equal(projRight.cutWalls.length, 2); // Right of W2, cuts only South & North walls
+
+	assert.deepEqual(parseCadCommand('BB'), { kind: 'action', action: 'toggleSectionB' });
+	assert.deepEqual(parseCadCommand('SECB'), { kind: 'action', action: 'toggleSectionB' });
+
+	const miteredWalls = computeMiteredWalls(graph);
+	const pdfBytes = exportSheetToPdf(
+		{ ...DEFAULT_SHEET_CONFIG, viewportMode: 'plan+sectionB' },
+		{ miteredWalls, openings: [], bounds, sectionB: projLeft, gridAxes: grids, callouts },
+	);
+	const pdfText = new TextDecoder('latin1').decode(pdfBytes);
+	assert.ok(pdfText.includes('SECTION B-B'));
+
+	const dxf = exportSheetToDxf(
+		{ ...DEFAULT_SHEET_CONFIG, viewportMode: 'sectionB' },
+		{ miteredWalls, openings: [], bounds, sectionB: projLeft, gridAxes: grids, callouts },
+	);
+	assert.ok(dxf.includes('A-SECT-WALL'));
+	assert.ok(dxf.includes('SECTION B-B'));
 });

@@ -48,7 +48,7 @@ export interface OverlayDrawing {
 
 export interface GripHandle {
 	readonly id: string;
-	readonly kind: 'wallNode' | 'wallOffset' | 'openingSlide' | 'openingFlip' | 'elevSill' | 'elevSlide' | 'sectionCut';
+	readonly kind: 'wallNode' | 'wallOffset' | 'openingSlide' | 'openingFlip' | 'elevSill' | 'elevSlide' | 'sectionCut' | 'sectionCutB';
 	readonly targetId: string;
 	readonly openingKind?: 'door' | 'window';
 	readonly wallId?: string;
@@ -506,25 +506,29 @@ function drawGrips(
 		}
 	}
 
-	// Draggable Section A-A cut-line handles (left head, right head, and center drag pill)
+	// Draggable Section A-A (horizontal) and Section B-B (vertical) cut-line handles
 	if (data.callouts?.length) {
-		const secCallout = data.callouts.find(c => c.kind === 'section' && c.cutStart && c.cutEnd);
-		if (secCallout && secCallout.cutStart && secCallout.cutEnd) {
-			const midWorld: Point2D = [
-				(secCallout.cutStart[0] + secCallout.cutEnd[0]) / 2,
-				secCallout.cutStart[1],
-			];
+		for (const secCallout of data.callouts) {
+			if (secCallout.kind !== 'section' || !secCallout.cutStart || !secCallout.cutEnd) {
+				continue;
+			}
+			const isB = secCallout.id === 'callout:section:B';
+			const kind = isB ? 'sectionCutB' : 'sectionCut';
+			const prefix = isB ? 'grip:sectionCutB' : 'grip:sectionCut';
+			const midWorld: Point2D = isB
+				? [secCallout.cutStart[0], (secCallout.cutStart[1] + secCallout.cutEnd[1]) / 2]
+				: [(secCallout.cutStart[0] + secCallout.cutEnd[0]) / 2, secCallout.cutStart[1]];
 			grips.push({
-				id: 'grip:sectionCut:mid',
-				kind: 'sectionCut',
+				id: `${prefix}:mid`,
+				kind,
 				targetId: secCallout.id,
 				screen: cam.toScreen(midWorld),
 				world: midWorld,
 				radiusPx: 9,
 			});
 			grips.push({
-				id: 'grip:sectionCut:left',
-				kind: 'sectionCut',
+				id: `${prefix}:head1`,
+				kind,
 				targetId: secCallout.id,
 				screen: cam.toScreen(secCallout.center),
 				world: secCallout.center,
@@ -532,8 +536,8 @@ function drawGrips(
 			});
 			if (secCallout.secondaryCenter) {
 				grips.push({
-					id: 'grip:sectionCut:right',
-					kind: 'sectionCut',
+					id: `${prefix}:head2`,
+					kind,
 					targetId: secCallout.id,
 					screen: cam.toScreen(secCallout.secondaryCenter),
 					world: secCallout.secondaryCenter,
@@ -551,8 +555,8 @@ function drawGrips(
 		ctx.strokeStyle = theme.gripStroke;
 		ctx.lineWidth = 1.75;
 
-		if (g.kind === 'sectionCut') {
-			if (g.id === 'grip:sectionCut:mid') {
+		if (g.kind === 'sectionCut' || g.kind === 'sectionCutB') {
+			if (g.id.endsWith(':mid')) {
 				ctx.fillStyle = hovered ? theme.gripHoverFill : theme.background;
 				ctx.strokeStyle = hovered ? theme.gripStroke : theme.wallStroke;
 				ctx.lineWidth = 1.5;
@@ -564,7 +568,7 @@ function drawGrips(
 				ctx.font = 'bold 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 				ctx.textAlign = 'center';
 				ctx.textBaseline = 'middle';
-				ctx.fillText('↕', gx, gy + 0.5);
+				ctx.fillText(g.kind === 'sectionCutB' ? '↔' : '↕', gx, gy + 0.5);
 			} else if (hovered) {
 				ctx.strokeStyle = theme.gripHoverFill;
 				ctx.lineWidth = 2.2;
@@ -1178,7 +1182,8 @@ export function renderSectionFrame(
 	ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 	ctx.textAlign = 'center';
 	ctx.textBaseline = 'top';
-	const storyTag = section.storyCount > 1 ? `${section.storyCount} Stories, Looking North` : 'Looking North';
+	const dirTag = section.viewDirectionLabel || 'Looking North';
+	const storyTag = section.storyCount > 1 ? `${section.storyCount} Stories, ${dirTag}` : dirTag;
 	ctx.fillText(
 		`${section.label} (${storyTag}) — Span ${formatLengthMm(section.spanMm, unitSystem)} × Height ${formatLengthMm(section.totalHeightMm, unitSystem)}`,
 		widthPx / 2,

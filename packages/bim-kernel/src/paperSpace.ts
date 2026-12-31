@@ -13,7 +13,19 @@ import type { BuildingSectionProjection } from './section.js';
 
 export type PaperSizeId = 'A4' | 'A3' | 'A2' | 'A1' | 'A0' | 'ARCH_D';
 export type PaperOrientation = 'landscape' | 'portrait';
-export type SheetViewportMode = 'plan' | 'plan+section' | 'section';
+export type SheetViewportMode = 'plan' | 'plan+section' | 'section' | 'plan+sectionB' | 'sectionB';
+
+export function isSectionOnlyViewport(mode: SheetViewportMode): boolean {
+	return mode === 'section' || mode === 'sectionB';
+}
+
+export function isPlanAndSectionViewport(mode: SheetViewportMode): boolean {
+	return mode === 'plan+section' || mode === 'plan+sectionB';
+}
+
+export function hasSectionViewport(mode: SheetViewportMode): boolean {
+	return isSectionOnlyViewport(mode) || isPlanAndSectionViewport(mode);
+}
 
 export interface PaperSizeSpec {
 	readonly id: PaperSizeId;
@@ -106,6 +118,7 @@ export interface SheetGeometryInput {
 	readonly openings: readonly ResolvedOpening[];
 	readonly bounds: Bounds2D | undefined;
 	readonly section?: BuildingSectionProjection;
+	readonly sectionB?: BuildingSectionProjection;
 	readonly unitSystem?: 'si' | 'imperial';
 	readonly gridLines?: readonly (readonly [Point2D, Point2D])[];
 	readonly gridAxes?: readonly StructuralGridAxis[];
@@ -197,9 +210,9 @@ export function resolveSheetLayout(
 	let viewport: RectMm = fullVp;
 	let sectionViewport: RectMm | undefined;
 
-	if (vpMode === 'section' && section) {
+	if (isSectionOnlyViewport(vpMode) && section) {
 		sectionViewport = fullVp;
-	} else if (vpMode === 'plan+section' && section) {
+	} else if (isPlanAndSectionViewport(vpMode) && section) {
 		const gap = 6;
 		const secH = Math.max(36, (fullVp.h - gap) * 0.38);
 		const planH = Math.max(40, fullVp.h - gap - secH);
@@ -220,7 +233,7 @@ export function resolveSheetLayout(
 		const sb = sectionBoundsMm(section);
 		sectionModelCenter = [(sb.minX + sb.maxX) / 2, (sb.minY + sb.maxY) / 2];
 		sectionScaleDenominator = pickScaleForBounds(config.scale, sb, sectionViewport);
-		if (vpMode === 'section') {
+		if (isSectionOnlyViewport(vpMode)) {
 			scaleDenominator = sectionScaleDenominator;
 		}
 	}
@@ -284,7 +297,8 @@ function pdfEscape(text: string): string {
 export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput): Uint8Array {
 	const hasSchedules = geom.showSchedules !== false && !!geom.schedules && (geom.schedules.rooms.length > 0 || geom.schedules.openings.length > 0);
 	const vpMode: SheetViewportMode = config.viewportMode ?? 'plan';
-	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules, geom.section);
+	const activeSection = (vpMode === 'sectionB' || vpMode === 'plan+sectionB') ? (geom.sectionB ?? geom.section) : geom.section;
+	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules, activeSection);
 	const ops: string[] = [];
 
 	const line = (x1: number, y1: number, x2: number, y2: number) => {
@@ -323,8 +337,8 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 
 	const drawHatch = geom.showHatch !== false;
 
-	// Plan viewport (omitted only in Section A-A Only mode)
-	if (vpMode !== 'section') {
+	// Plan viewport (omitted only in Section-only modes)
+	if (!isSectionOnlyViewport(vpMode)) {
 		ops.push('0.75 0.78 0.82 RG 0.4 w');
 		rect(layout.viewport, false, true);
 
@@ -547,16 +561,16 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 		}
 	}
 
-	if (vpMode === 'plan+section') {
+	if (isPlanAndSectionViewport(vpMode)) {
 		ops.push('0.1 0.14 0.2 rg');
 		drawText(`1  FLOOR PLAN  -  SCALE 1:${layout.scaleDenominator}`, layout.viewport.x + 3, layout.viewport.y + 2.5, 6.8, true);
 	}
 	ops.push('Q'); // end plan viewport clip
-	} // end vpMode !== 'section'
+	} // end !isSectionOnlyViewport(vpMode)
 
-	// Scaled Section A-A viewport (Section Only or Plan + Section)
-	if ((vpMode === 'section' || vpMode === 'plan+section') && layout.sectionViewport && geom.section) {
-		const sec = geom.section;
+	// Scaled Building Section viewport (Section A-A or Section B-B)
+	if (hasSectionViewport(vpMode) && layout.sectionViewport && activeSection) {
+		const sec = activeSection;
 		const svp = layout.sectionViewport;
 		const secDenom = layout.sectionScaleDenominator ?? layout.scaleDenominator;
 		const unitSys = geom.unitSystem ?? 'si';
@@ -675,7 +689,7 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 		drawText(spanLbl, (d1[0] + d2[0]) / 2 - spanLbl.length * 0.8, d1[1] - 2.6, 5.8, true);
 
 		ops.push('0.1 0.14 0.2 rg');
-		const vpNum = vpMode === 'plan+section' ? '2  ' : '';
+		const vpNum = isPlanAndSectionViewport(vpMode) ? '2  ' : '';
 		drawText(`${vpNum}${sec.label}  -  SCALE 1:${secDenom}`, svp.x + 3, svp.y + 2.5, 6.8, true);
 		ops.push('Q');
 	}
@@ -823,7 +837,8 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput): string {
 	const hasSchedules = geom.showSchedules !== false && !!geom.schedules && (geom.schedules.rooms.length > 0 || geom.schedules.openings.length > 0);
 	const vpMode: SheetViewportMode = config.viewportMode ?? 'plan';
-	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules, geom.section);
+	const activeSection = (vpMode === 'sectionB' || vpMode === 'plan+sectionB') ? (geom.sectionB ?? geom.section) : geom.section;
+	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules, activeSection);
 	const out: string[] = [];
 	const push = (code: number, value: string | number) => {
 		out.push(String(code), String(value));
@@ -903,10 +918,10 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 
 	// Sheet border & title block
 	dxfRect('A-ANNO-TBLK', layout.border);
-	if (vpMode !== 'section') {
+	if (!isSectionOnlyViewport(vpMode)) {
 		dxfRect('A-ANNO-TBLK', layout.viewport);
 	}
-	if (layout.sectionViewport && (vpMode === 'section' || vpMode === 'plan+section')) {
+	if (layout.sectionViewport && hasSectionViewport(vpMode)) {
 		dxfRect('A-ANNO-TBLK', layout.sectionViewport);
 	}
 	dxfRect('A-ANNO-TBLK', layout.titleBlockRect);
@@ -928,7 +943,7 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 		push(40, r.toFixed(2));
 	};
 
-	if (vpMode !== 'section') {
+	if (!isSectionOnlyViewport(vpMode)) {
 	// Grids
 	for (const [a, b] of geom.gridLines ?? []) {
 		const pa = modelToPaperMm(a, layout);
@@ -1039,11 +1054,11 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 			}
 		}
 	}
-	} // end vpMode !== 'section'
+	} // end !isSectionOnlyViewport(vpMode)
 
-	// Scaled Section A-A DXF entities (A-SECT-WALL, A-SECT-SLAB, A-SECT-OPEN)
-	if ((vpMode === 'section' || vpMode === 'plan+section') && layout.sectionViewport && geom.section) {
-		const sec = geom.section;
+	// Scaled Building Section DXF entities (A-SECT-WALL, A-SECT-SLAB, A-SECT-OPEN)
+	if (hasSectionViewport(vpMode) && layout.sectionViewport && activeSection) {
+		const sec = activeSection;
 		const svp = layout.sectionViewport;
 		const secDenom = layout.sectionScaleDenominator ?? layout.scaleDenominator;
 		const unitSys = geom.unitSystem ?? 'si';

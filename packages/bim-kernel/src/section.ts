@@ -66,9 +66,15 @@ export interface SectionStoryInput {
 	readonly openings: readonly ResolvedOpening[];
 }
 
+export type SectionAxis = 'A' | 'B';
+
 export interface BuildingSectionProjection {
+	readonly axis: SectionAxis;
 	readonly label: string;
-	/** World Y coordinate of the horizontal section cut line [mm]. */
+	readonly viewDirectionLabel: string;
+	/** World coordinate of the section cut line [mm] (Y for Section A-A, X for Section B-B). */
+	readonly cutPositionMm: number;
+	/** World Y coordinate of the horizontal section cut line [mm] (mirrors cutPositionMm for Section B-B). */
 	readonly cutY: number;
 	readonly xMinMm: number;
 	readonly xMaxMm: number;
@@ -99,16 +105,21 @@ function shortDatumName(name: string, idx: number, total: number): string {
 }
 
 /**
- * Computes a stacked multi-story 2D Building Section projection along horizontal Section A-A
- * (looking North), including all story cut walls, floor-to-floor slabs, roof slab, parapet walls,
- * elevation datum levels, projected doors/windows, and structural X-grid markers.
+ * Computes a stacked multi-story 2D Building Section projection along either horizontal Section A-A
+ * (looking North, slicing along Y) or vertical Section B-B (looking East, slicing along X),
+ * including all story cut walls, floor-to-floor slabs, roof slab, parapet walls, elevation datum
+ * levels, projected doors/windows, and structural grid markers.
  */
 export function buildMultiStoryBuildingSection(
 	stories: readonly SectionStoryInput[],
 	bounds: Bounds2D | undefined,
-	cutY?: number,
+	cutPosMm?: number,
 	gridAxes?: readonly StructuralGridAxis[],
+	axis: SectionAxis = 'A',
 ): BuildingSectionProjection {
+	const isB = axis === 'B';
+	const label = isB ? 'SECTION B-B' : 'SECTION A-A';
+	const viewDirectionLabel = isB ? 'Looking East' : 'Looking North';
 	const slabThicknessMm = 150;
 	const parapetHeightMm = 900;
 
@@ -119,7 +130,10 @@ export function buildMultiStoryBuildingSection(
 		const fallbackH = sorted[0]?.heightMm ? Math.max(2000, sorted[0].heightMm) : 3000;
 		const roofTop = fallbackH + slabThicknessMm;
 		return {
-			label: 'SECTION A-A',
+			axis,
+			label,
+			viewDirectionLabel,
+			cutPositionMm: 0,
 			cutY: 0,
 			xMinMm: 0,
 			xMaxMm: 6000,
@@ -164,7 +178,16 @@ export function buildMultiStoryBuildingSection(
 		minX = 0; maxX = 6000; minY = 0; maxY = 4000;
 	}
 
-	const yCut = cutY ?? (minY + maxY) / 2;
+	// Coordinate indices: Section A-A runs along world X (idx 0) slicing at world Y (idx 1);
+	// Section B-B runs along world Y (idx 1) slicing at world X (idx 0).
+	const runIdx: 0 | 1 = isB ? 1 : 0;
+	const cutIdx: 0 | 1 = isB ? 0 : 1;
+	const runMinAll = isB ? minY : minX;
+	const runMaxAll = isB ? maxY : maxX;
+	const cutMinAll = isB ? minX : minY;
+	const cutMaxAll = isB ? maxX : maxY;
+	const cutCoord = cutPosMm ?? (cutMinAll + cutMaxAll) / 2;
+
 	const cutWalls: SectionCutWall[] = [];
 	const projectedOpenings: SectionProjectedOpening[] = [];
 	const slabs: SectionLevelSlab[] = [];
@@ -177,47 +200,47 @@ export function buildMultiStoryBuildingSection(
 		const nextElev = sIdx + 1 < sorted.length ? sorted[sIdx + 1].elevationMm : elev + safeH;
 		const clearTop = Math.max(elev + 1800, nextElev - slabThicknessMm);
 
-		// Per-story horizontal slab extent (falls back to overall building X bounds)
-		let stMinX = Infinity;
-		let stMaxX = -Infinity;
+		// Per-story horizontal slab extent along the section's run axis
+		let stMinRun = Infinity;
+		let stMaxRun = -Infinity;
 		for (const seg of st.graph.segments) {
 			const halfT = seg.thickness * 0.5;
-			stMinX = Math.min(stMinX, seg.start[0] - halfT, seg.end[0] - halfT);
-			stMaxX = Math.max(stMaxX, seg.start[0] + halfT, seg.end[0] + halfT);
+			stMinRun = Math.min(stMinRun, seg.start[runIdx] - halfT, seg.end[runIdx] - halfT);
+			stMaxRun = Math.max(stMaxRun, seg.start[runIdx] + halfT, seg.end[runIdx] + halfT);
 		}
-		if (!Number.isFinite(stMinX)) {
-			stMinX = minX;
-			stMaxX = maxX;
+		if (!Number.isFinite(stMinRun)) {
+			stMinRun = runMinAll;
+			stMaxRun = runMaxAll;
 		}
 
 		const datumName = shortDatumName(st.name, sIdx, sorted.length);
 		slabs.push({
 			storyId: st.id,
 			label: datumName,
-			xMinMm: stMinX,
-			xMaxMm: stMaxX,
+			xMinMm: stMinRun,
+			xMaxMm: stMaxRun,
 			bottomMm: elev - slabThicknessMm,
 			topMm: elev,
 			isRoof: false,
 		});
 		datums.push({ label: datumName, elevationMm: elev });
 
-		// Intersect every wall segment on this story with y = yCut
+		// Intersect every wall segment on this story with the cut plane
 		for (const seg of st.graph.segments) {
-			const y1 = seg.start[1];
-			const y2 = seg.end[1];
+			const c1 = seg.start[cutIdx];
+			const c2 = seg.end[cutIdx];
 			const halfT = seg.thickness * 0.5;
-			const minSegY = Math.min(y1, y2) - halfT;
-			const maxSegY = Math.max(y1, y2) + halfT;
-			if (yCut < minSegY || yCut > maxSegY) {
+			const minSegC = Math.min(c1, c2) - halfT;
+			const maxSegC = Math.max(c1, c2) + halfT;
+			if (cutCoord < minSegC || cutCoord > maxSegC) {
 				continue;
 			}
-			const dy = y2 - y1;
-			if (Math.abs(dy) < 50) {
+			const dc = c2 - c1;
+			if (Math.abs(dc) < 50) {
 				continue;
 			}
-			const t = Math.max(0, Math.min(1, (yCut - y1) / dy));
-			const xHit = seg.start[0] + t * (seg.end[0] - seg.start[0]);
+			const t = Math.max(0, Math.min(1, (cutCoord - c1) / dc));
+			const runHit = seg.start[runIdx] + t * (seg.end[runIdx] - seg.start[runIdx]);
 			const coreLayer = seg.layers.find(l => l.role === 'core') ?? seg.layers[0];
 			const material = coreLayer?.material ?? 'Masonry';
 			const hatch = classifyWallHatch(material, coreLayer?.role ?? 'core');
@@ -225,8 +248,8 @@ export function buildMultiStoryBuildingSection(
 			cutWalls.push({
 				wallId: seg.wallId,
 				storyId: st.id,
-				xLeftMm: xHit - halfT,
-				xRightMm: xHit + halfT,
+				xLeftMm: runHit - halfT,
+				xRightMm: runHit + halfT,
 				baseMm: elev,
 				topMm: sIdx + 1 < sorted.length ? clearTop : elev + safeH,
 				material,
@@ -234,18 +257,18 @@ export function buildMultiStoryBuildingSection(
 			});
 		}
 
-		// Project openings on this story visible when looking North from y = yCut
+		// Project openings on this story visible when looking in +cutIdx direction (North for A-A, East for B-B)
 		for (const op of st.openings) {
 			const halfW = op.width * 0.5;
-			const yMinOp = Math.min(op.center[1] - Math.abs(op.dir[1]) * halfW, op.center[1] + Math.abs(op.dir[1]) * halfW) - op.wallThickness * 0.5;
-			const yMaxOp = Math.max(op.center[1] - Math.abs(op.dir[1]) * halfW, op.center[1] + Math.abs(op.dir[1]) * halfW) + op.wallThickness * 0.5;
-			if (yMaxOp < yCut - 20) {
+			const cMinOp = Math.min(op.center[cutIdx] - Math.abs(op.dir[cutIdx]) * halfW, op.center[cutIdx] + Math.abs(op.dir[cutIdx]) * halfW) - op.wallThickness * 0.5;
+			const cMaxOp = Math.max(op.center[cutIdx] - Math.abs(op.dir[cutIdx]) * halfW, op.center[cutIdx] + Math.abs(op.dir[cutIdx]) * halfW) + op.wallThickness * 0.5;
+			if (cMaxOp < cutCoord - 20) {
 				continue;
 			}
-			const isCut = yCut >= yMinOp && yCut <= yMaxOp;
-			const spanX = Math.abs(op.dir[0]) * op.width;
-			const xLeftMm = spanX >= 200 ? op.center[0] - spanX / 2 : op.center[0] - op.wallThickness / 2;
-			const xRightMm = spanX >= 200 ? op.center[0] + spanX / 2 : op.center[0] + op.wallThickness / 2;
+			const isCut = cutCoord >= cMinOp && cutCoord <= cMaxOp;
+			const spanRun = Math.abs(op.dir[runIdx]) * op.width;
+			const xLeftMm = spanRun >= 200 ? op.center[runIdx] - spanRun / 2 : op.center[runIdx] - op.wallThickness / 2;
+			const xRightMm = spanRun >= 200 ? op.center[runIdx] + spanRun / 2 : op.center[runIdx] + op.wallThickness / 2;
 			const localSill = op.kind === 'door' ? 0 : Math.max(0, op.sill);
 			const sillMm = elev + localSill;
 			const maxHead = sIdx + 1 < sorted.length ? clearTop : elev + safeH;
@@ -273,8 +296,8 @@ export function buildMultiStoryBuildingSection(
 	slabs.push({
 		storyId: 'ROOF',
 		label: 'ROOF',
-		xMinMm: topSlabExtent?.xMinMm ?? minX,
-		xMaxMm: topSlabExtent?.xMaxMm ?? maxX,
+		xMinMm: topSlabExtent?.xMinMm ?? runMinAll,
+		xMaxMm: topSlabExtent?.xMaxMm ?? runMaxAll,
 		bottomMm: topSoffit,
 		topMm: roofElevationMm,
 		isRoof: true,
@@ -288,19 +311,23 @@ export function buildMultiStoryBuildingSection(
 
 	cutWalls.sort((a, b) => (a.baseMm - b.baseMm) || (a.xLeftMm - b.xLeftMm));
 
+	const targetOrientation = isB ? 'y' : 'x';
 	const gridMarkers: SectionGridMarker[] = (gridAxes ?? [])
-		.filter(g => g.orientation === 'x')
+		.filter(g => g.orientation === targetOrientation)
 		.map(g => ({ label: g.label, xMm: g.positionMm }));
 
 	const baseElevationMm = sorted[0].elevationMm;
 	const firstStoryH = Math.max(2000, sorted[0].heightMm);
 
 	return {
-		label: 'SECTION A-A',
-		cutY: yCut,
-		xMinMm: minX,
-		xMaxMm: maxX,
-		spanMm: Math.max(1000, maxX - minX),
+		axis,
+		label,
+		viewDirectionLabel,
+		cutPositionMm: cutCoord,
+		cutY: cutCoord,
+		xMinMm: runMinAll,
+		xMaxMm: runMaxAll,
+		spanMm: Math.max(1000, runMaxAll - runMinAll),
 		storyHeightMm: firstStoryH,
 		baseElevationMm,
 		roofElevationMm,
@@ -318,20 +345,22 @@ export function buildMultiStoryBuildingSection(
 
 /**
  * Computes a live 2D Building Section projection along horizontal Section A-A (looking North)
- * for a single story.
+ * or vertical Section B-B (looking East) for a single story.
  */
 export function buildBuildingSection(
 	graph: WallTopologyGraph,
 	openings: readonly ResolvedOpening[],
 	bounds: Bounds2D | undefined,
 	storyHeightMm = 3000,
-	cutY?: number,
+	cutPosMm?: number,
 	gridAxes?: readonly StructuralGridAxis[],
+	axis: SectionAxis = 'A',
 ): BuildingSectionProjection {
 	return buildMultiStoryBuildingSection(
 		[{ id: 'S1', name: 'FFL', elevationMm: 0, heightMm: Math.max(2000, storyHeightMm), graph, openings }],
 		bounds,
-		cutY,
+		cutPosMm,
 		gridAxes,
+		axis,
 	);
 }

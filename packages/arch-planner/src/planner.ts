@@ -65,7 +65,7 @@ import {
 import { renderSheetFrame } from './sheetRenderer.js';
 import { ArchPlannerTheme, DARK_THEME, LIGHT_THEME } from './theme.js';
 
-export type PlannerViewMode = 'plan' | 'elevation' | 'section' | 'sheet';
+export type PlannerViewMode = 'plan' | 'elevation' | 'section' | 'sectionB' | 'sheet';
 
 export interface ArchPlannerStoryInput {
 	readonly id: string;
@@ -107,6 +107,8 @@ export interface ArchPlannerCallbacks {
 	readonly onDimensionEdit?: (dim: TempDimension, newValueMm: number) => void;
 	/** Called when the user drags the Section A–A cut line in 2D Plan view. */
 	readonly onSectionCutChange?: (cutYMm: number) => void;
+	/** Called when the user drags the vertical Section B–B cut line in 2D Plan view. */
+	readonly onSectionCutBChange?: (cutXMm: number) => void;
 }
 
 export interface ArchPlannerOptions {
@@ -134,6 +136,8 @@ export interface ArchPlanner {
 	getMode(): PlannerViewMode;
 	setSectionCutY(yMm: number | undefined): void;
 	getSectionCutY(): number | undefined;
+	setSectionCutX(xMm: number | undefined): void;
+	getSectionCutX(): number | undefined;
 	setSheetConfig(patch: Partial<SheetConfig>): void;
 	getSheetConfig(): SheetConfig;
 	exportSheetPdf(): Uint8Array;
@@ -208,6 +212,7 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 	let mode: PlannerViewMode = 'plan';
 	let elevationWallId: string | undefined;
 	let sectionCutY: number | undefined;
+	let sectionCutX: number | undefined;
 	let sheetConfig: SheetConfig = {
 		...DEFAULT_SHEET_CONFIG,
 		titleBlock: { ...DEFAULT_SHEET_CONFIG.titleBlock },
@@ -298,7 +303,7 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 			.map(e => ({ name: e.text.trim(), position: e.position }));
 		detectedRooms = detectRooms(graph, unitSystem, roomHints);
 		gridAxes = buildStructuralGridBubbles(graph, wallBounds, model.explicitGrids);
-		callouts = buildDefaultCalloutMarkers(wallBounds, sectionCutY);
+		callouts = buildDefaultCalloutMarkers(wallBounds, sectionCutY, sectionCutX);
 		schedules = buildSheetSchedules(openings, detectedRooms, unitSystem, doorTypeMap, windowTypeMap);
 	}
 
@@ -376,9 +381,10 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 		cam.setViewport(w, h);
 	}
 
-	function buildActiveSection() {
+	function buildActiveSection(axis: 'A' | 'B' = 'A') {
 		const bounds = computeBounds();
 		const grids = showAnnotations ? gridAxes : [];
+		const cutPos = axis === 'B' ? sectionCutX : sectionCutY;
 		if (model.stories && model.stories.length > 1) {
 			const storyInputs = model.stories.map(st => {
 				const stGraph = buildWallGraph(st.walls, wallTypeMap);
@@ -392,9 +398,9 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 					openings: stOpenings,
 				};
 			});
-			return buildMultiStoryBuildingSection(storyInputs, bounds, sectionCutY, grids);
+			return buildMultiStoryBuildingSection(storyInputs, bounds, cutPos, grids, axis);
 		}
-		return buildBuildingSection(graph, openings, bounds, model.storyHeightMm ?? 3000, sectionCutY, grids);
+		return buildBuildingSection(graph, openings, bounds, model.storyHeightMm ?? 3000, cutPos, grids, axis);
 	}
 
 	function buildSheetGeometry(): SheetGeometryInput {
@@ -410,12 +416,14 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 			}
 		}
 		const bounds = computeBounds();
-		const section = buildActiveSection();
+		const section = buildActiveSection('A');
+		const sectionB = buildActiveSection('B');
 		return {
 			miteredWalls,
 			openings,
 			bounds,
 			section,
+			sectionB,
 			unitSystem,
 			gridLines,
 			gridAxes: showAnnotations ? gridAxes : [],
@@ -440,8 +448,8 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 			lastToElevMm = undefined;
 			return;
 		}
-		if (mode === 'section') {
-			const sec = buildActiveSection();
+		if (mode === 'section' || mode === 'sectionB') {
+			const sec = buildActiveSection(mode === 'sectionB' ? 'B' : 'A');
 			renderSectionFrame(ctx!, cam.widthPx, cam.heightPx, sec, theme, unitSystem, showHatch);
 			lastGrips = [];
 			lastDimPills = [];
@@ -593,7 +601,7 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 			canvas.setPointerCapture(e.pointerId);
 			const startWorld = mode === 'elevation' && lastToElevMm ? lastToElevMm(sx, sy) : cam.toWorld(sx, sy);
 			activeDrag = { kind: 'grip', grip, startWorld, currentWorld: startWorld, moved: false };
-			canvas.style.cursor = grip.kind === 'sectionCut' ? 'ns-resize' : 'move';
+			canvas.style.cursor = grip.kind === 'sectionCut' ? 'ns-resize' : grip.kind === 'sectionCutB' ? 'ew-resize' : 'move';
 			return;
 		}
 
@@ -649,6 +657,19 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 				scheduleRender();
 				return;
 			}
+			if (g.kind === 'sectionCutB') {
+				const b = computeBounds();
+				const snappedX = Math.round(rawWorld[0] / 50) * 50;
+				const clampedX = b ? Math.max(b.minX - 500, Math.min(b.maxX + 500, snappedX)) : snappedX;
+				if (sectionCutX !== clampedX) {
+					sectionCutX = clampedX;
+					recomputeGeometry();
+					callbacks?.onSectionCutBChange?.(clampedX);
+				}
+				activeDrag.currentWorld = [clampedX, rawWorld[1]];
+				scheduleRender();
+				return;
+			}
 			const snap = resolveSnap(rawWorld, {
 				graph: buildWallGraph(model.walls, wallTypeMap),
 				gridPoints: model.gridPoints,
@@ -685,7 +706,7 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 		const nextHover = grip?.id;
 		if (nextHover !== hoveredGripId) {
 			hoveredGripId = nextHover;
-			canvas.style.cursor = grip ? (grip.kind === 'sectionCut' ? 'ns-resize' : 'pointer') : spaceDown ? 'grab' : 'crosshair';
+			canvas.style.cursor = grip ? (grip.kind === 'sectionCut' ? 'ns-resize' : grip.kind === 'sectionCutB' ? 'ew-resize' : 'pointer') : spaceDown ? 'grab' : 'crosshair';
 			scheduleRender();
 		}
 
@@ -823,6 +844,14 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 		},
 		getSectionCutY(): number | undefined {
 			return sectionCutY;
+		},
+		setSectionCutX(xMm: number | undefined): void {
+			sectionCutX = xMm;
+			recomputeGeometry();
+			scheduleRender();
+		},
+		getSectionCutX(): number | undefined {
+			return sectionCutX;
 		},
 		setSheetConfig(patch: Partial<SheetConfig>): void {
 			sheetConfig = {

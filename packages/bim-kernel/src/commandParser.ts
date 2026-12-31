@@ -25,6 +25,7 @@ export type ArchBarAction =
 	| 'zoomExtents'
 	| 'toggleElevation'
 	| 'toggleSection'
+	| 'toggleSectionB'
 	| 'toggle3d'
 	| 'undo'
 	| 'redo'
@@ -88,6 +89,9 @@ const ACTION_ALIASES: Readonly<Record<string, ArchBarAction>> = {
 	sec: 'toggleSection',
 	section: 'toggleSection',
 	aa: 'toggleSection',
+	secb: 'toggleSectionB',
+	sectionb: 'toggleSectionB',
+	bb: 'toggleSectionB',
 	'3d': 'toggle3d',
 	split: 'toggle3d',
 	u: 'undo',

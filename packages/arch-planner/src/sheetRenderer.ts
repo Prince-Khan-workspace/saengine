@@ -7,6 +7,9 @@ import {
 	classifyWallHatch,
 	formatLengthMm,
 	generatePolygonHatchSegments,
+	hasSectionViewport,
+	isPlanAndSectionViewport,
+	isSectionOnlyViewport,
 	modelToPaperMm,
 	Point2D,
 	resolveSheetLayout,
@@ -32,7 +35,8 @@ export function renderSheetFrame(
 ): void {
 	const hasSchedules = geom.showSchedules !== false && !!geom.schedules && (geom.schedules.rooms.length > 0 || geom.schedules.openings.length > 0);
 	const vpMode = config.viewportMode ?? 'plan';
-	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules, geom.section);
+	const activeSection = (vpMode === 'sectionB' || vpMode === 'plan+sectionB') ? (geom.sectionB ?? geom.section) : geom.section;
+	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules, activeSection);
 
 	// Desk backdrop
 	ctx.fillStyle = theme.elevationBg;
@@ -81,8 +85,8 @@ export function renderSheetFrame(
 	drawRectMm(layout.border.x, layout.border.y, layout.border.w, layout.border.h, undefined, '#0f172a', 1.6);
 	drawRectMm(layout.border.x + 1.5, layout.border.y + 1.5, layout.border.w - 3, layout.border.h - 3, undefined, '#334155', 0.7);
 
-	// Plan viewport (omitted only in Section A-A Only mode)
-	if (vpMode !== 'section') {
+	// Plan viewport (omitted only in Section-only modes)
+	if (!isSectionOnlyViewport(vpMode)) {
 	drawRectMm(layout.viewport.x, layout.viewport.y, layout.viewport.w, layout.viewport.h, '#fcfdfe', '#cbd5e1', 0.75);
 
 	// Clip to viewport and draw scaled model
@@ -435,7 +439,7 @@ export function renderSheetFrame(
 			}
 		}
 	}
-	if (vpMode === 'plan+section') {
+	if (isPlanAndSectionViewport(vpMode)) {
 		const [tx, ty] = toPx(layout.viewport.x + 3, layout.viewport.y + 3.2);
 		ctx.fillStyle = '#0f172a';
 		ctx.font = `700 ${Math.max(8, 2.3 * pxPerMm)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
@@ -444,11 +448,11 @@ export function renderSheetFrame(
 		ctx.fillText(`1  FLOOR PLAN  —  SCALE 1:${layout.scaleDenominator}`, tx, ty);
 	}
 	ctx.restore();
-	} // end vpMode !== 'section'
+	} // end !isSectionOnlyViewport(vpMode)
 
-	// Scaled Section A-A viewport (Section Only or Plan + Section)
-	if ((vpMode === 'section' || vpMode === 'plan+section') && layout.sectionViewport && geom.section) {
-		const sec = geom.section;
+	// Scaled Building Section viewport (Section A-A or Section B-B)
+	if (hasSectionViewport(vpMode) && layout.sectionViewport && activeSection) {
+		const sec = activeSection;
 		const svp = layout.sectionViewport;
 		const secDenom = layout.sectionScaleDenominator ?? layout.scaleDenominator;
 		const unitSys = geom.unitSystem ?? 'si';
@@ -631,7 +635,7 @@ export function renderSheetFrame(
 		ctx.font = `700 ${Math.max(8, 2.3 * pxPerMm)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
 		ctx.textAlign = 'left';
 		ctx.textBaseline = 'middle';
-		const vpNum = vpMode === 'plan+section' ? '2  ' : '';
+		const vpNum = isPlanAndSectionViewport(vpMode) ? '2  ' : '';
 		ctx.fillText(`${vpNum}${sec.label}  —  SCALE 1:${secDenom}`, stx, sty);
 		ctx.restore();
 	}

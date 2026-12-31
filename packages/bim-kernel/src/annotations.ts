@@ -153,10 +153,15 @@ export function buildStructuralGridBubbles(
 }
 
 /**
- * Generates standard architectural Section A–A and 4-way Exterior Elevation callout markers
- * (N / S / E / W) positioned cleanly outside the building envelope and dimension/grid bands.
+ * Generates standard architectural Section A–A (horizontal), Section B–B (vertical), and 4-way
+ * Exterior Elevation callout markers (N / S / E / W) positioned cleanly outside the building
+ * envelope and dimension/grid bands.
  */
-export function buildDefaultCalloutMarkers(bounds: Bounds2D | undefined, sectionCutY?: number): readonly CalloutMarker[] {
+export function buildDefaultCalloutMarkers(
+	bounds: Bounds2D | undefined,
+	sectionCutY?: number,
+	sectionCutX?: number,
+): readonly CalloutMarker[] {
 	if (!bounds) {
 		return [];
 	}
@@ -169,6 +174,7 @@ export function buildDefaultCalloutMarkers(bounds: Bounds2D | undefined, section
 	const cx = (bounds.minX + bounds.maxX) / 2;
 	const cy = (bounds.minY + bounds.maxY) / 2;
 	const secY = sectionCutY !== undefined && Number.isFinite(sectionCutY) ? sectionCutY : cy;
+	const secX = sectionCutX !== undefined && Number.isFinite(sectionCutX) ? sectionCutX : cx;
 	const r = 300;
 	const secOverhang = 750;
 	const elevOffset = 2050;
@@ -185,6 +191,19 @@ export function buildDefaultCalloutMarkers(bounds: Bounds2D | undefined, section
 			center: [bounds.minX - secOverhang - r, secY],
 			secondaryCenter: [bounds.maxX + secOverhang + r, secY],
 			viewDir: [0, 1],
+			radiusMm: r,
+		},
+		// Section B-B cut line vertically through secX, looking East
+		{
+			id: 'callout:section:B',
+			kind: 'section',
+			label: 'B',
+			sheetRef: 'A-302',
+			cutStart: [secX, bounds.minY - secOverhang],
+			cutEnd: [secX, bounds.maxY + secOverhang],
+			center: [secX, bounds.maxY + secOverhang + r],
+			secondaryCenter: [secX, bounds.minY - secOverhang - r],
+			viewDir: [1, 0],
 			radiusMm: r,
 		},
 		// North, South, East, West Exterior Elevation markers
