@@ -178,6 +178,13 @@ export interface IArchitecture {
 	readonly masses?: readonly IConceptualMass[];
 	readonly inPlaceElements?: readonly IInPlaceElement[];
 	readonly drawingSet?: PersistedDrawingSet;
+	readonly sectionCuts?: ISectionCuts;
+}
+
+/** Persisted custom positions of the draggable Section A-A (Y) and Section B-B (X) cut lines [mm]. */
+export interface ISectionCuts {
+	readonly sectionAYMm?: number;
+	readonly sectionBXMm?: number;
 }
 
 /** The kinds of things drawn and picked, by their list in the file. */
@@ -257,7 +264,23 @@ export function parseArchitecture(text: string): ArchitectureParse {
 			masses: parseMasses(value.masses),
 			inPlaceElements: parseInPlaceElements(value.inPlaceElements),
 			drawingSet: parseDrawingSet(value.drawingSet),
+			sectionCuts: parseSectionCuts(value.sectionCuts),
 		},
+	};
+}
+
+function parseSectionCuts(raw: unknown): ISectionCuts | undefined {
+	if (!isObject(raw)) {
+		return undefined;
+	}
+	const hasA = typeof raw.sectionAYMm === 'number' && Number.isFinite(raw.sectionAYMm);
+	const hasB = typeof raw.sectionBXMm === 'number' && Number.isFinite(raw.sectionBXMm);
+	if (!hasA && !hasB) {
+		return undefined;
+	}
+	return {
+		...(hasA ? { sectionAYMm: Math.round(raw.sectionAYMm as number) } : {}),
+		...(hasB ? { sectionBXMm: Math.round(raw.sectionBXMm as number) } : {}),
 	};
 }
 

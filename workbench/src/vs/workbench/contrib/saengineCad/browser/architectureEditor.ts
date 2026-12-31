@@ -49,7 +49,7 @@ import { loadViewerModule } from '../../saengineFem/browser/viewerModule.js';
 import { propertyLink } from '../../saengineModel/browser/propertySheetView.js';
 import { appendPropertyHeading, appendPropertyNote, appendPropertyRow, EditorFrame } from '../../saengineProject/browser/editorFrame.js';
 import { RibbonSelectModel } from '../../saengineRibbon/browser/ribbonControls.js';
-import { addCeiling, addCurtainWall, addOpening, addRailing, addRamp, addRoof, addRoom, addSeparator, addWall, ARCH_LAYER_SPECS, ARCH_LAYERS, ArchKind, architectureDrawing, boundingWalls, centreLine, curtainWeight, elevationsOf, findRoom, GridLayout, IArchDrawing, IArchitecture, IArchRef, IArchWall, IBoundingWall, ICeiling, ICurtainGridRule, ICurtainWall, IDoor, IRailing, IRamp, IRoof, IRoom, itemOf, IWindow, nextId, openingSize, parseArchitecture, pathLength, pickItem, pointAlong, projectOnto, RAMP_KINDS, railingOf, rampGradient, RampKind, removeItem, roofEffectiveOutline, roofWeight, storyCounts, structureUnder, updateItem, updateType, wallLevels, wallsOnStory, wallSnapSegments, wallThickness, wallWeight } from './architectureModel.js';
+import { addCeiling, addCurtainWall, addOpening, addRailing, addRamp, addRoof, addRoom, addSeparator, addWall, ARCH_LAYER_SPECS, ARCH_LAYERS, ArchKind, architectureDrawing, boundingWalls, centreLine, curtainWeight, elevationsOf, findRoom, GridLayout, IArchDrawing, IArchitecture, IArchRef, IArchWall, IBoundingWall, ICeiling, ICurtainGridRule, ICurtainWall, IDoor, IRailing, IRamp, IRoof, IRoom, ISectionCuts, itemOf, IWindow, nextId, openingSize, parseArchitecture, pathLength, pickItem, pointAlong, projectOnto, RAMP_KINDS, railingOf, rampGradient, RampKind, removeItem, roofEffectiveOutline, roofWeight, storyCounts, structureUnder, updateItem, updateType, wallLevels, wallsOnStory, wallSnapSegments, wallThickness, wallWeight } from './architectureModel.js';
 import { addComponent, addMass, componentOutline, exportTypesLibrary, IComponentInstance, IConceptualMass, IInPlaceElement, importTypesLibrary, massFloorAreaSummary, massVolumeM3, mirrorComponent } from './architectureComponents.js';
 import { signedArea } from '../../../../platform/saengine/common/geometry.js';
 import { IDrawingImportOptions, IDrawingInfo } from './architectureDrawingImport.js';
@@ -250,6 +250,8 @@ export class ArchitectureEditor extends EditorPane {
 	private arch: IArchitecture | undefined;
 	private lastHydratedDrawingSetJson: string | undefined;
 	private readonly sheetSaveScheduler = this._register(new RunOnceScheduler(() => this.persistDrawingSet(), 350));
+	private lastHydratedSectionCutsJson: string | undefined;
+	private readonly sectionCutSaveScheduler = this._register(new RunOnceScheduler(() => this.persistSectionCuts(), 250));
 	private parseError: string | undefined;
 	private drawing: IArchDrawing | undefined;
 	private storyIds: string[] = [];
@@ -660,6 +662,26 @@ export class ArchitectureEditor extends EditorPane {
 		this.write({ ...this.arch, drawingSet: next });
 	}
 
+	private persistSectionCuts(): void {
+		if (!this.editor || !this.arch) {
+			return;
+		}
+		const cutY = this.editor.getSectionCutY();
+		const cutX = this.editor.getSectionCutX();
+		const next: ISectionCuts | undefined = (cutY !== undefined || cutX !== undefined)
+			? {
+				...(cutY !== undefined ? { sectionAYMm: Math.round(cutY) } : {}),
+				...(cutX !== undefined ? { sectionBXMm: Math.round(cutX) } : {}),
+			}
+			: undefined;
+		const json = next ? JSON.stringify(next) : undefined;
+		if (json === this.lastHydratedSectionCutsJson) {
+			return;
+		}
+		this.lastHydratedSectionCutsJson = json;
+		this.write({ ...this.arch, sectionCuts: next });
+	}
+
 	private registerSplitSash(): void {
 		let dragging = false;
 		const onMove = (e: PointerEvent) => {
@@ -751,9 +773,11 @@ export class ArchitectureEditor extends EditorPane {
 					onDimensionEdit: (dim, valueMm) => this.applyDirectDimensionEdit(dim, valueMm),
 					onSectionCutChange: cutYMm => {
 						this.setNotice(localize('arch.sectionCutMoved', "Section A-A cut moved to Y = {0} mm — Building Section & Paper Space updated.", Math.round(cutYMm)));
+						this.sectionCutSaveScheduler.schedule();
 					},
 					onSectionCutBChange: cutXMm => {
 						this.setNotice(localize('arch.sectionCutBMoved', "Section B-B cut moved to X = {0} mm — Building Section & Paper Space updated.", Math.round(cutXMm)));
+						this.sectionCutSaveScheduler.schedule();
 					},
 					onElevationCalloutClick: dir => this.openBuildingElevation(dir),
 				},
@@ -818,10 +842,12 @@ export class ArchitectureEditor extends EditorPane {
 	private release(): void {
 		this.renderScheduler.cancel();
 		this.sheetSaveScheduler.cancel();
+		this.sectionCutSaveScheduler.cancel();
 		this.inputDisposables.clear();
 		this.archModel = this.planModel = this.objects = undefined;
 		this.arch = undefined;
 		this.lastHydratedDrawingSetJson = undefined;
+		this.lastHydratedSectionCutsJson = undefined;
 		this.drawing = undefined;
 		this.chain = [];
 		this.selected = undefined;
@@ -1258,6 +1284,12 @@ export class ArchitectureEditor extends EditorPane {
 				this.editor.setDrawingSet(this.arch.drawingSet.sheets, this.arch.drawingSet.activeSheetId);
 				this.syncSheetControls();
 			}
+		}
+		const cutsJson = this.arch?.sectionCuts ? JSON.stringify(this.arch.sectionCuts) : undefined;
+		if (cutsJson !== this.lastHydratedSectionCutsJson) {
+			this.lastHydratedSectionCutsJson = cutsJson;
+			this.editor.setSectionCutY(this.arch?.sectionCuts?.sectionAYMm);
+			this.editor.setSectionCutX(this.arch?.sectionCuts?.sectionBXMm);
 		}
 		if (this.typesPanel && this.arch) {
 			this.typesPanel.setArchitecture(this.arch);
