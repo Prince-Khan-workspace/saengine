@@ -5,7 +5,7 @@
 
 import './media/cadEditor.css';
 import type { ArchPlanner, ArchPlannerModelInput, PlannerViewMode } from '@saengine/arch-planner';
-import type { ArchWallInput, PaperSizeId, ParsedCadCommand, Point2D, SheetViewportMode, SnapResult, TempDimension } from '@saengine/bim-kernel';
+import type { ArchWallInput, PaperSizeId, ParsedCadCommand, PersistedDrawingSet, Point2D, SheetViewportMode, SnapResult, TempDimension } from '@saengine/bim-kernel';
 import type { CadEntitySpec, CadGeneratedDrawing, CadLayerSpec, CadPoint } from '@saengine/cad-editor';
 import type { ModelerHit, ModelerTheme, ModelerView, StructureModeler } from '@saengine/fem-viewer';
 import { $, addDisposableListener, append, clearNode, Dimension, EventType, isEditableElement } from '../../../../base/browser/dom.js';
@@ -248,6 +248,8 @@ export class ArchitectureEditor extends EditorPane {
 	private planModel: ITextModel | undefined;
 	private objects: ITextModel | undefined;
 	private arch: IArchitecture | undefined;
+	private lastHydratedDrawingSetJson: string | undefined;
+	private readonly sheetSaveScheduler = this._register(new RunOnceScheduler(() => this.persistDrawingSet(), 350));
 	private parseError: string | undefined;
 	private drawing: IArchDrawing | undefined;
 	private storyIds: string[] = [];
@@ -418,6 +420,7 @@ export class ArchitectureEditor extends EditorPane {
 		this._register(addDisposableListener(setSelect, EventType.CHANGE, () => {
 			if (this.editor?.selectSheet(setSelect.value)) {
 				this.syncSheetControls();
+				this.schedulePersistDrawingSet(true);
 			}
 		}));
 
@@ -429,6 +432,7 @@ export class ArchitectureEditor extends EditorPane {
 			if (this.editor) {
 				this.editor.addSheet();
 				this.syncSheetControls();
+				this.schedulePersistDrawingSet(true);
 			}
 		}));
 
@@ -439,6 +443,7 @@ export class ArchitectureEditor extends EditorPane {
 		this._register(addDisposableListener(removeSheetBtn, EventType.CLICK, () => {
 			if (this.editor && this.editor.removeSheet(this.editor.getActiveSheetId())) {
 				this.syncSheetControls();
+				this.schedulePersistDrawingSet(true);
 			}
 		}));
 
@@ -460,6 +465,7 @@ export class ArchitectureEditor extends EditorPane {
 		}
 		this._register(addDisposableListener(sizeSelect, EventType.CHANGE, () => {
 			this.editor?.setSheetConfig({ paperSize: sizeSelect.value as PaperSizeId });
+			this.schedulePersistDrawingSet(true);
 		}));
 
 		const scaleSelect = this.sheetScaleSelect = append(bar, $('select.cad-sheet-select')) as HTMLSelectElement;
@@ -478,6 +484,7 @@ export class ArchitectureEditor extends EditorPane {
 		this._register(addDisposableListener(scaleSelect, EventType.CHANGE, () => {
 			const v = scaleSelect.value;
 			this.editor?.setSheetConfig({ scale: v === 'auto' ? 'auto' : Number(v) });
+			this.schedulePersistDrawingSet(true);
 		}));
 
 		const vpSelect = this.sheetVpSelect = append(bar, $('select.cad-sheet-select')) as HTMLSelectElement;
@@ -524,6 +531,7 @@ export class ArchitectureEditor extends EditorPane {
 				titleBlock: prev ? { ...prev.titleBlock, sheetTitle, sheetNumber } : undefined,
 			});
 			this.syncSheetControls();
+			this.schedulePersistDrawingSet(true);
 		}));
 
 		const updateTitleField = (patch: Partial<{ projectName: string; sheetTitle: string; sheetNumber: string; revision: string }>) => {
@@ -537,6 +545,7 @@ export class ArchitectureEditor extends EditorPane {
 			if (patch.sheetNumber !== undefined || patch.sheetTitle !== undefined) {
 				this.refreshSheetSetOptions();
 			}
+			this.schedulePersistDrawingSet(false);
 		};
 		const makeTextField = (label: string, widthPx: number, placeholder: string, onInput: (value: string) => void): HTMLInputElement => {
 			const wrap = append(bar, $('label.cad-sheet-field'));
@@ -621,6 +630,34 @@ export class ArchitectureEditor extends EditorPane {
 		if (this.sheetRevInput) {
 			this.sheetRevInput.value = tb.revision;
 		}
+	}
+
+	private schedulePersistDrawingSet(immediate: boolean): void {
+		if (!this.editor || !this.arch) {
+			return;
+		}
+		if (immediate) {
+			this.sheetSaveScheduler.cancel();
+			this.persistDrawingSet();
+		} else {
+			this.sheetSaveScheduler.schedule();
+		}
+	}
+
+	private persistDrawingSet(): void {
+		if (!this.editor || !this.arch) {
+			return;
+		}
+		const next: PersistedDrawingSet = {
+			activeSheetId: this.editor.getActiveSheetId(),
+			sheets: this.editor.getDrawingSet(),
+		};
+		const json = JSON.stringify(next);
+		if (json === this.lastHydratedDrawingSetJson) {
+			return;
+		}
+		this.lastHydratedDrawingSetJson = json;
+		this.write({ ...this.arch, drawingSet: next });
 	}
 
 	private registerSplitSash(): void {
@@ -780,9 +817,11 @@ export class ArchitectureEditor extends EditorPane {
 
 	private release(): void {
 		this.renderScheduler.cancel();
+		this.sheetSaveScheduler.cancel();
 		this.inputDisposables.clear();
 		this.archModel = this.planModel = this.objects = undefined;
 		this.arch = undefined;
+		this.lastHydratedDrawingSetJson = undefined;
 		this.drawing = undefined;
 		this.chain = [];
 		this.selected = undefined;
@@ -1212,6 +1251,14 @@ export class ArchitectureEditor extends EditorPane {
 		const parsed = parseArchitecture(this.archModel.getValue());
 		this.parseError = parsed.kind === 'error' ? parsed.message : undefined;
 		this.arch = parsed.kind === 'ok' ? parsed.value : undefined;
+		const persistedJson = this.arch?.drawingSet ? JSON.stringify(this.arch.drawingSet) : undefined;
+		if (persistedJson !== this.lastHydratedDrawingSetJson) {
+			this.lastHydratedDrawingSetJson = persistedJson;
+			if (this.arch?.drawingSet) {
+				this.editor.setDrawingSet(this.arch.drawingSet.sheets, this.arch.drawingSet.activeSheetId);
+				this.syncSheetControls();
+			}
+		}
 		if (this.typesPanel && this.arch) {
 			this.typesPanel.setArchitecture(this.arch);
 		}

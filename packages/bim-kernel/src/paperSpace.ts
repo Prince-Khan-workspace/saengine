@@ -107,6 +107,88 @@ export interface DrawingSheet {
 	readonly config: SheetConfig;
 }
 
+export interface PersistedDrawingSet {
+	readonly activeSheetId?: string;
+	readonly sheets: readonly DrawingSheet[];
+}
+
+const VALID_PAPER_SIZES: ReadonlySet<string> = new Set<PaperSizeId>(['A4', 'A3', 'A2', 'A1', 'A0', 'ARCH_D']);
+const VALID_VIEWPORT_MODES: ReadonlySet<string> = new Set<SheetViewportMode>([
+	'plan', 'plan+section', 'section', 'plan+sectionB', 'sectionB',
+	'elevN', 'elevS', 'elevE', 'elevW', 'elevations4',
+]);
+
+/**
+ * Validates and normalizes a persisted `drawingSet` block from `architecture.json`.
+ * Returns `undefined` if absent or malformed so legacy `saengine.architecture/1` files fall back cleanly.
+ */
+export function sanitizePersistedDrawingSet(raw: unknown): PersistedDrawingSet | undefined {
+	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+		return undefined;
+	}
+	const obj = raw as { readonly activeSheetId?: unknown; readonly sheets?: unknown };
+	if (!Array.isArray(obj.sheets) || obj.sheets.length === 0) {
+		return undefined;
+	}
+	const defTb = DEFAULT_SHEET_CONFIG.titleBlock;
+	const sheets: DrawingSheet[] = [];
+	const seenIds = new Set<string>();
+	for (let i = 0; i < obj.sheets.length; i++) {
+		const entry = obj.sheets[i];
+		if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+			continue;
+		}
+		const rec = entry as { readonly id?: unknown; readonly config?: unknown };
+		const id = typeof rec.id === 'string' && rec.id.trim() ? rec.id.trim() : `sheet-${i + 1}`;
+		if (seenIds.has(id)) {
+			continue;
+		}
+		seenIds.add(id);
+		const cfg = (rec.config && typeof rec.config === 'object' && !Array.isArray(rec.config))
+			? rec.config as Record<string, unknown>
+			: {};
+		const paperSize: PaperSizeId = typeof cfg.paperSize === 'string' && VALID_PAPER_SIZES.has(cfg.paperSize)
+			? cfg.paperSize as PaperSizeId
+			: DEFAULT_SHEET_CONFIG.paperSize;
+		const orientation: PaperOrientation = cfg.orientation === 'portrait' ? 'portrait' : 'landscape';
+		const scale: number | 'auto' = cfg.scale === 'auto'
+			? 'auto'
+			: (typeof cfg.scale === 'number' && Number.isFinite(cfg.scale) && cfg.scale > 0 ? cfg.scale : 'auto');
+		const viewportMode: SheetViewportMode = typeof cfg.viewportMode === 'string' && VALID_VIEWPORT_MODES.has(cfg.viewportMode)
+			? cfg.viewportMode as SheetViewportMode
+			: 'plan';
+		const rawTb = (cfg.titleBlock && typeof cfg.titleBlock === 'object' && !Array.isArray(cfg.titleBlock))
+			? cfg.titleBlock as Record<string, unknown>
+			: {};
+		const str = (v: unknown, fallback: string) => typeof v === 'string' ? v : fallback;
+		sheets.push({
+			id,
+			config: {
+				paperSize,
+				orientation,
+				scale,
+				viewportMode,
+				titleBlock: {
+					projectName: str(rawTb.projectName, defTb.projectName),
+					sheetTitle: str(rawTb.sheetTitle, defTb.sheetTitle),
+					sheetNumber: str(rawTb.sheetNumber, defTb.sheetNumber),
+					storyName: str(rawTb.storyName, defTb.storyName),
+					drawnBy: str(rawTb.drawnBy, defTb.drawnBy),
+					date: str(rawTb.date, defTb.date),
+					revision: str(rawTb.revision, defTb.revision),
+				},
+			},
+		});
+	}
+	if (sheets.length === 0) {
+		return undefined;
+	}
+	const activeSheetId = typeof obj.activeSheetId === 'string' && seenIds.has(obj.activeSheetId)
+		? obj.activeSheetId
+		: sheets[0].id;
+	return { activeSheetId, sheets };
+}
+
 /**
  * Creates a standard 4-sheet architectural drawing set (A-101 Plan, A-200 Elevations,
  * A-301 Section A-A, A-302 Section B-B) ready for Paper Space switching and multi-page PDF plotting.

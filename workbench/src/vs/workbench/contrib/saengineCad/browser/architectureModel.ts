@@ -3,6 +3,7 @@
  *  Licensed under the AGPL-3.0-only license. See LICENSE in the repository root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import type { DrawingSheet, PaperOrientation, PaperSizeId, PersistedDrawingSet, SheetViewportMode } from '@saengine/bim-kernel';
 import type { CadEntitySpec, CadLayerSpec, CadPoint } from '@saengine/cad-editor';
 import { localize } from '../../../../nls.js';
 import { signedArea } from '../../../../platform/saengine/common/geometry.js';
@@ -176,6 +177,7 @@ export interface IArchitecture {
 	readonly components?: readonly IComponentInstance[];
 	readonly masses?: readonly IConceptualMass[];
 	readonly inPlaceElements?: readonly IInPlaceElement[];
+	readonly drawingSet?: PersistedDrawingSet;
 }
 
 /** The kinds of things drawn and picked, by their list in the file. */
@@ -254,8 +256,72 @@ export function parseArchitecture(text: string): ArchitectureParse {
 			components: parseComponents(value.components),
 			masses: parseMasses(value.masses),
 			inPlaceElements: parseInPlaceElements(value.inPlaceElements),
+			drawingSet: parseDrawingSet(value.drawingSet),
 		},
 	};
+}
+
+const SHEET_PAPER_SIZES: ReadonlySet<string> = new Set<PaperSizeId>(['A4', 'A3', 'A2', 'A1', 'A0', 'ARCH_D']);
+const SHEET_VIEWPORT_MODES: ReadonlySet<string> = new Set<SheetViewportMode>([
+	'plan', 'plan+section', 'section', 'plan+sectionB', 'sectionB',
+	'elevN', 'elevS', 'elevE', 'elevW', 'elevations4',
+]);
+
+function parseDrawingSet(raw: unknown): PersistedDrawingSet | undefined {
+	if (!isObject(raw) || !Array.isArray(raw.sheets) || raw.sheets.length === 0) {
+		return undefined;
+	}
+	const sheets: DrawingSheet[] = [];
+	const seenIds = new Set<string>();
+	for (let i = 0; i < raw.sheets.length; i++) {
+		const item = raw.sheets[i];
+		if (!isObject(item)) {
+			continue;
+		}
+		const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `sheet-${i + 1}`;
+		if (seenIds.has(id)) {
+			continue;
+		}
+		seenIds.add(id);
+		const cfg = isObject(item.config) ? item.config : {};
+		const paperSize: PaperSizeId = typeof cfg.paperSize === 'string' && SHEET_PAPER_SIZES.has(cfg.paperSize)
+			? cfg.paperSize as PaperSizeId
+			: 'A3';
+		const orientation: PaperOrientation = cfg.orientation === 'portrait' ? 'portrait' : 'landscape';
+		const scale: number | 'auto' = cfg.scale === 'auto'
+			? 'auto'
+			: (typeof cfg.scale === 'number' && Number.isFinite(cfg.scale) && cfg.scale > 0 ? cfg.scale : 'auto');
+		const viewportMode: SheetViewportMode = typeof cfg.viewportMode === 'string' && SHEET_VIEWPORT_MODES.has(cfg.viewportMode)
+			? cfg.viewportMode as SheetViewportMode
+			: 'plan';
+		const tb = isObject(cfg.titleBlock) ? cfg.titleBlock : {};
+		const str = (v: unknown, fallback: string) => typeof v === 'string' ? v : fallback;
+		sheets.push({
+			id,
+			config: {
+				paperSize,
+				orientation,
+				scale,
+				viewportMode,
+				titleBlock: {
+					projectName: str(tb.projectName, 'SAEngine Project'),
+					sheetTitle: str(tb.sheetTitle, 'ARCHITECTURAL FLOOR PLAN'),
+					sheetNumber: str(tb.sheetNumber, 'A-101'),
+					storyName: str(tb.storyName, 'Ground Floor'),
+					drawnBy: str(tb.drawnBy, 'SAEngine CAD/BIM'),
+					date: str(tb.date, new Date().toISOString().slice(0, 10)),
+					revision: str(tb.revision, '0'),
+				},
+			},
+		});
+	}
+	if (sheets.length === 0) {
+		return undefined;
+	}
+	const activeSheetId = typeof raw.activeSheetId === 'string' && seenIds.has(raw.activeSheetId)
+		? raw.activeSheetId
+		: sheets[0].id;
+	return { activeSheetId, sheets };
 }
 
 // ───────────────────────────── geometry ─────────────────────────────

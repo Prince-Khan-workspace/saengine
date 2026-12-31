@@ -33,6 +33,7 @@ import {
 	resolveOpenings,
 	resolveSheetLayout,
 	resolveSnap,
+	sanitizePersistedDrawingSet,
 	slideOpeningAlongWall,
 	wallTempDimensions,
 } from '../dist/index.js';
@@ -639,4 +640,22 @@ test('multi-sheet drawing set creates 4 standard sheets and exports valid multi-
 	assert.ok(pdf.includes('A-302'));
 	assert.ok(pdf.includes('Villa Horizon'));
 	assert.ok(pdf.includes('%%EOF'));
+
+	// Round-trip persistence sanitization & backward-compatible fallback
+	assert.equal(sanitizePersistedDrawingSet(undefined), undefined);
+	assert.equal(sanitizePersistedDrawingSet({ sheets: [] }), undefined);
+	const persisted = sanitizePersistedDrawingSet({
+		activeSheetId: 'sheet-a301',
+		sheets: [
+			{ id: 'sheet-a101', config: { paperSize: 'A1', orientation: 'portrait', scale: 50, viewportMode: 'plan', titleBlock: { projectName: 'Tower A', sheetTitle: 'GROUND PLAN', sheetNumber: 'A-101', revision: '3' } } },
+			{ id: 'sheet-a301', config: { paperSize: 'BAD_SIZE', orientation: 'landscape', scale: -5, viewportMode: 'section', titleBlock: { projectName: 'Tower A', sheetTitle: 'SECTION A-A', sheetNumber: 'A-301', revision: '3' } } },
+		],
+	});
+	assert.ok(persisted);
+	assert.equal(persisted.activeSheetId, 'sheet-a301');
+	assert.equal(persisted.sheets.length, 2);
+	assert.equal(persisted.sheets[0].config.paperSize, 'A1');
+	assert.equal(persisted.sheets[0].config.scale, 50);
+	assert.equal(persisted.sheets[1].config.paperSize, 'A3');
+	assert.equal(persisted.sheets[1].config.scale, 'auto');
 });

@@ -149,6 +149,7 @@ export interface ArchPlanner {
 	setSheetConfig(patch: Partial<SheetConfig>): void;
 	getSheetConfig(): SheetConfig;
 	getDrawingSet(): readonly DrawingSheet[];
+	setDrawingSet(sheets: readonly DrawingSheet[], activeId?: string): void;
 	getActiveSheetId(): string;
 	selectSheet(sheetId: string): boolean;
 	addSheet(preset?: Partial<SheetConfig>): DrawingSheet;
@@ -924,6 +925,18 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 		},
 		getDrawingSet(): readonly DrawingSheet[] {
 			return drawingSet;
+		},
+		setDrawingSet(sheets: readonly DrawingSheet[], activeId?: string): void {
+			drawingSet = sheets.length > 0
+				? sheets.map(s => ({ id: s.id, config: { ...s.config, titleBlock: { ...s.config.titleBlock } } }))
+				: createDefaultDrawingSet();
+			const match = activeId ? drawingSet.find(s => s.id === activeId) : undefined;
+			const active = match ?? drawingSet[0];
+			activeSheetId = active.id;
+			sheetConfig = active.config;
+			if (mode === 'sheet') {
+				scheduleRender();
+			}
 		},
 		getActiveSheetId(): string {
 			return activeSheetId;
