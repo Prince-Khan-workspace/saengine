@@ -7,7 +7,9 @@ import {
 	ArchDoorInput,
 	ArchWallInput,
 	ArchWindowInput,
+	AutoDimensionItem,
 	Bounds2D,
+	buildAutoDimensionChains,
 	buildWallElevation,
 	buildWallGraph,
 	clampWindowSill,
@@ -88,6 +90,11 @@ export interface ArchPlannerOptions {
 	readonly callbacks?: ArchPlannerCallbacks;
 }
 
+export interface ArchPlannerDisplayOptions {
+	readonly showHatch?: boolean;
+	readonly showAutoDims?: boolean;
+}
+
 export interface ArchPlanner {
 	setModel(model: ArchPlannerModelInput): void;
 	setGenerated(drawing: OverlayDrawing): void;
@@ -100,6 +107,7 @@ export interface ArchPlanner {
 	getSheetConfig(): SheetConfig;
 	exportSheetPdf(): Uint8Array;
 	exportSheetDxf(): string;
+	setDisplayOptions(patch: ArchPlannerDisplayOptions): void;
 	setTheme(light: boolean): void;
 	setBackground(rgbHex: number): void;
 	setSnapSettings(patch: Partial<SnapSettings>): void;
@@ -189,6 +197,9 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 	let graph: WallTopologyGraph = buildWallGraph([], wallTypeMap);
 	let openings: readonly ResolvedOpening[] = [];
 	let miteredWalls: readonly MiteredWallSegment[] = [];
+	let autoDims: readonly AutoDimensionItem[] = [];
+	let showHatch = true;
+	let showAutoDims = true;
 
 	let underlay: OverlayDrawing | undefined;
 	let preview: OverlayDrawing | undefined;
@@ -232,6 +243,17 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 		const resolved = resolveOpenings(graph, doorsToUse, windowsToUse, doorTypeMap, windowTypeMap);
 		openings = resolved.openings;
 		miteredWalls = computeMiteredWalls(graph, resolved.cutoutsBySegment);
+		let wMinX = Infinity, wMinY = Infinity, wMaxX = -Infinity, wMaxY = -Infinity;
+		for (const mw of miteredWalls) {
+			for (const [x, y] of mw.outline) {
+				if (x < wMinX) { wMinX = x; }
+				if (y < wMinY) { wMinY = y; }
+				if (x > wMaxX) { wMaxX = x; }
+				if (y > wMaxY) { wMaxY = y; }
+			}
+		}
+		const wallBounds = Number.isFinite(wMinX) ? { minX: wMinX, minY: wMinY, maxX: wMaxX, maxY: wMaxY } : undefined;
+		autoDims = buildAutoDimensionChains(graph, openings, wallBounds, unitSystem);
 	}
 
 	function computeBounds(): Bounds2D | undefined {
@@ -326,6 +348,8 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 			bounds: computeBounds(),
 			gridLines,
 			roomLabels,
+			autoDims: showAutoDims ? autoDims : [],
+			showHatch,
 		};
 	}
 
@@ -359,6 +383,8 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 			underlay,
 			preview,
 			tempDims: activeTempDims(),
+			autoDims: showAutoDims ? autoDims : [],
+			showHatch,
 			snap: lastSnap,
 			hoveredGripId,
 			light,
@@ -705,6 +731,15 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 		},
 		exportSheetDxf(): string {
 			return exportSheetToDxf(sheetConfig, buildSheetGeometry());
+		},
+		setDisplayOptions(patch: ArchPlannerDisplayOptions): void {
+			if (patch.showHatch !== undefined) {
+				showHatch = patch.showHatch;
+			}
+			if (patch.showAutoDims !== undefined) {
+				showAutoDims = patch.showAutoDims;
+			}
+			scheduleRender();
 		},
 		setTheme(isLight: boolean): void {
 			light = isLight;

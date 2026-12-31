@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+	buildAutoDimensionChains,
 	buildWallElevation,
 	buildWallGraph,
 	buildWalls3DGeometry,
 	clampWindowSill,
+	classifyWallHatch,
 	computeMiteredWalls,
 	DEFAULT_SHEET_CONFIG,
 	DEFAULT_SNAP_SETTINGS,
 	exportSheetToDxf,
 	exportSheetToPdf,
+	generatePolygonHatchSegments,
 	modelToPaperMm,
 	moveWallNode,
 	offsetWallSegment,
@@ -242,4 +245,30 @@ test('paperSpace resolves 1:N scale, projects exact mm, and exports valid vector
 	assert.ok(dxfText.includes('A-GLAZ'));
 	assert.ok(dxfText.includes('A-ANNO-TBLK'));
 	assert.ok(dxfText.trimEnd().endsWith('EOF'));
+});
+
+test('detailing classifies wall hatches, clips hatch lines inside polygons, and builds exterior dimension chains', () => {
+	assert.equal(classifyWallHatch('Clay Brick'), 'brick');
+	assert.equal(classifyWallHatch('Reinforced Concrete'), 'concrete');
+	assert.equal(classifyWallHatch('Mineral Wool Insulation'), 'insulation');
+	assert.equal(classifyWallHatch('Cement Plaster', 'finish'), 'none');
+
+	const rect = [[0, 0], [2000, 0], [2000, 250], [0, 250]];
+	const brickHatch = generatePolygonHatchSegments(rect, 'brick', 100);
+	const concHatch = generatePolygonHatchSegments(rect, 'concrete', 100);
+	assert.ok(brickHatch.length >= 10);
+	assert.ok(concHatch.length > brickHatch.length);
+	for (const seg of brickHatch) {
+		assert.ok(seg.a[0] >= -1e-3 && seg.a[0] <= 2000.001);
+		assert.ok(seg.a[1] >= -1e-3 && seg.a[1] <= 250.001);
+	}
+
+	const walls = [{ id: 'W1', type: 'W250', base: 'GF', path: [[0, 0], [6000, 0], [6000, 4000], [0, 4000], [0, 0]] }];
+	const doors = [{ id: 'D1', type: 'D900', wall: 'W1', offset: 1800 }];
+	const graph = buildWallGraph(walls, wallTypes);
+	const resolved = resolveOpenings(graph, doors, [], doorTypes, windowTypes);
+	const dims = buildAutoDimensionChains(graph, resolved.openings, { minX: 0, minY: 0, maxX: 6000, maxY: 4000 });
+	assert.ok(dims.some(d => d.id === 'autodims:south:overall' && d.valueMm === 6000));
+	assert.ok(dims.some(d => d.id === 'autodims:west:overall' && d.valueMm === 4000));
+	assert.ok(dims.some(d => d.tier === 1 && d.orientation === 'horizontal'));
 });

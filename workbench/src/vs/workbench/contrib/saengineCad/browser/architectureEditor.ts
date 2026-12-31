@@ -358,6 +358,7 @@ export class ArchitectureEditor extends EditorPane {
 		this.registerSplitSash();
 		this.cadBar = this._register(new ArchCadBar(cad, this.storageService, {
 			onSnapSettingsChanged: settings => this.editor?.setSnapSettings(settings),
+			onDisplayOptionsChanged: opts => this.editor?.setDisplayOptions(opts),
 			onCommand: cmd => this.handleCadCommand(cmd),
 			onFocusCanvas: () => this.frame.element.focus(),
 		}));
@@ -541,6 +542,7 @@ export class ArchitectureEditor extends EditorPane {
 				},
 			});
 			this.editor.setSnapSettings(this.cadBar.getSettings());
+			this.editor.setDisplayOptions(this.cadBar.getDisplayOptions());
 			if (token.isCancellationRequested || this.input !== input) {
 				this.release();
 				return;

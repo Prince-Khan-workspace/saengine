@@ -11,10 +11,17 @@ import { localize } from '../../../../nls.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
 
 const ARCH_SNAP_STORAGE_KEY = 'saengine.architecture.snapSettings';
+const ARCH_DISPLAY_STORAGE_KEY = 'saengine.architecture.displayOptions';
 const POLAR_STEPS = [90, 45, 30, 15] as const;
+
+export interface IArchDisplayOptions {
+	readonly showHatch: boolean;
+	readonly showAutoDims: boolean;
+}
 
 export interface IArchCadBarCallbacks {
 	readonly onSnapSettingsChanged: (settings: SnapSettings) => void;
+	readonly onDisplayOptionsChanged?: (options: IArchDisplayOptions) => void;
 	readonly onCommand: (command: ParsedCadCommand) => void;
 	readonly onFocusCanvas: () => void;
 }
@@ -37,8 +44,11 @@ export class ArchCadBar extends Disposable {
 	private readonly polarBtn: HTMLButtonElement;
 	private readonly polarAngleBtn: HTMLButtonElement;
 	private readonly otrackBtn: HTMLButtonElement;
+	private readonly hatchBtn: HTMLButtonElement;
+	private readonly dimsBtn: HTMLButtonElement;
 
 	private settings: SnapSettings;
+	private displayOptions: IArchDisplayOptions;
 
 	constructor(
 		parent: HTMLElement,
@@ -47,6 +57,7 @@ export class ArchCadBar extends Disposable {
 	) {
 		super();
 		this.settings = this.loadSettings();
+		this.displayOptions = this.loadDisplayOptions();
 
 		this.element = append(parent, $('.floor-plan-status-bar.arch-cad-bar'));
 
@@ -113,12 +124,18 @@ export class ArchCadBar extends Disposable {
 		this._register(addDisposableListener(this.polarAngleBtn, EventType.CLICK, () => this.cyclePolarStep()));
 
 		this.otrackBtn = makeToggle('OTRACK', localize('archCad.otrack', "Object Snap Tracking guides (F11)"), () => this.toggle('otrack'));
+		this.hatchBtn = makeToggle('HATCH', localize('archCad.hatch', "Toggle architectural wall material hatches (brick, concrete, insulation)"), () => this.toggleDisplay('showHatch'));
+		this.dimsBtn = makeToggle('DIMS', localize('archCad.dims', "Toggle automatic exterior dimension chains"), () => this.toggleDisplay('showAutoDims'));
 
 		this.syncButtons();
 	}
 
 	getSettings(): SnapSettings {
 		return this.settings;
+	}
+
+	getDisplayOptions(): IArchDisplayOptions {
+		return this.displayOptions;
 	}
 
 	focusCommand(initialChar?: string): void {
@@ -186,6 +203,13 @@ export class ArchCadBar extends Disposable {
 		this.callbacks.onSnapSettingsChanged(next);
 	}
 
+	private toggleDisplay(key: keyof IArchDisplayOptions): void {
+		this.displayOptions = { ...this.displayOptions, [key]: !this.displayOptions[key] };
+		this.saveDisplayOptions(this.displayOptions);
+		this.syncButtons();
+		this.callbacks.onDisplayOptionsChanged?.(this.displayOptions);
+	}
+
 	private syncButtons(): void {
 		this.osnapBtn.classList.toggle('active', this.settings.enabled);
 		this.gridBtn.classList.toggle('active', this.settings.enabled && this.settings.grid);
@@ -194,6 +218,8 @@ export class ArchCadBar extends Disposable {
 		this.polarAngleBtn.textContent = `${this.settings.polarStepDeg}°`;
 		this.polarAngleBtn.classList.toggle('active', this.settings.enabled && this.settings.polar);
 		this.otrackBtn.classList.toggle('active', this.settings.enabled && this.settings.otrack);
+		this.hatchBtn.classList.toggle('active', this.displayOptions.showHatch);
+		this.dimsBtn.classList.toggle('active', this.displayOptions.showAutoDims);
 	}
 
 	private loadSettings(): SnapSettings {
@@ -212,6 +238,30 @@ export class ArchCadBar extends Disposable {
 	private saveSettings(settings: SnapSettings): void {
 		try {
 			this.storageService.store(ARCH_SNAP_STORAGE_KEY, JSON.stringify(settings), StorageScope.PROFILE, StorageTarget.USER);
+		} catch {
+			// Ignore storage errors
+		}
+	}
+
+	private loadDisplayOptions(): IArchDisplayOptions {
+		try {
+			const raw = this.storageService.get(ARCH_DISPLAY_STORAGE_KEY, StorageScope.PROFILE);
+			if (raw) {
+				const parsed = JSON.parse(raw) as Partial<IArchDisplayOptions>;
+				return {
+					showHatch: parsed.showHatch ?? true,
+					showAutoDims: parsed.showAutoDims ?? true,
+				};
+			}
+		} catch {
+			// Ignore malformed storage
+		}
+		return { showHatch: true, showAutoDims: true };
+	}
+
+	private saveDisplayOptions(options: IArchDisplayOptions): void {
+		try {
+			this.storageService.store(ARCH_DISPLAY_STORAGE_KEY, JSON.stringify(options), StorageScope.PROFILE, StorageTarget.USER);
 		} catch {
 			// Ignore storage errors
 		}

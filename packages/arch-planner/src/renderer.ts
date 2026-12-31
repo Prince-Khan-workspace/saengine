@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import type {
+	AutoDimensionItem,
 	MiteredWallSegment,
 	Point2D,
 	ResolvedOpening,
@@ -12,7 +13,13 @@ import type {
 	WallElevationProjection,
 	WallNode,
 } from '../../bim-kernel/dist/index.js';
-import { add2D, formatLengthMm, scale2D } from '../../bim-kernel/dist/index.js';
+import {
+	add2D,
+	classifyWallHatch,
+	formatLengthMm,
+	generatePolygonHatchSegments,
+	scale2D,
+} from '../../bim-kernel/dist/index.js';
 import { Camera2D } from './camera.js';
 import { aciToCss, ArchPlannerTheme } from './theme.js';
 
@@ -62,6 +69,8 @@ export interface PlanRenderData {
 	readonly underlay?: OverlayDrawing;
 	readonly preview?: OverlayDrawing;
 	readonly tempDims: readonly TempDimension[];
+	readonly autoDims?: readonly AutoDimensionItem[];
+	readonly showHatch?: boolean;
 	readonly snap?: SnapResult;
 	readonly hoveredGripId?: string;
 	readonly light: boolean;
@@ -215,7 +224,7 @@ function drawMiteredWalls(
 	for (const mw of data.miteredWalls) {
 		const isSelected = mw.segment.wallId === data.selectedWallId;
 
-		// 1. Fill individual material layers (core vs finish vs insulation)
+		// 1. Fill individual material layers (core vs finish vs insulation) + clipped architectural hatch
 		for (const layer of mw.layerPolygons) {
 			tracePolygon(ctx, cam, layer.polygon);
 			if (isSelected) {
@@ -228,6 +237,28 @@ function drawMiteredWalls(
 				ctx.fillStyle = theme.wallFinishFill;
 			}
 			ctx.fill();
+
+			if (data.showHatch !== false && cam.pxPerMm >= 0.025) {
+				const pattern = classifyWallHatch(layer.material, layer.role);
+				if (pattern !== 'none') {
+					const segs = generatePolygonHatchSegments(layer.polygon, pattern, pattern === 'insulation' ? 95 : 130);
+					if (segs.length) {
+						ctx.save();
+						ctx.strokeStyle = isSelected ? theme.wallSelectedStroke : theme.wallStroke;
+						ctx.globalAlpha = 0.32;
+						ctx.lineWidth = 0.75;
+						ctx.beginPath();
+						for (const seg of segs) {
+							const [x1, y1] = cam.toScreen(seg.a);
+							const [x2, y2] = cam.toScreen(seg.b);
+							ctx.moveTo(x1, y1);
+							ctx.lineTo(x2, y2);
+						}
+						ctx.stroke();
+						ctx.restore();
+					}
+				}
+			}
 		}
 
 		// 2. Crisp interior layer separator lines (when zoomed in enough to read layers)
@@ -617,6 +648,72 @@ function drawSnapFeedback(ctx: CanvasRenderingContext2D, cam: Camera2D, snap: Sn
 	}
 }
 
+function drawAutoDimensions(
+	ctx: CanvasRenderingContext2D,
+	cam: Camera2D,
+	dims: readonly AutoDimensionItem[] | undefined,
+	theme: ArchPlannerTheme,
+): void {
+	if (!dims || !dims.length) {
+		return;
+	}
+	ctx.save();
+	const tick = 4.5;
+	ctx.font = '500 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+	ctx.textAlign = 'center';
+	ctx.textBaseline = 'middle';
+
+	for (const d of dims) {
+		const [w1x, w1y] = cam.toScreen(d.p1);
+		const [w2x, w2y] = cam.toScreen(d.p2);
+		const [d1x, d1y] = cam.toScreen(d.dimStart);
+		const [d2x, d2y] = cam.toScreen(d.dimEnd);
+		const spanPx = Math.hypot(d2x - d1x, d2y - d1y);
+		if (spanPx < 18) {
+			continue;
+		}
+
+		// Extension lines
+		ctx.strokeStyle = theme.roomSubtext;
+		ctx.globalAlpha = 0.55;
+		ctx.lineWidth = 0.85;
+		ctx.beginPath();
+		ctx.moveTo(w1x, w1y);
+		ctx.lineTo(d1x, d1y);
+		ctx.moveTo(w2x, w2y);
+		ctx.lineTo(d2x, d2y);
+		ctx.stroke();
+
+		// Dimension line + 45° architectural ticks
+		ctx.globalAlpha = 0.9;
+		ctx.lineWidth = 1.05;
+		ctx.beginPath();
+		ctx.moveTo(d1x, d1y);
+		ctx.lineTo(d2x, d2y);
+		ctx.moveTo(d1x - tick, d1y + tick);
+		ctx.lineTo(d1x + tick, d1y - tick);
+		ctx.moveTo(d2x - tick, d2y + tick);
+		ctx.lineTo(d2x + tick, d2y - tick);
+		ctx.stroke();
+
+		// Centered label
+		if (spanPx >= 34) {
+			const mx = (d1x + d2x) / 2;
+			const my = (d1y + d2y) / 2;
+			ctx.save();
+			ctx.translate(mx, my);
+			if (d.orientation === 'vertical') {
+				ctx.rotate(-Math.PI / 2);
+			}
+			ctx.fillStyle = theme.roomText;
+			ctx.globalAlpha = 0.95;
+			ctx.fillText(d.label, 0, -9);
+			ctx.restore();
+		}
+	}
+	ctx.restore();
+}
+
 /** Renders the complete 2D Architectural Plan frame and returns interactive grip & dimension hitboxes. */
 export function renderPlanFrame(
 	ctx: CanvasRenderingContext2D,
@@ -631,6 +728,7 @@ export function renderPlanFrame(
 	drawOverlay(ctx, cam, data.underlay, data.light, data.miteredWalls.length > 0);
 	drawMiteredWalls(ctx, cam, data, theme);
 	drawOpenings(ctx, cam, data, theme);
+	drawAutoDimensions(ctx, cam, data.autoDims, theme);
 	drawOverlay(ctx, cam, data.preview, data.light, false);
 	drawSnapFeedback(ctx, cam, data.snap, theme);
 

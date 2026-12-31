@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import type { Bounds2D, MiteredWallSegment, Point2D, ResolvedOpening } from './types.js';
+import { AutoDimensionItem, classifyWallHatch, generatePolygonHatchSegments } from './detailing.js';
 
 export type PaperSizeId = 'A4' | 'A3' | 'A2' | 'A1' | 'A0' | 'ARCH_D';
 export type PaperOrientation = 'landscape' | 'portrait';
@@ -89,6 +90,8 @@ export interface SheetGeometryInput {
 	readonly bounds: Bounds2D | undefined;
 	readonly gridLines?: readonly (readonly [Point2D, Point2D])[];
 	readonly roomLabels?: readonly { readonly text: string; readonly position: Point2D }[];
+	readonly autoDims?: readonly AutoDimensionItem[];
+	readonly showHatch?: boolean;
 }
 
 /** Returns paper dimensions `[widthMm, heightMm]` for a given size and orientation. */
@@ -224,14 +227,15 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 		ops.push('[] 0 d');
 	}
 
-	// Mitered multi-layer walls (fill + crisp architectural cut lineweight)
+	// Mitered multi-layer walls (fill + clipped material hatch + crisp architectural cut lineweight)
+	const drawHatch = geom.showHatch !== false;
 	for (const mw of geom.miteredWalls) {
 		for (const layer of mw.layerPolygons) {
 			if (layer.polygon.length < 3) {
 				continue;
 			}
 			const isCore = layer.role === 'core' || /brick|concrete|masonry|cmu|rc/i.test(layer.material);
-			ops.push(isCore ? '0.82 0.84 0.88 rg' : '0.92 0.94 0.96 rg');
+			ops.push(isCore ? '0.86 0.88 0.91 rg' : '0.94 0.95 0.97 rg');
 			ops.push('0.12 0.14 0.18 RG 0.6 w');
 			const p0 = modelToPaperMm(layer.polygon[0], layout);
 			const segs = [`${pt(p0[0])} ${pt(p0[1])} m`];
@@ -241,6 +245,19 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 			}
 			segs.push('h B');
 			ops.push(segs.join(' '));
+
+			if (drawHatch) {
+				const pattern = classifyWallHatch(layer.material, layer.role);
+				const hatchSegs = generatePolygonHatchSegments(layer.polygon, pattern, Math.max(80, layout.scaleDenominator * 1.4));
+				if (hatchSegs.length) {
+					ops.push('0.42 0.46 0.52 RG 0.25 w');
+					for (const hs of hatchSegs) {
+						const ha = modelToPaperMm(hs.a, layout);
+						const hb = modelToPaperMm(hs.b, layout);
+						line(ha[0], ha[1], hb[0], hb[1]);
+					}
+				}
+			}
 		}
 	}
 
@@ -296,6 +313,33 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 		for (const lbl of geom.roomLabels) {
 			const p = modelToPaperMm(lbl.position, layout);
 			drawText(lbl.text, p[0] - lbl.text.length * 0.9, p[1], 7.5, false);
+		}
+	}
+
+	// Automatic exterior dimension chains (extension lines, 45-degree architectural ticks, labels)
+	if (geom.autoDims && geom.autoDims.length) {
+		ops.push('0.25 0.3 0.38 RG 0.2 0.24 0.32 rg 0.3 w');
+		for (const dim of geom.autoDims) {
+			const p1 = modelToPaperMm(dim.p1, layout);
+			const p2 = modelToPaperMm(dim.p2, layout);
+			const d1 = modelToPaperMm(dim.dimStart, layout);
+			const d2 = modelToPaperMm(dim.dimEnd, layout);
+			// Extension lines & dimension line
+			line(p1[0], p1[1], d1[0], d1[1]);
+			line(p2[0], p2[1], d2[0], d2[1]);
+			line(d1[0], d1[1], d2[0], d2[1]);
+			// 45-degree architectural ticks (1.2 mm on paper)
+			const tk = 1.2;
+			line(d1[0] - tk, d1[1] - tk, d1[0] + tk, d1[1] + tk);
+			line(d2[0] - tk, d2[1] - tk, d2[0] + tk, d2[1] + tk);
+			// Centered label
+			const mx = (d1[0] + d2[0]) / 2;
+			const my = (d1[1] + d2[1]) / 2;
+			if (dim.orientation === 'horizontal') {
+				drawText(dim.label, mx - dim.label.length * 0.85, my + 1.2, 6.2, dim.tier === 2);
+			} else {
+				drawText(dim.label, mx - dim.label.length * 1.6 - 1.2, my - 0.8, 6.2, dim.tier === 2);
+			}
 		}
 	}
 
@@ -513,6 +557,18 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 	for (const lbl of geom.roomLabels ?? []) {
 		const p = modelToPaperMm(lbl.position, layout);
 		dxfText('A-ANNO-TEXT', p[0], p[1], 2.5, lbl.text);
+	}
+
+	// Automatic exterior dimension chains
+	for (const dim of geom.autoDims ?? []) {
+		const p1 = modelToPaperMm(dim.p1, layout);
+		const p2 = modelToPaperMm(dim.p2, layout);
+		const d1 = modelToPaperMm(dim.dimStart, layout);
+		const d2 = modelToPaperMm(dim.dimEnd, layout);
+		dxfLine('A-ANNO-DIMS', p1[0], p1[1], d1[0], d1[1]);
+		dxfLine('A-ANNO-DIMS', p2[0], p2[1], d2[0], d2[1]);
+		dxfLine('A-ANNO-DIMS', d1[0], d1[1], d2[0], d2[1]);
+		dxfText('A-ANNO-DIMS', (d1[0] + d2[0]) / 2, (d1[1] + d2[1]) / 2 + 1.0, 2.2, dim.label);
 	}
 
 	push(0, 'ENDSEC');

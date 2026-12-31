@@ -4,6 +4,8 @@
  *--------------------------------------------------------------------------------------------*/
 
 import {
+	classifyWallHatch,
+	generatePolygonHatchSegments,
 	modelToPaperMm,
 	Point2D,
 	resolveSheetLayout,
@@ -102,14 +104,14 @@ export function renderSheetFrame(
 		ctx.setLineDash([]);
 	}
 
-	// Mitered multi-layer walls
+	// Mitered multi-layer walls + clipped architectural hatches
 	for (const mw of geom.miteredWalls) {
 		for (const layer of mw.layerPolygons) {
 			if (layer.polygon.length < 3) {
 				continue;
 			}
 			const isCore = layer.role === 'core' || /brick|concrete|masonry|cmu|rc/i.test(layer.material);
-			ctx.fillStyle = isCore ? '#cbd5e1' : '#e2e8f0';
+			ctx.fillStyle = isCore ? '#e2e8f0' : '#f1f5f9';
 			ctx.strokeStyle = '#0f172a';
 			ctx.lineWidth = 0.9;
 			ctx.beginPath();
@@ -123,6 +125,32 @@ export function renderSheetFrame(
 			}
 			ctx.closePath();
 			ctx.fill();
+
+			if (geom.showHatch !== false) {
+				const pattern = classifyWallHatch(layer.material, layer.role);
+				if (pattern !== 'none') {
+					const segs = generatePolygonHatchSegments(layer.polygon, pattern, pattern === 'insulation' ? 95 : 130);
+					if (segs.length) {
+						ctx.save();
+						ctx.strokeStyle = '#64748b';
+						ctx.lineWidth = 0.5;
+						ctx.beginPath();
+						for (const seg of segs) {
+							const pa = modelToPaperMm(seg.a, layout);
+							const pb = modelToPaperMm(seg.b, layout);
+							const [hx1, hy1] = toPx(pa[0], pa[1]);
+							const [hx2, hy2] = toPx(pb[0], pb[1]);
+							ctx.moveTo(hx1, hy1);
+							ctx.lineTo(hx2, hy2);
+						}
+						ctx.stroke();
+						ctx.restore();
+					}
+				}
+			}
+
+			ctx.strokeStyle = '#0f172a';
+			ctx.lineWidth = 0.9;
 			ctx.stroke();
 		}
 	}
@@ -186,6 +214,55 @@ export function renderSheetFrame(
 			const p = modelToPaperMm(lbl.position, layout);
 			const [lx, ly] = toPx(p[0], p[1]);
 			ctx.fillText(lbl.text, lx, ly);
+		}
+	}
+
+	// Automatic exterior dimension chains
+	if (geom.autoDims && geom.autoDims.length) {
+		const tick = 3.2;
+		ctx.font = `500 ${Math.max(7.5, Math.min(10.5, 2.1 * pxPerMm))}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+		ctx.textAlign = 'center';
+		ctx.textBaseline = 'middle';
+		for (const d of geom.autoDims) {
+			const p1 = modelToPaperMm(d.p1, layout);
+			const p2 = modelToPaperMm(d.p2, layout);
+			const ds = modelToPaperMm(d.dimStart, layout);
+			const de = modelToPaperMm(d.dimEnd, layout);
+			const [w1x, w1y] = toPx(p1[0], p1[1]);
+			const [w2x, w2y] = toPx(p2[0], p2[1]);
+			const [d1x, d1y] = toPx(ds[0], ds[1]);
+			const [d2x, d2y] = toPx(de[0], de[1]);
+
+			ctx.strokeStyle = '#94a3b8';
+			ctx.lineWidth = 0.5;
+			ctx.beginPath();
+			ctx.moveTo(w1x, w1y);
+			ctx.lineTo(d1x, d1y);
+			ctx.moveTo(w2x, w2y);
+			ctx.lineTo(d2x, d2y);
+			ctx.stroke();
+
+			ctx.strokeStyle = '#334155';
+			ctx.lineWidth = 0.75;
+			ctx.beginPath();
+			ctx.moveTo(d1x, d1y);
+			ctx.lineTo(d2x, d2y);
+			ctx.moveTo(d1x - tick, d1y + tick);
+			ctx.lineTo(d1x + tick, d1y - tick);
+			ctx.moveTo(d2x - tick, d2y + tick);
+			ctx.lineTo(d2x + tick, d2y - tick);
+			ctx.stroke();
+
+			if (Math.hypot(d2x - d1x, d2y - d1y) >= 24) {
+				ctx.save();
+				ctx.translate((d1x + d2x) / 2, (d1y + d2y) / 2);
+				if (d.orientation === 'vertical') {
+					ctx.rotate(-Math.PI / 2);
+				}
+				ctx.fillStyle = '#0f172a';
+				ctx.fillText(d.label, 0, -6);
+				ctx.restore();
+			}
 		}
 	}
 	ctx.restore();
