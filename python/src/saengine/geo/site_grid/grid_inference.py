@@ -333,21 +333,30 @@ def infer_structural_grids(
             if not (u_valid or v_valid):
                 continue
 
-            # Local neighbor support: how many immediate neighbors lie on same U or V line
-            local_u = sum(1 for nb in adj[i] if nb in u_members)
-            local_v = sum(1 for nb in adj[i] if nb in v_members)
+            # Inverse-distance weighted local neighbor support so closer orthogonal bays
+            # strictly outscore longer diagonal alignments (e.g. 5m vs 7.07m on a 45° square grid)
+            local_u_w = sum(
+                1.0 / (0.5 + float(np.linalg.norm(pts[i] - pts[nb])))
+                for nb in adj[i]
+                if nb in u_members
+            )
+            local_v_w = sum(
+                1.0 / (0.5 + float(np.linalg.norm(pts[i] - pts[nb])))
+                for nb in adj[i]
+                if nb in v_members
+            )
             u_off = cand.u_clusters[u_cid][0]
             v_off = cand.v_clusters[v_cid][0]
             snapped = u_off * cand.e_u + v_off * cand.e_v
             dist = float(np.linalg.norm(pts[i] - snapped))
 
             # Strong reward for local 2D intersection (neighbors along BOTH U and V)
-            both_local = 12.0 if (local_u > 0 and local_v > 0) else 0.0
+            both_local = 12.0 if (local_u_w > 0.0 and local_v_w > 0.0) else 0.0
             both_valid = 6.0 if (u_valid and v_valid) else 0.0
             score = (
                 both_local
                 + both_valid
-                + 3.5 * (local_u + local_v)
+                + 15.0 * (local_u_w + local_v_w)
                 + 0.25 * (len(u_members) + len(v_members))
                 - 4.0 * dist
                 - 0.05 * s_idx  # tiny tie-break toward stronger orientation peak
@@ -386,6 +395,54 @@ def infer_structural_grids(
             continue
         assigned_final.update(surviving_cols)
         raw_systems.append((len(surviving_cols), cand.angle_deg, cand.e_u, cand.e_v, u_cl, v_cl, surviving_cols))
+
+    # Rescue pass: if any column was orphaned by pruning (e.g. initially assigned to a
+    # pruned line of another wing), attach it to a surviving system's line(s) within tolerance.
+    rescue_tol = snap_tol * 1.5
+    for i in range(n):
+        if i in assigned_final:
+            continue
+        best_rescue: tuple[int, float, int, int | None, int | None] | None = None
+        for r_idx, (_, _, e_u, e_v, u_cl, v_cl, _) in enumerate(raw_systems):
+            u_val = float(pts[i] @ e_u)
+            v_val = float(pts[i] @ e_v)
+            u_match: tuple[int, float] | None = None
+            for ui, (u_off, _) in enumerate(u_cl):
+                du = abs(u_val - u_off)
+                if du <= rescue_tol and (u_match is None or du < u_match[1]):
+                    u_match = (ui, du)
+            v_match: tuple[int, float] | None = None
+            for vi, (v_off, _) in enumerate(v_cl):
+                dv = abs(v_val - v_off)
+                if dv <= rescue_tol and (v_match is None or dv < v_match[1]):
+                    v_match = (vi, dv)
+            if u_match is None and v_match is None:
+                continue
+            matches = (1 if u_match is not None else 0) + (1 if v_match is not None else 0)
+            err = (u_match[1] if u_match is not None else 0.0) + (v_match[1] if v_match is not None else 0.0)
+            cand_key = (matches, -err, -r_idx)
+            if best_rescue is None or cand_key > (best_rescue[0], -best_rescue[1], -best_rescue[2]):
+                best_rescue = (
+                    matches,
+                    err,
+                    r_idx,
+                    u_match[0] if u_match is not None else None,
+                    v_match[0] if v_match is not None else None,
+                )
+        if best_rescue is not None:
+            _, _, r_idx, ui, vi = best_rescue
+            _, angle_deg, e_u, e_v, u_cl, v_cl, surviving_cols = raw_systems[r_idx]
+            if ui is not None:
+                _, members = u_cl[ui]
+                members.append(i)
+                u_cl[ui] = (float(np.mean(pts[members] @ e_u)), members)
+            if vi is not None:
+                _, members = v_cl[vi]
+                members.append(i)
+                v_cl[vi] = (float(np.mean(pts[members] @ e_v)), members)
+            surviving_cols.add(i)
+            assigned_final.add(i)
+            raw_systems[r_idx] = (len(surviving_cols), angle_deg, e_u, e_v, u_cl, v_cl, surviving_cols)
 
     # Sort systems: primary = most assigned columns (tie-break closest to 0°)
     raw_systems.sort(key=lambda item: (-item[0], item[1]))
