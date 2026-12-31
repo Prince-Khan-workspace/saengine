@@ -8,10 +8,34 @@ import { $, append } from '../../../../base/browser/dom.js';
 import { resolveAmdNodeModulePath } from '../../../../amdX.js';
 
 type ArchPlannerModule = typeof import('@saengine/arch-planner');
+type BimKernelModule = typeof import('@saengine/bim-kernel');
 
 const PACKAGE = '@saengine/arch-planner';
+const KERNEL_PACKAGE = '@saengine/bim-kernel';
 
 let plannerModule: Promise<ArchPlannerModule> | undefined;
+let kernelModule: Promise<BimKernelModule> | undefined;
+let kernelModuleSync: BimKernelModule | undefined;
+
+/**
+ * Loads `@saengine/bim-kernel` via Electron's AMD/ESM node_modules path resolver so the renderer
+ * never relies on bare npm module specifiers (which Chromium ESM rejects).
+ */
+export function loadBimKernelModule(): Promise<BimKernelModule> {
+	if (!kernelModule) {
+		kernelModule = (import(/* webpackIgnore: true */ /* @vite-ignore */ `${resolveAmdNodeModulePath(KERNEL_PACKAGE, 'dist/index.js')}`) as Promise<BimKernelModule>)
+			.then(mod => {
+				kernelModuleSync = mod;
+				return mod;
+			});
+		kernelModule.catch(() => kernelModule = undefined);
+	}
+	return kernelModule;
+}
+
+export function getLoadedBimKernelModule(): BimKernelModule | undefined {
+	return kernelModuleSync;
+}
 
 /**
  * Loads the native 2D Architectural Plan & Wall Elevation planner (`@saengine/arch-planner`).

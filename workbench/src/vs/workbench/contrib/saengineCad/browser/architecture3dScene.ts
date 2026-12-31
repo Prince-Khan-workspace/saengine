@@ -3,7 +3,7 @@
  *  Licensed under the AGPL-3.0-only license. See LICENSE in the repository root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { buildWalls3DGeometry, type DoorTypeSpec, type WallTypeSpec, type WindowTypeSpec } from '@saengine/bim-kernel';
+import type { buildWalls3DGeometry as BuildWalls3DGeometryFn, DoorTypeSpec, WallTypeSpec, WindowTypeSpec } from '@saengine/bim-kernel';
 import type { ModelerEntity, ModelerScene, ModelPoint } from '@saengine/fem-viewer';
 import { type IArchitecture, type IArchRef, type IRoomOutline, roofEffectiveOutline } from './architectureModel.js';
 
@@ -24,6 +24,7 @@ export interface IArch3DSceneOptions {
 	readonly roomsByStory?: ReadonlyMap<string, IRoomOutline>;
 	readonly gridX?: readonly number[];
 	readonly gridY?: readonly number[];
+	readonly buildWalls3DGeometry: typeof BuildWalls3DGeometryFn;
 }
 
 function refKey(ref: IArchRef): string {
@@ -40,7 +41,7 @@ function entityKey(entity: ModelerEntity): string {
  * polygonal openings in wall faces and remain individually selectable in 3D.
  */
 export function buildArchitecture3dScene(arch: IArchitecture, options: IArch3DSceneOptions): IArch3DSceneBundle {
-	const { activeStory, elevations, allStories, roomsByStory, gridX, gridY } = options;
+	const { activeStory, elevations, allStories, roomsByStory, gridX, gridY, buildWalls3DGeometry } = options;
 	const activeElevation = elevations.get(activeStory) ?? 0;
 
 	const idMap = new Map<string, IArchRef>();

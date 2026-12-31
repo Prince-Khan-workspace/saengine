@@ -4,15 +4,29 @@
  *--------------------------------------------------------------------------------------------*/
 
 import type { ParsedCadCommand, Point2D, SnapResult, SnapSettings } from '@saengine/bim-kernel';
-import { DEFAULT_SNAP_SETTINGS, parseCadCommand } from '@saengine/bim-kernel';
 import { $, addDisposableListener, append, EventType } from '../../../../base/browser/dom.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { localize } from '../../../../nls.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
+import { getLoadedBimKernelModule, loadBimKernelModule } from './archPlannerHost.js';
 
 const ARCH_SNAP_STORAGE_KEY = 'saengine.architecture.snapSettings';
 const ARCH_DISPLAY_STORAGE_KEY = 'saengine.architecture.displayOptions';
 const POLAR_STEPS = [90, 45, 30, 15] as const;
+
+const DEFAULT_SNAP_SETTINGS: SnapSettings = {
+	enabled: true,
+	endpoint: true,
+	midpoint: true,
+	intersection: true,
+	perpendicular: true,
+	grid: true,
+	ortho: false,
+	polar: true,
+	polarStepDeg: 45,
+	otrack: true,
+	radiusMm: 250,
+};
 
 export interface IArchDisplayOptions {
 	readonly showHatch: boolean;
@@ -60,6 +74,7 @@ export class ArchCadBar extends Disposable {
 		private readonly callbacks: IArchCadBarCallbacks,
 	) {
 		super();
+		void loadBimKernelModule();
 		this.settings = this.loadSettings();
 		this.displayOptions = this.loadDisplayOptions();
 
@@ -89,7 +104,12 @@ export class ArchCadBar extends Disposable {
 				const raw = this.cmdInput.value.trim();
 				this.cmdInput.value = '';
 				if (raw) {
-					this.callbacks.onCommand(parseCadCommand(raw));
+					const kernel = getLoadedBimKernelModule();
+					if (kernel) {
+						this.callbacks.onCommand(kernel.parseCadCommand(raw));
+					} else {
+						void loadBimKernelModule().then(k => this.callbacks.onCommand(k.parseCadCommand(raw)));
+					}
 				}
 			} else if (e.key === 'Escape') {
 				e.preventDefault();

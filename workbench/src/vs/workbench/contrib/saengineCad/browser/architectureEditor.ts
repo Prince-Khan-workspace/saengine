@@ -58,7 +58,7 @@ import { ArchitectureTypesPanel } from './architectureTypesPanel.js';
 import { ArchitectureEditorInput } from './architectureEditorInput.js';
 import { ArchCadBar } from './archCadBar.js';
 import { buildArchitecture3dScene, IArch3DSceneBundle } from './architecture3dScene.js';
-import { createArchPlannerInstance, disposeArchPlannerInstance } from './archPlannerHost.js';
+import { createArchPlannerInstance, disposeArchPlannerInstance, getLoadedBimKernelModule, loadBimKernelModule } from './archPlannerHost.js';
 import { cadBackground, forCanvas, isLightCanvas } from './cadHost.js';
 import { FLOOR_PLAN_LAYERS, floorPlanDrawing, insidePolygon } from './floorPlanDrawing.js';
 import { siblingPartFile } from './floorPlanEditorInput.js';
@@ -1468,7 +1468,7 @@ export class ArchitectureEditor extends EditorPane {
 		}
 		this.viewer3dLoading = true;
 		try {
-			const mod = await loadViewerModule();
+			const [mod] = await Promise.all([loadViewerModule(), loadBimKernelModule()]);
 			if (!this.split3d || !this.archModel) {
 				return;
 			}
@@ -1489,6 +1489,11 @@ export class ArchitectureEditor extends EditorPane {
 		if (!this.viewer3d || !this.arch || !this.story) {
 			return;
 		}
+		const kernel = getLoadedBimKernelModule();
+		if (!kernel) {
+			void loadBimKernelModule().then(() => this.render3d());
+			return;
+		}
 		const layout = parse(this.planModel) as GridLayout | undefined;
 		const elevations = elevationsOf(layout);
 		const grids = (layout as { readonly grids?: { readonly x?: readonly { readonly position: number }[]; readonly y?: readonly { readonly position: number }[] } } | undefined)?.grids;
@@ -1499,6 +1504,7 @@ export class ArchitectureEditor extends EditorPane {
 			roomsByStory: this.drawing?.rooms,
 			gridX: grids?.x?.map(g => g.position),
 			gridY: grids?.y?.map(g => g.position),
+			buildWalls3DGeometry: kernel.buildWalls3DGeometry,
 		});
 		this.scene3d = bundle;
 		this.viewer3d.setScene(bundle.scene);
