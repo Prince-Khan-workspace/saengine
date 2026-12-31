@@ -10,6 +10,7 @@ import {
 	moveWallNode,
 	offsetWallSegment,
 	openingTempDimensions,
+	parseCadCommand,
 	parseLengthInput,
 	resolveOpenings,
 	resolveSnap,
@@ -188,4 +189,16 @@ test('buildWalls3DGeometry generates wall faces with polygonal door and window c
 
 	assert.equal(geom.faces.filter(f => f.entityKind === 'doors').length, 1);
 	assert.equal(geom.faces.filter(f => f.entityKind === 'windows').length, 1);
+});
+
+test('parseCadCommand parses tool aliases, actions, coordinates, polar, and direct distances', () => {
+	assert.deepEqual(parseCadCommand('W'), { kind: 'tool', tool: 'wall' });
+	assert.deepEqual(parseCadCommand('door'), { kind: 'tool', tool: 'door' });
+	assert.deepEqual(parseCadCommand('3d'), { kind: 'action', action: 'toggle3d' });
+	assert.deepEqual(parseCadCommand('ze'), { kind: 'action', action: 'zoomExtents' });
+	assert.deepEqual(parseCadCommand('4000,3000'), { kind: 'point', mode: 'absolute', xMm: 4000, yMm: 3000 });
+	assert.deepEqual(parseCadCommand('@3.5m,-2m'), { kind: 'point', mode: 'relative', xMm: 3500, yMm: -2000 });
+	assert.deepEqual(parseCadCommand('@4000<45'), { kind: 'polar', distanceMm: 4000, angleDeg: 45 });
+	assert.deepEqual(parseCadCommand("10'"), { kind: 'distance', distanceMm: 3048 });
+	assert.equal(parseCadCommand('notacommand').kind, 'unknown');
 });

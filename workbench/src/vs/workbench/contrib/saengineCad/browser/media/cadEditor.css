@@ -275,13 +275,14 @@
 	bottom: auto;
 	flex: 1 1 55%;
 	min-width: 240px;
-	height: 100%;
+	height: calc(100% - 26px);
 }
 
 .saengine-architecture .saengine-cad-editor.split-3d .cad-split-sash {
 	display: block;
 	width: 5px;
 	flex: 0 0 5px;
+	height: calc(100% - 26px);
 	cursor: col-resize;
 	background: var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.25));
 	transition: background 0.12s ease;
@@ -298,9 +299,66 @@
 	position: relative;
 	flex: 1 1 45%;
 	min-width: 220px;
-	height: 100%;
+	height: calc(100% - 26px);
 	overflow: hidden;
 }
+
+/* ArchitectureEditor bottom CAD command & snap bar */
+.arch-cad-bar .arch-cad-coords {
+	min-width: 175px;
+	gap: 6px;
+}
+
+.arch-cad-bar .arch-snap-badge {
+	display: none;
+	padding: 0 4px;
+	border-radius: 2px;
+	font-size: 10px;
+	font-weight: 600;
+	background: var(--vscode-inputOption-activeBackground, rgba(34, 197, 94, 0.2));
+	color: var(--vscode-inputOption-activeForeground, #4ade80);
+}
+
+.arch-cad-bar .arch-snap-badge.visible {
+	display: inline-block;
+}
+
+.arch-cad-bar .arch-cad-cmd-wrap {
+	display: flex;
+	align-items: center;
+	flex: 1 1 200px;
+	max-width: 380px;
+	height: 20px;
+	padding: 0 6px;
+	gap: 5px;
+	border-radius: 2px;
+	background: var(--vscode-input-background, rgba(0, 0, 0, 0.25));
+	border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.3));
+}
+
+.arch-cad-bar .arch-cad-cmd-wrap:focus-within {
+	border-color: var(--vscode-focusBorder, #007acc);
+}
+
+.arch-cad-bar .arch-cad-prompt {
+	font-size: 10px;
+	font-weight: 600;
+	color: var(--vscode-descriptionForeground, #888888);
+	flex-shrink: 0;
+}
+
+.arch-cad-bar .arch-cad-input {
+	flex: 1;
+	min-width: 60px;
+	border: none;
+	outline: none;
+	background: transparent;
+	color: var(--vscode-input-foreground, var(--vscode-foreground));
+	font-size: 11px;
+	font-family: inherit;
+	padding: 0;
+}
+
 
 .saengine-architecture .cad-3d-host {
 	position: absolute;

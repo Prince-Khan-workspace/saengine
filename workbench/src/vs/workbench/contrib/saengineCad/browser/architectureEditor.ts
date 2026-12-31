@@ -5,7 +5,7 @@
 
 import './media/cadEditor.css';
 import type { ArchPlanner, ArchPlannerModelInput, PlannerViewMode } from '@saengine/arch-planner';
-import type { ArchWallInput, TempDimension } from '@saengine/bim-kernel';
+import type { ArchWallInput, ParsedCadCommand, Point2D, SnapResult, TempDimension } from '@saengine/bim-kernel';
 import type { CadEntitySpec, CadGeneratedDrawing, CadLayerSpec, CadPoint } from '@saengine/cad-editor';
 import type { ModelerHit, ModelerTheme, ModelerView, StructureModeler } from '@saengine/fem-viewer';
 import { $, addDisposableListener, append, clearNode, Dimension, EventType, isEditableElement } from '../../../../base/browser/dom.js';
@@ -56,6 +56,7 @@ import { IDrawingImportOptions, IDrawingInfo } from './architectureDrawingImport
 import { DrawingImportPanel } from './architectureDrawingImportPanel.js';
 import { ArchitectureTypesPanel } from './architectureTypesPanel.js';
 import { ArchitectureEditorInput } from './architectureEditorInput.js';
+import { ArchCadBar } from './archCadBar.js';
 import { buildArchitecture3dScene, IArch3DSceneBundle } from './architecture3dScene.js';
 import { createArchPlannerInstance, disposeArchPlannerInstance } from './archPlannerHost.js';
 import { cadBackground, forCanvas, isLightCanvas } from './cadHost.js';
@@ -218,11 +219,13 @@ export class ArchitectureEditor extends EditorPane {
 	private pane3d!: HTMLElement;
 	private host3d!: HTMLElement;
 	private storyScopeBtn!: HTMLButtonElement;
+	private cadBar!: ArchCadBar;
 	private message!: HTMLElement;
 	private storyControl!: RibbonSelectModel;
 	private typeControl!: RibbonSelectModel;
 
 	private editor: ArchPlanner | undefined;
+	private lastPlannerSnap: SnapResult | undefined;
 	private viewMode: PlannerViewMode = 'plan';
 	private split3d = false;
 	private allStories3d = true;
@@ -276,7 +279,7 @@ export class ArchitectureEditor extends EditorPane {
 		group: IEditorGroup,
 		@ITelemetryService telemetryService: ITelemetryService,
 		@IThemeService themeService: IThemeService,
-		@IStorageService storageService: IStorageService,
+		@IStorageService private readonly storageService: IStorageService,
 		@ITextModelService private readonly textModelService: ITextModelService,
 		@IEditorService private readonly editorService: IEditorService,
 		@IContextViewService private readonly contextViewService: IContextViewService,
@@ -350,6 +353,11 @@ export class ArchitectureEditor extends EditorPane {
 		this.host3d = append(this.pane3d, $('.cad-3d-host'));
 		this.create3dToolbar();
 		this.registerSplitSash();
+		this.cadBar = this._register(new ArchCadBar(cad, this.storageService, {
+			onSnapSettingsChanged: settings => this.editor?.setSnapSettings(settings),
+			onCommand: cmd => this.handleCadCommand(cmd),
+			onFocusCanvas: () => this.frame.element.focus(),
+		}));
 		this.message = append(cad, $('.cad-message'));
 		this.registerMouse();
 		this._register(addDisposableListener(frame.element, EventType.KEY_DOWN, e => this.onKey(e)));
@@ -466,6 +474,10 @@ export class ArchitectureEditor extends EditorPane {
 				background: cadBackground(this.themeService.getColorTheme()),
 				callbacks: {
 					onClick: (worldPoint, doubleClick) => this.click(worldPoint, doubleClick),
+					onHover: (worldPoint, snap) => {
+						this.lastPlannerSnap = snap;
+						this.cadBar.setCursor(worldPoint, snap);
+					},
 					onWallsChanged: walls => this.applyDirectWallEdit(walls),
 					onOpeningSlide: (kind, id, offset) => this.applyDirectOpeningSlide(kind, id, offset),
 					onOpeningFlip: doorId => this.applyDirectDoorFlip(doorId),
@@ -473,6 +485,7 @@ export class ArchitectureEditor extends EditorPane {
 					onDimensionEdit: (dim, valueMm) => this.applyDirectDimensionEdit(dim, valueMm),
 				},
 			});
+			this.editor.setSnapSettings(this.cadBar.getSettings());
 			if (token.isCancellationRequested || this.input !== input) {
 				this.release();
 				return;
@@ -564,6 +577,8 @@ export class ArchitectureEditor extends EditorPane {
 		}));
 		this._register(addDisposableListener(this.host, EventType.POINTER_LEAVE, () => {
 			this.hover = undefined;
+			this.lastPlannerSnap = undefined;
+			this.cadBar.setCursor(undefined);
 			this.renderPreview();
 		}));
 		this._register(addDisposableListener(this.host, EventType.CONTEXT_MENU, e => {
@@ -583,6 +598,11 @@ export class ArchitectureEditor extends EditorPane {
 		if (this.drawingImport?.element.contains(e.target as Node) || this.typesPanel?.element.contains(e.target as Node)) {
 			return;
 		}
+		if (this.cadBar?.handleFunctionKey(e.key)) {
+			e.preventDefault();
+			e.stopPropagation();
+			return;
+		}
 		const ctrl = e.ctrlKey || e.metaKey;
 		if (e.key === 'Escape' && (this.chain.length || this.tool !== 'select' || this.selected)) {
 			e.preventDefault();
@@ -596,6 +616,9 @@ export class ArchitectureEditor extends EditorPane {
 			this.cancel();
 		} else if (isEditableElement(e.target as HTMLElement)) {
 			return;
+		} else if (e.key === '/' && !ctrl && !e.altKey) {
+			e.preventDefault();
+			this.cadBar.focusCommand();
 		} else if (e.key === 'Enter' && CHAIN_TOOLS.has(this.tool) && this.chain.length >= (this.tool === 'roof' || this.tool === 'mass' ? 3 : 2)) {
 			e.preventDefault();
 			this.finishWall(false);
@@ -1119,6 +1142,15 @@ export class ArchitectureEditor extends EditorPane {
 		const baseElev = elevations.get(story) ?? 0;
 		const aboveElevs = [...elevations.values()].filter(z => z > baseElev).sort((a, b) => a - b);
 		const storyHeightMm = aboveElevs.length ? Math.max(1000, aboveElevs[0] - baseElev) : 3000;
+		const layout = parse(this.planModel) as { readonly grids?: { readonly x?: readonly { readonly position: number }[]; readonly y?: readonly { readonly position: number }[] } } | undefined;
+		const gridPoints: Point2D[] = [];
+		if (layout?.grids?.x && layout?.grids?.y) {
+			for (const gx of layout.grids.x) {
+				for (const gy of layout.grids.y) {
+					gridPoints.push([gx.position, gy.position]);
+				}
+			}
+		}
 		return {
 			walls: storyWalls.map(({ wall }) => ({
 				id: wall.id,
@@ -1152,7 +1184,134 @@ export class ArchitectureEditor extends EditorPane {
 			doorTypes: arch.doorTypes.map(t => ({ id: t.id, name: t.name, width: t.width, height: t.height })),
 			windowTypes: arch.windowTypes.map(t => ({ id: t.id, name: t.name, width: t.width, height: t.height, sill: t.sill })),
 			storyHeightMm,
+			gridPoints,
 		};
+	}
+
+	private handleCadCommand(cmd: ParsedCadCommand): void {
+		switch (cmd.kind) {
+			case 'tool':
+				this.setTool(cmd.tool);
+				this.frame.element.focus();
+				return;
+			case 'action':
+				switch (cmd.action) {
+					case 'zoomExtents':
+						this.editor?.zoomExtents();
+						void this.viewer3d?.fit();
+						return;
+					case 'toggleElevation':
+						this.toggleViewMode();
+						return;
+					case 'toggle3d':
+						void this.toggleSplit3d();
+						return;
+					case 'undo':
+						void this.undoRedo(false);
+						return;
+					case 'redo':
+						void this.undoRedo(true);
+						return;
+					case 'closeChain':
+						if (CHAIN_TOOLS.has(this.tool) && this.chain.length >= 3) {
+							this.chain.push(this.chain[0]);
+							this.finishWall(true);
+						} else {
+							this.setNotice(localize('archCad.closeNeeds3', "Need at least 3 points to close a loop."));
+						}
+						return;
+					case 'finishChain':
+						if (CHAIN_TOOLS.has(this.tool) && this.chain.length >= (this.tool === 'roof' || this.tool === 'mass' ? 3 : 2)) {
+							this.finishWall(false);
+						}
+						return;
+				}
+			case 'point': {
+				const base = this.chain[this.chain.length - 1] ?? [0, 0];
+				const pt: CadPoint = cmd.mode === 'relative'
+					? [Math.round(base[0] + cmd.xMm), Math.round(base[1] + cmd.yMm)]
+					: [Math.round(cmd.xMm), Math.round(cmd.yMm)];
+				this.applyTypedPoint(pt);
+				return;
+			}
+			case 'polar': {
+				const base = this.chain[this.chain.length - 1] ?? [0, 0];
+				const rad = cmd.angleDeg * Math.PI / 180;
+				const pt: CadPoint = [
+					Math.round(base[0] + Math.cos(rad) * cmd.distanceMm),
+					Math.round(base[1] + Math.sin(rad) * cmd.distanceMm),
+				];
+				this.applyTypedPoint(pt);
+				return;
+			}
+			case 'distance': {
+				const base = this.chain[this.chain.length - 1];
+				if (!base) {
+					this.setNotice(localize('archCad.distNeedsStart', "Pick or type a start point first (e.g. 0,0), then enter a distance."));
+					return;
+				}
+				const target = this.lastPlannerSnap?.point ?? this.hoverSnap?.point ?? this.hover;
+				let ux = 1;
+				let uy = 0;
+				if (target) {
+					const dx = target[0] - base[0];
+					const dy = target[1] - base[1];
+					const len = Math.hypot(dx, dy);
+					if (len > 1e-6) {
+						ux = dx / len;
+						uy = dy / len;
+					}
+				}
+				const pt: CadPoint = [Math.round(base[0] + ux * cmd.distanceMm), Math.round(base[1] + uy * cmd.distanceMm)];
+				this.applyTypedPoint(pt);
+				return;
+			}
+			case 'unknown':
+				this.setNotice(localize('archCad.unknown', "Unknown command \"{0}\". Try W, DR, WN, RM, 3D, EL, ZE, @4000,0, or @3m<45.", cmd.raw));
+				return;
+		}
+	}
+
+	private applyTypedPoint(pt: CadPoint): void {
+		const story = this.story;
+		const arch = this.arch;
+		if (!story || !arch || this.parseError) {
+			return;
+		}
+		if (this.tool === 'select') {
+			this.setTool('wall');
+		}
+		if (CHAIN_TOOLS.has(this.tool)) {
+			const last = this.chain[this.chain.length - 1];
+			if (!last || last[0] !== pt[0] || last[1] !== pt[1]) {
+				this.chain.push(pt);
+			}
+			this.setNotice(localize('archCad.pointAdded', "Point ({0}, {1}) mm added. Enter next coord, distance, C to close, or Enter to finish.", pt[0], pt[1]));
+			this.renderPreview();
+			return;
+		}
+		if (this.tool === 'separator' || this.tool === 'ramp') {
+			if (!this.chain.length) {
+				this.chain = [pt];
+				this.setNotice(localize('archCad.startSet', "Start set at ({0}, {1}) mm. Enter end coordinate or click.", pt[0], pt[1]));
+				this.renderPreview();
+				return;
+			}
+			const start = this.chain[0];
+			this.chain = [];
+			if (this.tool === 'separator') {
+				this.apply(addSeparator(arch, story, start, pt), id => localize('arch.addedSeparator', "Added room separator {0}.", id));
+			} else {
+				const result = addRamp(arch, story, start, pt);
+				this.apply(result, id => localize('arch.addedRamp', "Added ramp {0}: give its rise and width in the properties panel.", id));
+				if (result.ok) {
+					this.selected = { kind: 'ramps', id: result.id };
+					this.renderProperties();
+				}
+			}
+			return;
+		}
+		this.click(pt, false);
 	}
 
 	private syncPlannerSelection(): void {
