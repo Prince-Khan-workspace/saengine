@@ -1146,12 +1146,217 @@
 	grid-column: 1 / -1;
 }
 
-/* Building Datum Editor: live split Plan Grid + Story Elevation preview */
-.saengine-library-editor .sa-datum-preview {
+/* Building Datum Editor: 3-Pane Workspace (Left Tree · Center Split Preview · Right Inspector) */
+.saengine-library-editor .sa-datum-3pane {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+	grid-template-columns: 240px minmax(360px, 1fr) 260px;
 	gap: var(--sa-space-3, 12px);
-	margin-bottom: var(--sa-space-3, 12px);
+	align-items: start;
+	min-height: 520px;
+}
+
+@media (max-width: 960px) {
+	.saengine-library-editor .sa-datum-3pane {
+		grid-template-columns: 1fr;
+	}
+}
+
+.saengine-library-editor .sa-datum-pane {
+	display: flex;
+	flex-direction: column;
+	border: 1px solid var(--sa-border, var(--vscode-panel-border));
+	border-radius: var(--sa-radius, 4px);
+	background: var(--vscode-editor-background);
+	overflow: hidden;
+}
+
+.saengine-library-editor .sa-datum-viewport {
+	border: none;
+	background: transparent;
+	gap: var(--sa-space-3, 12px);
+}
+
+.saengine-library-editor .sa-datum-pane-hdr {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 7px 10px;
+	border-bottom: 1px solid var(--sa-border, var(--vscode-panel-border));
+	background: var(--vscode-editorGroupHeader-tabsBackground, var(--sa-surface-alt));
+	font-size: 11px;
+}
+
+.saengine-library-editor .sa-datum-pane-title {
+	font-weight: 600;
+	color: var(--vscode-foreground);
+}
+
+.saengine-library-editor .sa-datum-pane-body {
+	display: flex;
+	flex-direction: column;
+	max-height: 540px;
+	overflow-y: auto;
+	padding: 6px;
+	gap: 2px;
+}
+
+.saengine-library-editor .sa-datum-insp-body {
+	padding: 10px;
+	gap: 10px;
+}
+
+.saengine-library-editor .sa-datum-sec-hdr {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-top: 8px;
+	padding: 2px 4px;
+	font-size: 10.5px;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.03em;
+	color: var(--sa-muted, var(--vscode-descriptionForeground));
+}
+
+.saengine-library-editor .sa-datum-sec-hdr:first-child {
+	margin-top: 0;
+}
+
+.saengine-library-editor .sa-datum-mini-btn {
+	padding: 2px 7px;
+	border: 1px solid var(--sa-border, var(--vscode-panel-border));
+	border-radius: 3px;
+	background: var(--vscode-editor-background);
+	color: var(--vscode-foreground);
+	font-size: 10.5px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.saengine-library-editor .sa-datum-mini-btn:hover {
+	border-color: var(--vscode-focusBorder, #0f6cbd);
+	color: var(--vscode-textLink-foreground, #0f6cbd);
+}
+
+.saengine-library-editor .sa-datum-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 6px;
+	border-radius: 3px;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.saengine-library-editor .sa-datum-row:hover {
+	background: var(--vscode-list-hoverBackground);
+}
+
+.saengine-library-editor .sa-datum-row.selected {
+	background: var(--vscode-list-activeSelectionBackground, rgba(15, 108, 189, 0.14));
+	font-weight: 600;
+}
+
+.saengine-library-editor .sa-datum-bubble {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	border: 1px solid var(--vscode-focusBorder, #0f6cbd);
+	font-size: 10px;
+	font-weight: 700;
+	flex: none;
+}
+
+.saengine-library-editor .sa-datum-row-label {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.saengine-library-editor .sa-datum-row-val {
+	font-family: var(--monaco-monospace-font, monospace);
+	font-size: 10.5px;
+	color: var(--sa-muted, var(--vscode-descriptionForeground));
+	white-space: nowrap;
+}
+
+.saengine-library-editor .sa-datum-tag {
+	padding: 1px 5px;
+	border-radius: 3px;
+	font-size: 10px;
+	background: var(--vscode-badge-background);
+	color: var(--vscode-badge-foreground);
+}
+
+.saengine-library-editor .sa-datum-insp-heading {
+	font-size: 12.5px;
+	font-weight: 600;
+	color: var(--vscode-foreground);
+}
+
+.saengine-library-editor .sa-datum-hint {
+	font-size: 11.5px;
+	line-height: 1.45;
+	color: var(--sa-muted, var(--vscode-descriptionForeground));
+}
+
+.saengine-library-editor .sa-datum-field {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.saengine-library-editor .sa-datum-field-lbl {
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--sa-muted, var(--vscode-descriptionForeground));
+}
+
+.saengine-library-editor .sa-datum-input {
+	padding: 5px 8px;
+	border: 1px solid var(--vscode-input-border, var(--sa-border));
+	border-radius: 3px;
+	background: var(--vscode-input-background);
+	color: var(--vscode-input-foreground);
+	font: inherit;
+	font-size: 12px;
+}
+
+.saengine-library-editor .sa-datum-info-pill {
+	padding: 6px 8px;
+	border-radius: 3px;
+	border: 1px solid var(--sa-border, var(--vscode-panel-border));
+	background: var(--vscode-editorGroupHeader-tabsBackground, var(--sa-surface-alt));
+	font-size: 11px;
+	font-family: var(--monaco-monospace-font, monospace);
+}
+
+.saengine-library-editor .sa-datum-danger-btn {
+	margin-top: 6px;
+	padding: 5px 10px;
+	border: 1px solid var(--vscode-errorForeground, #c62f2f);
+	border-radius: 3px;
+	background: transparent;
+	color: var(--vscode-errorForeground, #c62f2f);
+	font-size: 11.5px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.saengine-library-editor .sa-datum-danger-btn:hover {
+	background: rgba(198, 47, 47, 0.1);
+}
+
+.saengine-library-editor .sa-datum-advanced-form {
+	margin-top: var(--sa-space-3, 12px);
+	padding-top: var(--sa-space-3, 12px);
+	border-top: 1px solid var(--sa-border, var(--vscode-panel-border));
 }
 
 .saengine-library-editor .sa-datum-card {
@@ -1187,5 +1392,5 @@
 .saengine-library-editor .sa-datum-canvas {
 	display: block;
 	width: 100%;
-	height: 220px;
+	height: 240px;
 }

@@ -523,10 +523,11 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 			this.toolActions.set(tool, this._register(new Action(`saengine.floorPlan.tool.${tool}`, label, ThemeIcon.asClassName(icon), true, async () => this.setTool(tool))));
 		}
 
-		this.cad = append(frame.main, $('.saengine-cad-editor'));
+		this.cad = append(frame.main, $('.saengine-cad-editor.with-layout-tabs'));
 		this.host = append(this.cad, $('.cad-host'));
 		this.message = append(this.cad, $('.cad-message'));
 		this.emptyState = append(this.cad, $('.floor-plan-empty.hidden'));
+		this.mountAutoCadChrome();
 		this.cadBar = this._register(this.instantiationService.createInstance(FloorPlanCadBar, this.cad));
 		this.selectionCyclePopup = this._register(new SelectionCyclePopup(this.cad));
 		this.registerMouse();
@@ -538,6 +539,83 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		this.updateToolbar();
 		this.updateStatus();
 		this.renderProperties();
+	}
+
+	/** Mounts AutoCAD-standard in-canvas Viewport Controls, ViewCube, Navigation Bar, and Model/Layout tabs. */
+	private mountAutoCadChrome(): void {
+		// 1. Top-left Viewport Controls: [-][Top][2D Wireframe]
+		const vp = append(this.cad, $('.acad-viewport-controls'));
+		append(vp, $('span.acad-vp-tag', undefined, '[-]'));
+		const viewBtn = append(vp, $<HTMLButtonElement>('button.acad-vp-btn', { type: 'button', title: localize('acad.vp.top', "Plan View (Top) — click for Zoom Extents") }, '[Top]'));
+		this._register(addDisposableListener(viewBtn, EventType.CLICK, () => void this.editor?.execute('ZOOM E')));
+		const styleBtn = append(vp, $<HTMLButtonElement>('button.acad-vp-btn.active', { type: 'button', title: localize('acad.vp.wireframe', "Visual Style: 2D Wireframe") }, '[2D Wireframe]'));
+		this._register(addDisposableListener(styleBtn, EventType.CLICK, () => {
+			const isWire = styleBtn.textContent === '[2D Wireframe]';
+			styleBtn.textContent = isWire ? '[Conceptual]' : '[2D Wireframe]';
+		}));
+
+		// 2. Top-right ViewCube (N/S/E/W + TOP)
+		const vc = append(this.cad, $('.acad-viewcube'));
+		append(vc, $('span.acad-vc-cardinal.acad-vc-n', undefined, 'N'));
+		append(vc, $('span.acad-vc-cardinal.acad-vc-s', undefined, 'S'));
+		append(vc, $('span.acad-vc-cardinal.acad-vc-w', undefined, 'W'));
+		append(vc, $('span.acad-vc-cardinal.acad-vc-e', undefined, 'E'));
+		const topFace = append(vc, $<HTMLButtonElement>('button.acad-vc-face', { type: 'button', title: localize('acad.vc.reset', "Reset to Top Plan View (Zoom Extents)") }, 'TOP'));
+		this._register(addDisposableListener(topFace, EventType.CLICK, () => void this.editor?.execute('ZOOM E')));
+
+		// 3. Vertical Navigation Bar (Pan, Zoom Extents, Zoom Window, Layers)
+		const nav = append(this.cad, $('.acad-navbar'));
+		const addNavBtn = (icon: ThemeIcon, tip: string, cmd: string) => {
+			const btn = append(nav, $<HTMLButtonElement>('button.acad-nav-btn', { type: 'button', title: tip }));
+			append(btn, $(`span${ThemeIcon.asCSSSelector(icon)}`));
+			this._register(addDisposableListener(btn, EventType.CLICK, () => void this.editor?.execute(cmd)));
+		};
+		addNavBtn(Codicon.move, localize('acad.nav.pan', "Pan (PAN)"), 'PAN');
+		addNavBtn(Codicon.screenFull, localize('acad.nav.zoomExtents', "Zoom Extents (ZE)"), 'ZOOM E');
+		addNavBtn(Codicon.zoomIn, localize('acad.nav.zoomWindow', "Zoom Window (ZW)"), 'ZOOM W');
+		addNavBtn(Codicon.layers, localize('acad.nav.layers', "Layer Properties Manager (LA)"), 'LAYER');
+
+		// 4. Paper Space Sheet Frame Overlay (shown when Layout1 / Layout2 is active)
+		const paperFrame = append(this.cad, $('.acad-paper-frame'));
+		const paperTitle = append(paperFrame, $('.acad-paper-titleblock', undefined, 'LAYOUT1 · ISO A1 · SCALE 1:100'));
+
+		// 5. Bottom Model / Layout1 / Layout2 Strip
+		const strip = append(this.cad, $('.acad-layout-tabs'));
+		const layouts = ['Model', 'Layout1', 'Layout2'];
+		let activeLayout = 'Model';
+		const buttons: HTMLButtonElement[] = [];
+
+		const setActiveLayout = (name: string) => {
+			activeLayout = name;
+			const isPaper = name !== 'Model';
+			this.cad.classList.toggle('paper-space', isPaper);
+			paperTitle.textContent = `${name.toUpperCase()} · ISO A1 · SCALE 1:100`;
+			for (const b of buttons) {
+				b.classList.toggle('active', b.dataset.layout === activeLayout);
+			}
+		};
+
+		const addLayoutButton = (name: string) => {
+			const btn = append(strip, $<HTMLButtonElement>('button.acad-layout-tab', { type: 'button' }, name));
+			btn.dataset.layout = name;
+			if (name === activeLayout) {
+				btn.classList.add('active');
+			}
+			buttons.push(btn);
+			this._register(addDisposableListener(btn, EventType.CLICK, () => setActiveLayout(name)));
+		};
+
+		for (const name of layouts) {
+			addLayoutButton(name);
+		}
+		const addBtn = append(strip, $<HTMLButtonElement>('button.acad-layout-tab.acad-layout-add', { type: 'button', title: localize('acad.layout.new', "New Paper Space Layout") }, '+'));
+		this._register(addDisposableListener(addBtn, EventType.CLICK, () => {
+			const nextName = `Layout${layouts.length}`;
+			layouts.push(nextName);
+			addLayoutButton(nextName);
+			strip.appendChild(addBtn);
+			setActiveLayout(nextName);
+		}));
 	}
 
 	override async setInput(input: FloorPlanEditorInput, options: IEditorOptions | undefined, context: IEditorOpenContext, token: CancellationToken): Promise<void> {

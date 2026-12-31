@@ -44,15 +44,21 @@ const CAD_TAB_MENUS = new Set([
 	RibbonMenus.ArchitectureRender,
 ]);
 
+const MIRROR_TO_HOME_GROUPS = new Set(['1_Draw', '2_Modify', '3_Inquiry', '4_Selection']);
+
 for (const group of DRAFT_RIBBON_GROUPS) {
 	registerRibbonGroupLabel(group.key, group.label);
 	registerRibbonGroupPriority(group.key, group.collapsePriority);
 	if (group.when) {
 		registerRibbonGroupWhen(group.menuId, group.raw, group.when);
 	}
+	if (group.menuId === RibbonMenus.Draft && MIRROR_TO_HOME_GROUPS.has(group.raw)) {
+		registerRibbonGroupWhen(RibbonMenus.Home, group.raw, FLOOR_PLAN_WHEN);
+	}
 }
 
 for (const sub of DRAFT_RIBBON_SUBMENUS) {
+	const mirrorToHome = sub.menuId === RibbonMenus.Draft && !sub.extraMenu && MIRROR_TO_HOME_GROUPS.has(sub.group);
 	MenuRegistry.appendMenuItem(sub.menuId, {
 		group: sub.group,
 		order: sub.order,
@@ -60,13 +66,29 @@ for (const sub of DRAFT_RIBBON_SUBMENUS) {
 		title: sub.title,
 		icon: sub.icon,
 		isSplitButton: true,
-		when: sub.when,
+		when: mirrorToHome ? CAD_ONLY_WHEN : sub.when,
 	});
 	registerRibbonItemHint(sub.submenu.id, {
 		size: sub.size,
 		label: sub.title,
 		primaryCommandId: sub.primaryCommandId,
 	}, sub.menuId);
+	if (mirrorToHome) {
+		MenuRegistry.appendMenuItem(RibbonMenus.Home, {
+			group: sub.group,
+			order: sub.order,
+			submenu: sub.submenu,
+			title: sub.title,
+			icon: sub.icon,
+			isSplitButton: true,
+			when: FLOOR_PLAN_WHEN,
+		});
+		registerRibbonItemHint(sub.submenu.id, {
+			size: sub.size,
+			label: sub.title,
+			primaryCommandId: sub.primaryCommandId,
+		}, RibbonMenus.Home);
+	}
 	if (sub.extraMenu) {
 		MenuRegistry.appendMenuItem(sub.extraMenu.menuId, {
 			group: sub.extraMenu.group,
@@ -86,12 +108,18 @@ for (const sub of DRAFT_RIBBON_SUBMENUS) {
 }
 
 function registerCadDraftCommand(spec: ICadDraftCommandSpec): void {
+	const mirrorToHome = spec.menuId === RibbonMenus.Draft && !spec.extraMenu && MIRROR_TO_HOME_GROUPS.has(spec.group);
 	const menus = spec.extraMenu
 		? [
 			{ id: spec.menuId, group: spec.group, order: spec.order, when: spec.when },
 			{ id: spec.extraMenu.menuId, group: spec.extraMenu.group, order: spec.extraMenu.order, when: spec.extraMenu.when },
 		]
-		: { id: spec.menuId, group: spec.group, order: spec.order, when: spec.when };
+		: mirrorToHome
+			? [
+				{ id: spec.menuId, group: spec.group, order: spec.order, when: CAD_ONLY_WHEN },
+				{ id: RibbonMenus.Home, group: spec.group, order: spec.order, when: FLOOR_PLAN_WHEN },
+			]
+			: { id: spec.menuId, group: spec.group, order: spec.order, when: spec.when };
 	registerAction2(class extends Action2 {
 		constructor() {
 			super({
@@ -117,6 +145,12 @@ function registerCadDraftCommand(spec: ICadDraftCommandSpec): void {
 			size: spec.size ?? 'small',
 			label: spec.title.value,
 		}, spec.menuId);
+	}
+	if (mirrorToHome) {
+		registerRibbonItemHint(spec.id, {
+			size: spec.size ?? 'small',
+			label: spec.title.value,
+		}, RibbonMenus.Home);
 	}
 	if (spec.extraMenu && CAD_TAB_MENUS.has(spec.extraMenu.menuId)) {
 		registerRibbonItemHint(spec.id, {

@@ -3,7 +3,7 @@
  *  Licensed under the AGPL-3.0-only license. See LICENSE in the repository root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { $, append, clearNode, Dimension, getActiveElement, isEditableElement } from '../../../../base/browser/dom.js';
+import { $, addDisposableListener, append, clearNode, Dimension, EventType, getActiveElement, isEditableElement } from '../../../../base/browser/dom.js';
 import { Codicon } from '../../../../base/common/codicons.js';
 import { ThemeIcon } from '../../../../base/common/themables.js';
 import { RedoCommand, UndoCommand } from '../../../../editor/browser/editorExtensions.js';
@@ -113,6 +113,8 @@ export class GridsEditor extends JsonDocumentEditor {
 	private problemBox: HTMLElement | undefined;
 	private planCanvas: HTMLCanvasElement | undefined;
 	private elevCanvas: HTMLCanvasElement | undefined;
+	private datumSelection: { kind: 'gridX' | 'gridY' | 'story' | 'system'; index: number } | undefined;
+	private showAdvancedForm = false;
 	private readonly form: SchemaForm;
 
 	/** The grids and stories last shown, to say what an undo, redo or Floor Plan edit changed. */
@@ -513,27 +515,282 @@ export class GridsEditor extends JsonDocumentEditor {
 		}
 		this.problemBox = append(this.container, $('.library-problems'));
 		this.renderProblems();
-		this.renderDatumPreview(this.container);
+		this.renderDatumWorkspace(this.container);
 		this.renderSummary();
-		this.form.render(append(this.container, $('.library-form')), FLOOR_PLAN_SCHEMA, this.document, MEMBER_LISTS);
+		if (this.showAdvancedForm) {
+			this.form.render(append(this.container, $('.library-form.sa-datum-advanced-form')), FLOOR_PLAN_SCHEMA, this.document, MEMBER_LISTS);
+		}
 		this.drawDatumPreviews();
 	}
 
-	/** Renders the interactive split Plan Grid + Story Elevation preview cards above the form. */
-	private renderDatumPreview(parent: HTMLElement): void {
-		const strip = append(parent, $('.sa-datum-preview'));
+	/** Renders the 3-Pane Building Datum Editor: Left Hierarchy Tree · Center Split Plan/Elevation · Right Datum Inspector. */
+	private renderDatumWorkspace(parent: HTMLElement): void {
+		const doc = this.document!;
+		if (!isObject(doc.grids)) {
+			doc.grids = { x: [], y: [] };
+		}
+		const gridsObj = doc.grids as JsonObject;
+		if (!Array.isArray(gridsObj.x)) { gridsObj.x = []; }
+		if (!Array.isArray(gridsObj.y)) { gridsObj.y = []; }
+		if (!Array.isArray(doc.stories)) { doc.stories = []; }
+		const xList = gridsObj.x as JsonObject[];
+		const yList = gridsObj.y as JsonObject[];
+		const sysList = Array.isArray(gridsObj.systems) ? (gridsObj.systems as JsonObject[]) : [];
+		const storyList = doc.stories as JsonObject[];
 
-		const planCard = append(strip, $('.sa-datum-card'));
+		const shell = append(parent, $('.sa-datum-3pane'));
+
+		// ── LEFT PANE: Grid Systems & Stories Hierarchy Tree ──
+		const left = append(shell, $('.sa-datum-pane.sa-datum-tree'));
+		const leftBar = append(left, $('.sa-datum-pane-hdr'));
+		append(leftBar, $('span.sa-datum-pane-title', undefined, localize('datum.hierarchy', "Building Datums")));
+		const advBtn = append(leftBar, $<HTMLButtonElement>('button.sa-datum-mini-btn', { type: 'button', title: localize('datum.toggleAdvanced', "Toggle raw schema form (Towers / Underlays)") }, this.showAdvancedForm ? localize('datum.hideForm', "Hide Form") : localize('datum.advanced', "Advanced")));
+		this.viewDisposables.add(addDisposableListener(advBtn, EventType.CLICK, () => {
+			this.showAdvancedForm = !this.showAdvancedForm;
+			this.render();
+		}));
+
+		const treeBody = append(left, $('.sa-datum-pane-body'));
+
+		// Section: X Grid Lines
+		const addSectionHeader = (title: string, btnLabel: string, onAdd: () => void) => {
+			const hdr = append(treeBody, $('.sa-datum-sec-hdr'));
+			append(hdr, $('span', undefined, title));
+			const b = append(hdr, $<HTMLButtonElement>('button.sa-datum-mini-btn', { type: 'button' }, btnLabel));
+			this.viewDisposables.add(addDisposableListener(b, EventType.CLICK, onAdd));
+		};
+
+		addSectionHeader(localize('datum.xGrids', "X Grid Lines ({0})", xList.length), '+ X', () => {
+			const used = gridLabels(doc.grids);
+			const next = nextGridLine(this.grids.x, 'x', used);
+			xList.push({ ...next });
+			this.datumSelection = { kind: 'gridX', index: xList.length - 1 };
+			this.changed(true);
+		});
+		xList.forEach((g, idx) => {
+			const row = append(treeBody, $('.sa-datum-row'));
+			row.classList.toggle('selected', this.datumSelection?.kind === 'gridX' && this.datumSelection.index === idx);
+			append(row, $('span.sa-datum-bubble', undefined, String(g.label ?? '?')));
+			append(row, $('span.sa-datum-row-label', undefined, localize('datum.gridXItem', "Grid {0}", String(g.label ?? ''))));
+			append(row, $('span.sa-datum-row-val', undefined, `${formatMm(Number(g.position) || 0)} mm`));
+			this.viewDisposables.add(addDisposableListener(row, EventType.CLICK, () => {
+				this.datumSelection = { kind: 'gridX', index: idx };
+				this.render();
+			}));
+		});
+
+		// Section: Y Grid Lines
+		addSectionHeader(localize('datum.yGrids', "Y Grid Lines ({0})", yList.length), '+ Y', () => {
+			const used = gridLabels(doc.grids);
+			const next = nextGridLine(this.grids.y, 'y', used);
+			yList.push({ ...next });
+			this.datumSelection = { kind: 'gridY', index: yList.length - 1 };
+			this.changed(true);
+		});
+		yList.forEach((g, idx) => {
+			const row = append(treeBody, $('.sa-datum-row'));
+			row.classList.toggle('selected', this.datumSelection?.kind === 'gridY' && this.datumSelection.index === idx);
+			append(row, $('span.sa-datum-bubble', undefined, String(g.label ?? '?')));
+			append(row, $('span.sa-datum-row-label', undefined, localize('datum.gridYItem', "Grid {0}", String(g.label ?? ''))));
+			append(row, $('span.sa-datum-row-val', undefined, `${formatMm(Number(g.position) || 0)} mm`));
+			this.viewDisposables.add(addDisposableListener(row, EventType.CLICK, () => {
+				this.datumSelection = { kind: 'gridY', index: idx };
+				this.render();
+			}));
+		});
+
+		// Section: Additional Grid Systems (Skewed / Radial / Angled)
+		addSectionHeader(localize('datum.systems', "Grid Systems ({0})", sysList.length), '+ System', () => {
+			if (!Array.isArray(gridsObj.systems)) { gridsObj.systems = []; }
+			const created = newGridSystem(doc.grids, { kind: 'orthogonal', angle: 30 }) as JsonObject;
+			(gridsObj.systems as JsonObject[]).push(created);
+			this.datumSelection = { kind: 'system', index: (gridsObj.systems as JsonObject[]).length - 1 };
+			this.changed(true);
+		});
+		sysList.forEach((s, idx) => {
+			const row = append(treeBody, $('.sa-datum-row'));
+			row.classList.toggle('selected', this.datumSelection?.kind === 'system' && this.datumSelection.index === idx);
+			append(row, $('span.sa-datum-row-label', undefined, String(s.name || s.id || `S${idx + 1}`)));
+			append(row, $('span.sa-datum-tag', undefined, `${String(s.kind ?? 'orthogonal')} ${Number(s.angle) || 0}°`));
+			this.viewDisposables.add(addDisposableListener(row, EventType.CLICK, () => {
+				this.datumSelection = { kind: 'system', index: idx };
+				this.render();
+			}));
+		});
+
+		// Section: Stories & Levels (sorted top-to-bottom like ETABS/Revit)
+		addSectionHeader(localize('datum.stories', "Stories & Levels ({0})", storyList.length), '+ Story', () => {
+			const next = nextStory(this.stories, n => localize('building.levelName', "Level {0}", n));
+			storyList.push({ ...next });
+			this.datumSelection = { kind: 'story', index: storyList.length - 1 };
+			this.changed(true);
+		});
+		const indexedStories = storyList.map((s, idx) => ({ s, idx, elev: Number(s.elevation) || 0 }));
+		const sortedAsc = [...indexedStories].sort((a, b) => a.elev - b.elev);
+		const heightByIdx = new Map<number, number>();
+		for (let i = 1; i < sortedAsc.length; i++) {
+			heightByIdx.set(sortedAsc[i].idx, sortedAsc[i].elev - sortedAsc[i - 1].elev);
+		}
+		for (const item of [...sortedAsc].reverse()) {
+			const row = append(treeBody, $('.sa-datum-row'));
+			row.classList.toggle('selected', this.datumSelection?.kind === 'story' && this.datumSelection.index === item.idx);
+			append(row, $('span.sa-datum-row-label', undefined, String(item.s.name || item.s.id)));
+			const dh = heightByIdx.get(item.idx);
+			const valText = dh !== undefined ? `+${formatMm(item.elev)} · h=${formatMm(dh)}` : `${formatMm(item.elev)} mm`;
+			append(row, $('span.sa-datum-row-val', undefined, valText));
+			this.viewDisposables.add(addDisposableListener(row, EventType.CLICK, () => {
+				this.datumSelection = { kind: 'story', index: item.idx };
+				this.render();
+			}));
+		}
+
+		// ── CENTER PANE: Interactive Split Plan + Elevation Viewport ──
+		const center = append(shell, $('.sa-datum-pane.sa-datum-viewport'));
+		const planCard = append(center, $('.sa-datum-card'));
 		const planHdr = append(planCard, $('.sa-datum-card-header'));
 		append(planHdr, $('span.sa-datum-card-title', undefined, localize('datum.planPreview', "Plan Grid Preview (X / Y & Systems)")));
 		append(planHdr, $('span.sa-datum-card-meta', undefined, localize('datum.planMeta', "Auto-dimensioned mm")));
-		this.planCanvas = append(planCard, $<HTMLCanvasElement>('canvas.sa-datum-canvas', { width: 460, height: 220 }));
+		this.planCanvas = append(planCard, $<HTMLCanvasElement>('canvas.sa-datum-canvas', { width: 560, height: 240 }));
 
-		const elevCard = append(strip, $('.sa-datum-card'));
+		const elevCard = append(center, $('.sa-datum-card'));
 		const elevHdr = append(elevCard, $('.sa-datum-card-header'));
 		append(elevHdr, $('span.sa-datum-card-title', undefined, localize('datum.elevPreview', "Story Elevation Preview")));
 		append(elevHdr, $('span.sa-datum-card-meta', undefined, localize('datum.elevMeta', "Auto story heights")));
-		this.elevCanvas = append(elevCard, $<HTMLCanvasElement>('canvas.sa-datum-canvas', { width: 460, height: 220 }));
+		this.elevCanvas = append(elevCard, $<HTMLCanvasElement>('canvas.sa-datum-canvas', { width: 560, height: 240 }));
+
+		// ── RIGHT PANE: Live Datum Properties Inspector ──
+		const right = append(shell, $('.sa-datum-pane.sa-datum-inspector'));
+		const rightHdr = append(right, $('.sa-datum-pane-hdr'));
+		append(rightHdr, $('span.sa-datum-pane-title', undefined, localize('datum.properties', "Datum Properties")));
+		const openBtn = append(rightHdr, $<HTMLButtonElement>('button.sa-datum-mini-btn', { type: 'button' }, localize('datum.openPlan', "Open Plan")));
+		this.viewDisposables.add(addDisposableListener(openBtn, EventType.CLICK, () => void this.openFloorPlan()));
+		const inspBody = append(right, $('.sa-datum-pane-body.sa-datum-insp-body'));
+		this.renderDatumInspector(inspBody, xList, yList, sysList, storyList, heightByIdx);
+	}
+
+	private renderDatumInspector(body: HTMLElement, xList: JsonObject[], yList: JsonObject[], sysList: JsonObject[], storyList: JsonObject[], heightByIdx: ReadonlyMap<number, number>): void {
+		const sel = this.datumSelection;
+		const addField = (label: string, value: string, type: 'text' | 'number', onCommit: (val: string) => void) => {
+			const grp = append(body, $('.sa-datum-field'));
+			append(grp, $('label.sa-datum-field-lbl', undefined, label));
+			const inp = append(grp, $<HTMLInputElement>('input.sa-datum-input', { type, value }));
+			this.viewDisposables.add(addDisposableListener(inp, EventType.CHANGE, () => onCommit(inp.value)));
+		};
+
+		if (sel && (sel.kind === 'gridX' || sel.kind === 'gridY')) {
+			const list = sel.kind === 'gridX' ? xList : yList;
+			const g = list[sel.index];
+			if (g) {
+				append(body, $('.sa-datum-insp-heading', undefined, sel.kind === 'gridX' ? localize('datum.editX', "X Grid Line") : localize('datum.editY', "Y Grid Line")));
+				addField(localize('datum.fldLabel', "Grid Label"), String(g.label ?? ''), 'text', v => {
+					g.label = v.trim() || String(g.label ?? '');
+					this.changed(false);
+					this.render();
+				});
+				addField(localize('datum.fldPos', "Position (mm)"), String(Number(g.position) || 0), 'number', v => {
+					const n = Number(v);
+					if (!Number.isNaN(n)) {
+						g.position = n;
+						this.changed(false);
+						this.drawDatumPreviews();
+						this.renderSummary();
+					}
+				});
+				const del = append(body, $<HTMLButtonElement>('button.sa-datum-danger-btn', { type: 'button' }, localize('datum.deleteGrid', "Delete Grid Line")));
+				this.viewDisposables.add(addDisposableListener(del, EventType.CLICK, () => {
+					const path = sel.kind === 'gridX' ? 'grids.x' : 'grids.y';
+					void this.confirmRemove(path, g).then(ok => {
+						if (ok) {
+							list.splice(sel.index, 1);
+							this.datumSelection = undefined;
+							this.changed(true);
+						}
+					});
+				}));
+				return;
+			}
+		}
+
+		if (sel && sel.kind === 'system' && sysList[sel.index]) {
+			const s = sysList[sel.index];
+			append(body, $('.sa-datum-insp-heading', undefined, localize('datum.editSys', "Grid System")));
+			addField(localize('datum.fldSysName', "System Name"), String(s.name ?? s.id ?? ''), 'text', v => {
+				s.name = v.trim();
+				this.changed(false);
+				this.render();
+			});
+			addField(localize('datum.fldAngle', "Rotation Angle (°)"), String(Number(s.angle) || 0), 'number', v => {
+				const n = Number(v);
+				if (!Number.isNaN(n)) {
+					s.angle = n;
+					this.changed(false);
+					this.drawDatumPreviews();
+				}
+			});
+			const del = append(body, $<HTMLButtonElement>('button.sa-datum-danger-btn', { type: 'button' }, localize('datum.deleteSys', "Delete Grid System")));
+			this.viewDisposables.add(addDisposableListener(del, EventType.CLICK, () => {
+				void this.confirmRemove('grids.systems', s).then(ok => {
+					if (ok) {
+						sysList.splice(sel.index, 1);
+						this.datumSelection = undefined;
+						this.changed(true);
+					}
+				});
+			}));
+			return;
+		}
+
+		if (sel && sel.kind === 'story' && storyList[sel.index]) {
+			const st = storyList[sel.index];
+			append(body, $('.sa-datum-insp-heading', undefined, localize('datum.editStory', "Story / Level")));
+			addField(localize('datum.fldStoryId', "Story ID"), String(st.id ?? ''), 'text', v => {
+				st.id = v.trim() || String(st.id ?? '');
+				this.changed(false);
+				this.render();
+			});
+			addField(localize('datum.fldStoryName', "Story Name"), String(st.name ?? ''), 'text', v => {
+				st.name = v.trim();
+				this.changed(false);
+				this.render();
+			});
+			addField(localize('datum.fldElev', "Elevation (mm)"), String(Number(st.elevation) || 0), 'number', v => {
+				const n = Number(v);
+				if (!Number.isNaN(n)) {
+					this.noteElevationEdit(`stories.${sel.index}.elevation`);
+					st.elevation = n;
+					this.changed(false);
+					this.renderStatus();
+					this.render();
+				}
+			});
+			const dh = heightByIdx.get(sel.index);
+			if (dh !== undefined) {
+				append(body, $('.sa-datum-info-pill', undefined, localize('datum.autoHeight', "Auto Story Height: {0} mm", formatMm(dh))));
+			}
+			const del = append(body, $<HTMLButtonElement>('button.sa-datum-danger-btn', { type: 'button' }, localize('datum.deleteStory', "Delete Story")));
+			this.viewDisposables.add(addDisposableListener(del, EventType.CLICK, () => {
+				void this.confirmRemove('stories', st).then(ok => {
+					if (ok) {
+						storyList.splice(sel.index, 1);
+						this.datumSelection = undefined;
+						this.changed(true);
+					}
+				});
+			}));
+			return;
+		}
+
+		// Default overview when no item is selected
+		append(body, $('.sa-datum-insp-heading', undefined, localize('datum.overview', "Building Datum Summary")));
+		append(body, $('.sa-datum-hint', undefined, localize('datum.selectHint', "Select any grid line, grid system, or story on the left to inspect and edit its properties live.")));
+		const xs = [...this.grids.x].sort((a, b) => a.position - b.position);
+		const ys = [...this.grids.y].sort((a, b) => a.position - b.position);
+		const sts = [...this.stories].sort((a, b) => a.elevation - b.elevation);
+		const spanX = xs.length >= 2 ? xs[xs.length - 1].position - xs[0].position : 0;
+		const spanY = ys.length >= 2 ? ys[ys.length - 1].position - ys[0].position : 0;
+		const totalH = sts.length >= 2 ? sts[sts.length - 1].elevation - sts[0].elevation : 0;
+		append(body, $('.sa-datum-info-pill', undefined, localize('datum.footprint', "Footprint: {0} × {1} mm", formatMm(spanX), formatMm(spanY))));
+		append(body, $('.sa-datum-info-pill', undefined, localize('datum.totalHeight', "Total Height: {0} mm ({1} levels)", formatMm(totalH), sts.length)));
 	}
 
 	private drawDatumPreviews(): void {

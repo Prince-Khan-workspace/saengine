@@ -856,7 +856,7 @@ const BASE_TABS: readonly IRibbonTabDescriptor[] = [
 		menuId: RibbonMenus.Draft,
 		contextual: true,
 		contextualTag: localize('ribbon.tab.draftTag', "CAD"),
-		when: DRAFT_WHEN,
+		when: CAD_ONLY_WHEN,
 	},
 	{
 		id: 'insert',
