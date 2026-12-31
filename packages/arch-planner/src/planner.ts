@@ -105,6 +105,8 @@ export interface ArchPlannerCallbacks {
 	readonly onHover?: (worldPoint: Point2D, snap: SnapResult) => void;
 	/** Called when the user edits a temporary dimension pill inline. */
 	readonly onDimensionEdit?: (dim: TempDimension, newValueMm: number) => void;
+	/** Called when the user drags the Section A–A cut line in 2D Plan view. */
+	readonly onSectionCutChange?: (cutYMm: number) => void;
 }
 
 export interface ArchPlannerOptions {
@@ -130,6 +132,8 @@ export interface ArchPlanner {
 	setDrawingBase(basePoint: Point2D | undefined): void;
 	setMode(mode: PlannerViewMode, wallId?: string): void;
 	getMode(): PlannerViewMode;
+	setSectionCutY(yMm: number | undefined): void;
+	getSectionCutY(): number | undefined;
 	setSheetConfig(patch: Partial<SheetConfig>): void;
 	getSheetConfig(): SheetConfig;
 	exportSheetPdf(): Uint8Array;
@@ -203,6 +207,7 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 
 	let mode: PlannerViewMode = 'plan';
 	let elevationWallId: string | undefined;
+	let sectionCutY: number | undefined;
 	let sheetConfig: SheetConfig = {
 		...DEFAULT_SHEET_CONFIG,
 		titleBlock: { ...DEFAULT_SHEET_CONFIG.titleBlock },
@@ -293,7 +298,7 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 			.map(e => ({ name: e.text.trim(), position: e.position }));
 		detectedRooms = detectRooms(graph, unitSystem, roomHints);
 		gridAxes = buildStructuralGridBubbles(graph, wallBounds, model.explicitGrids);
-		callouts = buildDefaultCalloutMarkers(wallBounds);
+		callouts = buildDefaultCalloutMarkers(wallBounds, sectionCutY);
 		schedules = buildSheetSchedules(openings, detectedRooms, unitSystem, doorTypeMap, windowTypeMap);
 	}
 
@@ -387,9 +392,9 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 					openings: stOpenings,
 				};
 			});
-			return buildMultiStoryBuildingSection(storyInputs, bounds, undefined, grids);
+			return buildMultiStoryBuildingSection(storyInputs, bounds, sectionCutY, grids);
 		}
-		return buildBuildingSection(graph, openings, bounds, model.storyHeightMm ?? 3000, undefined, grids);
+		return buildBuildingSection(graph, openings, bounds, model.storyHeightMm ?? 3000, sectionCutY, grids);
 	}
 
 	function buildSheetGeometry(): SheetGeometryInput {
@@ -588,7 +593,7 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 			canvas.setPointerCapture(e.pointerId);
 			const startWorld = mode === 'elevation' && lastToElevMm ? lastToElevMm(sx, sy) : cam.toWorld(sx, sy);
 			activeDrag = { kind: 'grip', grip, startWorld, currentWorld: startWorld, moved: false };
-			canvas.style.cursor = 'move';
+			canvas.style.cursor = grip.kind === 'sectionCut' ? 'ns-resize' : 'move';
 			return;
 		}
 
@@ -631,6 +636,19 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 			}
 
 			const rawWorld = cam.toWorld(sx, sy);
+			if (g.kind === 'sectionCut') {
+				const b = computeBounds();
+				const snappedY = Math.round(rawWorld[1] / 50) * 50;
+				const clampedY = b ? Math.max(b.minY - 500, Math.min(b.maxY + 500, snappedY)) : snappedY;
+				if (sectionCutY !== clampedY) {
+					sectionCutY = clampedY;
+					recomputeGeometry();
+					callbacks?.onSectionCutChange?.(clampedY);
+				}
+				activeDrag.currentWorld = [rawWorld[0], clampedY];
+				scheduleRender();
+				return;
+			}
 			const snap = resolveSnap(rawWorld, {
 				graph: buildWallGraph(model.walls, wallTypeMap),
 				gridPoints: model.gridPoints,
@@ -667,7 +685,7 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 		const nextHover = grip?.id;
 		if (nextHover !== hoveredGripId) {
 			hoveredGripId = nextHover;
-			canvas.style.cursor = grip ? 'pointer' : spaceDown ? 'grab' : 'crosshair';
+			canvas.style.cursor = grip ? (grip.kind === 'sectionCut' ? 'ns-resize' : 'pointer') : spaceDown ? 'grab' : 'crosshair';
 			scheduleRender();
 		}
 
@@ -797,6 +815,14 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 		},
 		getMode(): PlannerViewMode {
 			return mode;
+		},
+		setSectionCutY(yMm: number | undefined): void {
+			sectionCutY = yMm;
+			recomputeGeometry();
+			scheduleRender();
+		},
+		getSectionCutY(): number | undefined {
+			return sectionCutY;
 		},
 		setSheetConfig(patch: Partial<SheetConfig>): void {
 			sheetConfig = {

@@ -467,3 +467,25 @@ test('buildMultiStoryBuildingSection stacks all stories with floor-to-floor slab
 	assert.ok(pdf.includes('L3'));
 	assert.ok(pdf.includes('ROOF'));
 });
+
+test('custom sectionCutY repositions Section A-A callout markers and updates sliced section geometry', () => {
+	const walls = [
+		{ id: 'W1', type: 'W250', base: 'GF', path: [[0, 0], [6000, 0], [6000, 4000], [0, 4000], [0, 0]] },
+		{ id: 'W2', type: 'W250', base: 'GF', path: [[3500, 0], [3500, 2000]] }, // Half-depth partition only in lower half
+	];
+	const graph = buildWallGraph(walls, wallTypes);
+	const bounds = { minX: 0, minY: 0, maxX: 6000, maxY: 4000 };
+
+	const calloutsLow = buildDefaultCalloutMarkers(bounds, 1000);
+	const secCallout = calloutsLow.find(c => c.kind === 'section');
+	assert.ok(secCallout);
+	assert.equal(secCallout.cutStart[1], 1000);
+	assert.equal(secCallout.center[1], 1000);
+	assert.equal(secCallout.secondaryCenter[1], 1000);
+
+	const secLow = buildBuildingSection(graph, [], bounds, 3000, 1000);
+	assert.equal(secLow.cutWalls.length, 3); // Cuts left, partition W2, and right
+
+	const secHigh = buildBuildingSection(graph, [], bounds, 3000, 3200);
+	assert.equal(secHigh.cutWalls.length, 2); // Above W2, cuts only left & right exterior walls
+});

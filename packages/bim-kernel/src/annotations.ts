@@ -156,7 +156,7 @@ export function buildStructuralGridBubbles(
  * Generates standard architectural Section A–A and 4-way Exterior Elevation callout markers
  * (N / S / E / W) positioned cleanly outside the building envelope and dimension/grid bands.
  */
-export function buildDefaultCalloutMarkers(bounds: Bounds2D | undefined): readonly CalloutMarker[] {
+export function buildDefaultCalloutMarkers(bounds: Bounds2D | undefined, sectionCutY?: number): readonly CalloutMarker[] {
 	if (!bounds) {
 		return [];
 	}
@@ -168,21 +168,22 @@ export function buildDefaultCalloutMarkers(bounds: Bounds2D | undefined): readon
 
 	const cx = (bounds.minX + bounds.maxX) / 2;
 	const cy = (bounds.minY + bounds.maxY) / 2;
+	const secY = sectionCutY !== undefined && Number.isFinite(sectionCutY) ? sectionCutY : cy;
 	const r = 300;
 	const secOverhang = 750;
 	const elevOffset = 2050;
 
 	return [
-		// Section A-A cut line horizontally through mid-depth, looking North
+		// Section A-A cut line horizontally through secY, looking North
 		{
 			id: 'callout:section:A',
 			kind: 'section',
 			label: 'A',
 			sheetRef: 'A-301',
-			cutStart: [bounds.minX - secOverhang, cy],
-			cutEnd: [bounds.maxX + secOverhang, cy],
-			center: [bounds.minX - secOverhang - r, cy],
-			secondaryCenter: [bounds.maxX + secOverhang + r, cy],
+			cutStart: [bounds.minX - secOverhang, secY],
+			cutEnd: [bounds.maxX + secOverhang, secY],
+			center: [bounds.minX - secOverhang - r, secY],
+			secondaryCenter: [bounds.maxX + secOverhang + r, secY],
 			viewDir: [0, 1],
 			radiusMm: r,
 		},

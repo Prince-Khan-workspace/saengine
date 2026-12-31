@@ -562,6 +562,9 @@ export class ArchitectureEditor extends EditorPane {
 					onOpeningFlip: doorId => this.applyDirectDoorFlip(doorId),
 					onWindowSillChange: (windowId, sill) => this.applyDirectWindowSill(windowId, sill),
 					onDimensionEdit: (dim, valueMm) => this.applyDirectDimensionEdit(dim, valueMm),
+					onSectionCutChange: cutYMm => {
+						this.setNotice(localize('arch.sectionCutMoved', "Section A-A cut moved to Y = {0} mm — Building Section & Paper Space updated.", Math.round(cutYMm)));
+					},
 				},
 			});
 			this.editor.setSnapSettings(this.cadBar.getSettings());

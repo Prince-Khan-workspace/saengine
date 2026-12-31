@@ -48,7 +48,7 @@ export interface OverlayDrawing {
 
 export interface GripHandle {
 	readonly id: string;
-	readonly kind: 'wallNode' | 'wallOffset' | 'openingSlide' | 'openingFlip' | 'elevSill' | 'elevSlide';
+	readonly kind: 'wallNode' | 'wallOffset' | 'openingSlide' | 'openingFlip' | 'elevSill' | 'elevSlide' | 'sectionCut';
 	readonly targetId: string;
 	readonly openingKind?: 'door' | 'window';
 	readonly wallId?: string;
@@ -506,6 +506,43 @@ function drawGrips(
 		}
 	}
 
+	// Draggable Section A-A cut-line handles (left head, right head, and center drag pill)
+	if (data.callouts?.length) {
+		const secCallout = data.callouts.find(c => c.kind === 'section' && c.cutStart && c.cutEnd);
+		if (secCallout && secCallout.cutStart && secCallout.cutEnd) {
+			const midWorld: Point2D = [
+				(secCallout.cutStart[0] + secCallout.cutEnd[0]) / 2,
+				secCallout.cutStart[1],
+			];
+			grips.push({
+				id: 'grip:sectionCut:mid',
+				kind: 'sectionCut',
+				targetId: secCallout.id,
+				screen: cam.toScreen(midWorld),
+				world: midWorld,
+				radiusPx: 9,
+			});
+			grips.push({
+				id: 'grip:sectionCut:left',
+				kind: 'sectionCut',
+				targetId: secCallout.id,
+				screen: cam.toScreen(secCallout.center),
+				world: secCallout.center,
+				radiusPx: 14,
+			});
+			if (secCallout.secondaryCenter) {
+				grips.push({
+					id: 'grip:sectionCut:right',
+					kind: 'sectionCut',
+					targetId: secCallout.id,
+					screen: cam.toScreen(secCallout.secondaryCenter),
+					world: secCallout.secondaryCenter,
+					radiusPx: 14,
+				});
+			}
+		}
+	}
+
 	// Render handles
 	for (const g of grips) {
 		const hovered = g.id === data.hoveredGripId;
@@ -514,7 +551,28 @@ function drawGrips(
 		ctx.strokeStyle = theme.gripStroke;
 		ctx.lineWidth = 1.75;
 
-		if (g.kind === 'wallOffset') {
+		if (g.kind === 'sectionCut') {
+			if (g.id === 'grip:sectionCut:mid') {
+				ctx.fillStyle = hovered ? theme.gripHoverFill : theme.background;
+				ctx.strokeStyle = hovered ? theme.gripStroke : theme.wallStroke;
+				ctx.lineWidth = 1.5;
+				ctx.beginPath();
+				ctx.arc(gx, gy, g.radiusPx, 0, Math.PI * 2);
+				ctx.fill();
+				ctx.stroke();
+				ctx.fillStyle = hovered ? '#ffffff' : theme.roomText;
+				ctx.font = 'bold 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+				ctx.textAlign = 'center';
+				ctx.textBaseline = 'middle';
+				ctx.fillText('↕', gx, gy + 0.5);
+			} else if (hovered) {
+				ctx.strokeStyle = theme.gripHoverFill;
+				ctx.lineWidth = 2.2;
+				ctx.beginPath();
+				ctx.arc(gx, gy, g.radiusPx + 2, 0, Math.PI * 2);
+				ctx.stroke();
+			}
+		} else if (g.kind === 'wallOffset') {
 			ctx.beginPath();
 			ctx.moveTo(gx, gy - g.radiusPx);
 			ctx.lineTo(gx + g.radiusPx, gy);
