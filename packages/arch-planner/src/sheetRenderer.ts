@@ -27,7 +27,8 @@ export function renderSheetFrame(
 	geom: SheetGeometryInput,
 	theme: ArchPlannerTheme,
 ): void {
-	const layout = resolveSheetLayout(config, geom.bounds);
+	const hasSchedules = geom.showSchedules !== false && !!geom.schedules && (geom.schedules.rooms.length > 0 || geom.schedules.openings.length > 0);
+	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules);
 
 	// Desk backdrop
 	ctx.fillStyle = theme.elevationBg;
@@ -430,6 +431,83 @@ export function renderSheetFrame(
 		}
 	}
 	ctx.restore();
+
+	// Automatic Room Area & Door/Window Schedule tables (right-hand column above title block)
+	if (hasSchedules && layout.scheduleRect && geom.schedules) {
+		const sr = layout.scheduleRect;
+		let cursorTop = sr.y + sr.h;
+		const rowH = 5.4;
+		const hdrH = 6.2;
+		const titlePx = Math.max(7.5, Math.min(11, 2.3 * pxPerMm));
+		const cellPx = Math.max(6.5, Math.min(9.5, 1.9 * pxPerMm));
+		const drawCanvasTable = (title: string, cols: readonly { readonly label: string; readonly frac: number }[], rows: readonly (readonly string[])[], footer?: readonly string[]) => {
+			if (cursorTop - hdrH - rowH * 2 < sr.y) { return; }
+			const colXs: number[] = [sr.x];
+			for (const c of cols) { colXs.push(colXs[colXs.length - 1] + sr.w * c.frac); }
+			// Title banner
+			cursorTop -= hdrH;
+			drawRectMm(sr.x, cursorTop, sr.w, hdrH, '#1e293b', '#0f172a', 0.8);
+			ctx.fillStyle = '#ffffff';
+			ctx.font = `700 ${titlePx}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+			ctx.textAlign = 'left';
+			ctx.textBaseline = 'middle';
+			const [tx, ty] = toPx(sr.x + 2, cursorTop + hdrH / 2);
+			ctx.fillText(title, tx, ty);
+
+			const drawRow = (cells: readonly string[], bg: string, fg: string, bold: boolean, borderColor: string) => {
+				cursorTop -= rowH;
+				drawRectMm(sr.x, cursorTop, sr.w, rowH, bg, borderColor, 0.55);
+				ctx.strokeStyle = borderColor;
+				ctx.lineWidth = 0.5;
+				ctx.fillStyle = fg;
+				ctx.font = `${bold ? '700' : '500'} ${cellPx}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+				ctx.textAlign = 'left';
+				ctx.textBaseline = 'middle';
+				for (let i = 0; i < cols.length; i++) {
+					if (i > 0) {
+						const [lx1, ly1] = toPx(colXs[i], cursorTop);
+						const [lx2, ly2] = toPx(colXs[i], cursorTop + rowH);
+						ctx.beginPath();
+						ctx.moveTo(lx1, ly1);
+						ctx.lineTo(lx2, ly2);
+						ctx.stroke();
+					}
+					const val = (cells[i] ?? '').slice(0, 18);
+					if (val) {
+						const [cx, cy] = toPx(colXs[i] + 1.3, cursorTop + rowH / 2);
+						ctx.fillText(val, cx, cy);
+					}
+				}
+			};
+
+			drawRow(cols.map(c => c.label), '#e2e8f0', '#0f172a', true, '#475569');
+			for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+				if (cursorTop - rowH < sr.y + (footer ? rowH : 0)) { break; }
+				drawRow(rows[rIdx], rIdx % 2 === 1 ? '#f8fafc' : '#ffffff', '#1e293b', false, '#cbd5e1');
+			}
+			if (footer && cursorTop - rowH >= sr.y) {
+				drawRow(footer, '#e2e8f0', '#0f172a', true, '#334155');
+			}
+			cursorTop -= 5.0;
+		};
+
+		if (geom.schedules.rooms.length) {
+			drawCanvasTable(
+				'ROOM AREA SCHEDULE',
+				[{ label: 'NO.', frac: 0.14 }, { label: 'ROOM', frac: 0.34 }, { label: 'CLEAR SIZE', frac: 0.30 }, { label: 'AREA', frac: 0.22 }],
+				geom.schedules.rooms.map(r => [r.number, r.name, r.clearSizeLabel, r.areaLabel]),
+				['', 'TOTAL NET', '', geom.schedules.totalAreaLabel],
+			);
+		}
+		if (geom.schedules.openings.length) {
+			drawCanvasTable(
+				'DOOR & WINDOW SCHEDULE',
+				[{ label: 'MARK', frac: 0.14 }, { label: 'TYPE', frac: 0.32 }, { label: 'W × H', frac: 0.28 }, { label: 'SILL', frac: 0.14 }, { label: 'QTY', frac: 0.12 }],
+				geom.schedules.openings.map(o => [o.mark, o.typeName, o.sizeLabel, o.sillLabel, String(o.count)]),
+				['', `TOTAL (${geom.schedules.totalDoorCount}D / ${geom.schedules.totalWindowCount}W)`, '', '', String(geom.schedules.totalDoorCount + geom.schedules.totalWindowCount)],
+			);
+		}
+	}
 
 	// Graphical scale bar (bottom-left)
 	const sbX = layout.border.x + 8;

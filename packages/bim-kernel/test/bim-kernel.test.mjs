@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
 	buildAutoDimensionChains,
 	buildDefaultCalloutMarkers,
+	buildSheetSchedules,
 	buildStructuralGridBubbles,
 	buildWallElevation,
 	buildWallGraph,
@@ -337,4 +338,38 @@ test('annotations build structural grid bubbles (A,B,C / 1,2,3) and Section/Elev
 	const dxfText = exportSheetToDxf(DEFAULT_SHEET_CONFIG, { miteredWalls, openings: [], bounds, gridAxes, callouts });
 	assert.ok(dxfText.includes('A-ANNO-SYMB'));
 	assert.ok(dxfText.includes('CIRCLE'));
+});
+
+test('schedules aggregate doors, windows, and room areas and plot tables into PDF & DXF', () => {
+	const walls = [
+		{ id: 'W1', type: 'W250', base: 'GF', path: [[0, 0], [6000, 0], [6000, 4000], [0, 4000], [0, 0]] },
+		{ id: 'W2', type: 'W250', base: 'GF', path: [[3500, 0], [3500, 4000]] },
+	];
+	const doors = [
+		{ id: 'D1', type: 'D900', wall: 'W1', offset: 1200 },
+		{ id: 'D2', type: 'D900', wall: 'W2', offset: 1500 },
+	];
+	const windows = [{ id: 'WN1', type: 'WN1200', wall: 'W1', offset: 4500, sill: 900 }];
+	const graph = buildWallGraph(walls, wallTypes);
+	const resolved = resolveOpenings(graph, doors, windows, doorTypes, windowTypes);
+	const rooms = detectRooms(graph, 'si', [{ name: 'Living', position: [1500, 2000] }, { name: 'Bed', position: [4800, 2000] }]);
+	const schedules = buildSheetSchedules(resolved.openings, rooms, 'si', doorTypes, windowTypes);
+	assert.equal(schedules.totalDoorCount, 2);
+	assert.equal(schedules.totalWindowCount, 1);
+	assert.equal(schedules.openings.length, 2);
+	assert.equal(schedules.openings[0].mark, 'D1');
+	assert.equal(schedules.openings[0].count, 2);
+	assert.equal(schedules.openings[1].mark, 'W1');
+	assert.equal(schedules.rooms.length, 2);
+	assert.ok(schedules.totalClearAreaM2 > 18);
+
+	const miteredWalls = computeMiteredWalls(graph, resolved.cutoutsBySegment);
+	const bounds = { minX: 0, minY: 0, maxX: 6000, maxY: 4000 };
+	const pdfText = new TextDecoder().decode(exportSheetToPdf(DEFAULT_SHEET_CONFIG, { miteredWalls, openings: resolved.openings, bounds, detectedRooms: rooms, schedules }));
+	assert.ok(pdfText.includes('(ROOM AREA SCHEDULE)'));
+	assert.ok(pdfText.includes('(DOOR & WINDOW SCHEDULE)'));
+	const dxfText = exportSheetToDxf(DEFAULT_SHEET_CONFIG, { miteredWalls, openings: resolved.openings, bounds, detectedRooms: rooms, schedules });
+	assert.ok(dxfText.includes('A-ANNO-SCHD'));
+	assert.ok(dxfText.includes('ROOM AREA SCHEDULE'));
+	assert.ok(dxfText.includes('DOOR & WINDOW SCHEDULE'));
 });

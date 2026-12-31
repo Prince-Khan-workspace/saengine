@@ -11,6 +11,7 @@ import {
 	Bounds2D,
 	buildAutoDimensionChains,
 	buildDefaultCalloutMarkers,
+	buildSheetSchedules,
 	buildStructuralGridBubbles,
 	buildWallElevation,
 	buildWallGraph,
@@ -38,6 +39,7 @@ import {
 	resolveSnap,
 	SheetConfig,
 	SheetGeometryInput,
+	SheetSchedules,
 	slideOpeningAlongWall,
 	SnapResult,
 	SnapSettings,
@@ -103,6 +105,7 @@ export interface ArchPlannerDisplayOptions {
 	readonly showAutoDims?: boolean;
 	readonly showRooms?: boolean;
 	readonly showAnnotations?: boolean;
+	readonly showSchedules?: boolean;
 }
 
 export interface ArchPlanner {
@@ -211,10 +214,12 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 	let detectedRooms: readonly DetectedRoom[] = [];
 	let gridAxes: readonly StructuralGridAxis[] = [];
 	let callouts: readonly CalloutMarker[] = [];
+	let schedules: SheetSchedules = buildSheetSchedules([], [], unitSystem);
 	let showHatch = true;
 	let showAutoDims = true;
 	let showRooms = true;
 	let showAnnotations = true;
+	let showSchedules = true;
 
 	let underlay: OverlayDrawing | undefined;
 	let preview: OverlayDrawing | undefined;
@@ -275,6 +280,7 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 		detectedRooms = detectRooms(graph, unitSystem, roomHints);
 		gridAxes = buildStructuralGridBubbles(graph, wallBounds, model.explicitGrids);
 		callouts = buildDefaultCalloutMarkers(wallBounds);
+		schedules = buildSheetSchedules(openings, detectedRooms, unitSystem, doorTypeMap, windowTypeMap);
 	}
 
 	function computeBounds(): Bounds2D | undefined {
@@ -373,9 +379,11 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 			roomLabels,
 			detectedRooms: showRooms ? detectedRooms : [],
 			autoDims: showAutoDims ? autoDims : [],
+			schedules: showSchedules ? schedules : undefined,
 			showHatch,
 			showRooms,
 			showAnnotations,
+			showSchedules,
 		};
 	}
 
@@ -774,6 +782,9 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 			}
 			if (patch.showAnnotations !== undefined) {
 				showAnnotations = patch.showAnnotations;
+			}
+			if (patch.showSchedules !== undefined) {
+				showSchedules = patch.showSchedules;
 			}
 			scheduleRender();
 		},

@@ -7,6 +7,7 @@ import type { Bounds2D, MiteredWallSegment, Point2D, ResolvedOpening } from './t
 import { AutoDimensionItem, classifyWallHatch, generatePolygonHatchSegments } from './detailing.js';
 import type { DetectedRoom } from './rooms.js';
 import type { CalloutMarker, StructuralGridAxis } from './annotations.js';
+import type { SheetSchedules } from './schedules.js';
 
 export type PaperSizeId = 'A4' | 'A3' | 'A2' | 'A1' | 'A0' | 'ARCH_D';
 export type PaperOrientation = 'landscape' | 'portrait';
@@ -80,6 +81,8 @@ export interface ResolvedSheetLayout {
 	readonly viewport: RectMm;
 	/** Title block rectangle [mm] (bottom-right inside border). */
 	readonly titleBlockRect: RectMm;
+	/** Optional right-hand schedule strip rectangle [mm] above the title block. */
+	readonly scheduleRect?: RectMm;
 	/** Resolved scale denominator `N` (meaning `1:N`). */
 	readonly scaleDenominator: number;
 	/** Model point [mm] placed at the center of `viewport`. */
@@ -96,9 +99,11 @@ export interface SheetGeometryInput {
 	readonly roomLabels?: readonly { readonly text: string; readonly position: Point2D }[];
 	readonly detectedRooms?: readonly DetectedRoom[];
 	readonly autoDims?: readonly AutoDimensionItem[];
+	readonly schedules?: SheetSchedules;
 	readonly showHatch?: boolean;
 	readonly showRooms?: boolean;
 	readonly showAnnotations?: boolean;
+	readonly showSchedules?: boolean;
 }
 
 /** Returns paper dimensions `[widthMm, heightMm]` for a given size and orientation. */
@@ -107,8 +112,8 @@ export function paperDimensionsMm(sizeId: PaperSizeId, orientation: PaperOrienta
 	return orientation === 'landscape' ? [spec.longMm, spec.shortMm] : [spec.shortMm, spec.longMm];
 }
 
-/** Computes the complete Paper Space layout (border, title block, viewport, and exact 1:N scale). */
-export function resolveSheetLayout(config: SheetConfig, bounds: Bounds2D | undefined): ResolvedSheetLayout {
+/** Computes the complete Paper Space layout (border, title block, viewport, optional schedule column, and exact 1:N scale). */
+export function resolveSheetLayout(config: SheetConfig, bounds: Bounds2D | undefined, reserveScheduleColumn = false): ResolvedSheetLayout {
 	const [widthMm, heightMm] = paperDimensionsMm(config.paperSize, config.orientation);
 	const marginLeft = 20; // binding margin
 	const marginOther = 10;
@@ -129,10 +134,21 @@ export function resolveSheetLayout(config: SheetConfig, bounds: Bounds2D | undef
 	};
 
 	const vpPad = 6;
+	let scheduleRect: RectMm | undefined;
+	if (reserveScheduleColumn && border.w >= 200) {
+		const schW = Math.min(108, border.w * 0.28);
+		scheduleRect = {
+			x: border.x + border.w - schW - vpPad,
+			y: border.y + tbH + vpPad,
+			w: schW,
+			h: border.h - tbH - vpPad * 2,
+		};
+	}
+	const vpRight = scheduleRect ? scheduleRect.x - vpPad : border.x + border.w - vpPad;
 	const viewport: RectMm = {
 		x: border.x + vpPad,
 		y: border.y + tbH + vpPad,
-		w: border.w - vpPad * 2,
+		w: Math.max(40, vpRight - (border.x + vpPad)),
 		h: border.h - tbH - vpPad * 2,
 	};
 
@@ -158,6 +174,7 @@ export function resolveSheetLayout(config: SheetConfig, bounds: Bounds2D | undef
 		border,
 		viewport,
 		titleBlockRect,
+		scheduleRect,
 		scaleDenominator,
 		modelCenter,
 	};
@@ -191,7 +208,8 @@ function pdfEscape(text: string): string {
  * physical paper size and scale `1:N` — zero external dependencies, 100% crisp vector output.
  */
 export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput): Uint8Array {
-	const layout = resolveSheetLayout(config, geom.bounds);
+	const hasSchedules = geom.showSchedules !== false && !!geom.schedules && (geom.schedules.rooms.length > 0 || geom.schedules.openings.length > 0);
+	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules);
 	const ops: string[] = [];
 
 	const line = (x1: number, y1: number, x2: number, y2: number) => {
@@ -453,6 +471,71 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 
 	ops.push('Q'); // end viewport clip
 
+	// Automatic Room Area Schedule & Door/Window Schedule tables (right-hand column above title block)
+	if (hasSchedules && layout.scheduleRect && geom.schedules) {
+		const ascii = (s: string) => s.replace(/²/g, '2').replace(/×/g, 'x');
+		const sr = layout.scheduleRect;
+		let cursorTop = sr.y + sr.h;
+		const rowH = 5.4;
+		const hdrH = 6.2;
+		const drawPdfTable = (title: string, cols: readonly { readonly label: string; readonly frac: number }[], rows: readonly (readonly string[])[], footer?: readonly string[]) => {
+			if (cursorTop - hdrH - rowH * 2 < sr.y) { return; }
+			const colXs: number[] = [sr.x];
+			for (const c of cols) { colXs.push(colXs[colXs.length - 1] + sr.w * c.frac); }
+			cursorTop -= hdrH;
+			ops.push('0.12 0.16 0.24 rg 0.12 0.16 0.24 RG 0.5 w');
+			rect({ x: sr.x, y: cursorTop, w: sr.w, h: hdrH }, true, true);
+			ops.push('1 1 1 rg');
+			drawText(title, sr.x + 2, cursorTop + 2.0, 6.4, true);
+			cursorTop -= rowH;
+			ops.push('0.93 0.95 0.97 rg 0.2 0.25 0.32 RG 0.4 w');
+			rect({ x: sr.x, y: cursorTop, w: sr.w, h: rowH }, true, true);
+			ops.push('0.1 0.14 0.2 rg');
+			for (let i = 0; i < cols.length; i++) {
+				if (i > 0) { line(colXs[i], cursorTop, colXs[i], cursorTop + rowH); }
+				drawText(cols[i].label, colXs[i] + 1.4, cursorTop + 1.7, 5.5, true);
+			}
+			for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+				if (cursorTop - rowH < sr.y + (footer ? rowH : 0)) { break; }
+				cursorTop -= rowH;
+				ops.push(rIdx % 2 === 1 ? '0.97 0.98 0.99 rg 0.65 0.7 0.78 RG 0.3 w' : '1 1 1 rg 0.65 0.7 0.78 RG 0.3 w');
+				rect({ x: sr.x, y: cursorTop, w: sr.w, h: rowH }, true, true);
+				ops.push('0.12 0.16 0.22 rg');
+				for (let i = 0; i < cols.length; i++) {
+					if (i > 0) { line(colXs[i], cursorTop, colXs[i], cursorTop + rowH); }
+					drawText(ascii(rows[rIdx][i] ?? '').slice(0, 18), colXs[i] + 1.4, cursorTop + 1.7, 5.3, false);
+				}
+			}
+			if (footer && cursorTop - rowH >= sr.y) {
+				cursorTop -= rowH;
+				ops.push('0.91 0.94 0.97 rg 0.15 0.2 0.28 RG 0.45 w');
+				rect({ x: sr.x, y: cursorTop, w: sr.w, h: rowH }, true, true);
+				ops.push('0.08 0.12 0.18 rg');
+				for (let i = 0; i < cols.length; i++) {
+					if (i > 0) { line(colXs[i], cursorTop, colXs[i], cursorTop + rowH); }
+					if (footer[i]) { drawText(ascii(footer[i]), colXs[i] + 1.4, cursorTop + 1.7, 5.5, true); }
+				}
+			}
+			cursorTop -= 5.0;
+		};
+		if (geom.schedules.rooms.length) {
+			drawPdfTable(
+				'ROOM AREA SCHEDULE',
+				[{ label: 'NO.', frac: 0.14 }, { label: 'ROOM', frac: 0.34 }, { label: 'CLEAR SIZE', frac: 0.30 }, { label: 'AREA', frac: 0.22 }],
+				geom.schedules.rooms.map(r => [r.number, r.name, r.clearSizeLabel, r.areaLabel]),
+				['', 'TOTAL NET', '', geom.schedules.totalAreaLabel],
+			);
+		}
+		if (geom.schedules.openings.length) {
+			drawPdfTable(
+				'DOOR & WINDOW SCHEDULE',
+				[{ label: 'MARK', frac: 0.14 }, { label: 'TYPE', frac: 0.32 }, { label: 'W x H', frac: 0.28 }, { label: 'SILL', frac: 0.14 }, { label: 'QTY', frac: 0.12 }],
+				geom.schedules.openings.map(o => [o.mark, o.typeName, o.sizeLabel, o.sillLabel, String(o.count)]),
+				['', `TOTAL (${geom.schedules.totalDoorCount}D / ${geom.schedules.totalWindowCount}W)`, '', '', String(geom.schedules.totalDoorCount + geom.schedules.totalWindowCount)],
+			);
+		}
+	}
+
 	// Graphical scale bar & North arrow in bottom-left inside border
 	const sbX = layout.border.x + 8;
 	const sbY = layout.border.y + 10;
@@ -529,7 +612,8 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
  * doors, windows, structural grids, and scaled paper-space border + title block.
  */
 export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput): string {
-	const layout = resolveSheetLayout(config, geom.bounds);
+	const hasSchedules = geom.showSchedules !== false && !!geom.schedules && (geom.schedules.rooms.length > 0 || geom.schedules.openings.length > 0);
+	const layout = resolveSheetLayout(config, geom.bounds, hasSchedules);
 	const out: string[] = [];
 	const push = (code: number, value: string | number) => {
 		out.push(String(code), String(value));
@@ -586,6 +670,7 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 		['A-ANNO-DIMS', 3],
 		['A-AREA-IDEN', 2],
 		['A-ANNO-SYMB', 6],
+		['A-ANNO-SCHD', 7],
 		['A-ANNO-TBLK', 7],
 	];
 	push(70, layers.length);
@@ -732,6 +817,63 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 				dxfText('A-ANNO-SYMB', c[0] - 1.0, c[1] + 0.6, 2.0, cm.label);
 				dxfText('A-ANNO-SYMB', c[0] - 1.6, c[1] - 2.0, 1.5, cm.sheetRef);
 			}
+		}
+	}
+
+	// Automatic Room Area & Door/Window Schedule tables in DXF (A-ANNO-SCHD)
+	if (hasSchedules && layout.scheduleRect && geom.schedules) {
+		const ascii = (s: string) => s.replace(/²/g, '2').replace(/×/g, 'x');
+		const sr = layout.scheduleRect;
+		let cursorTop = sr.y + sr.h;
+		const rowH = 5.4;
+		const hdrH = 6.2;
+		const drawDxfTable = (title: string, cols: readonly { readonly label: string; readonly frac: number }[], rows: readonly (readonly string[])[], footer?: readonly string[]) => {
+			if (cursorTop - hdrH - rowH * 2 < sr.y) { return; }
+			const colXs: number[] = [sr.x];
+			for (const c of cols) { colXs.push(colXs[colXs.length - 1] + sr.w * c.frac); }
+			cursorTop -= hdrH;
+			dxfRect('A-ANNO-SCHD', { x: sr.x, y: cursorTop, w: sr.w, h: hdrH });
+			dxfText('A-ANNO-SCHD', sr.x + 2, cursorTop + 2.0, 2.4, title);
+			cursorTop -= rowH;
+			dxfRect('A-ANNO-SCHD', { x: sr.x, y: cursorTop, w: sr.w, h: rowH });
+			for (let i = 0; i < cols.length; i++) {
+				if (i > 0) { dxfLine('A-ANNO-SCHD', colXs[i], cursorTop, colXs[i], cursorTop + rowH); }
+				dxfText('A-ANNO-SCHD', colXs[i] + 1.4, cursorTop + 1.6, 1.9, cols[i].label);
+			}
+			for (const row of rows) {
+				if (cursorTop - rowH < sr.y + (footer ? rowH : 0)) { break; }
+				cursorTop -= rowH;
+				dxfRect('A-ANNO-SCHD', { x: sr.x, y: cursorTop, w: sr.w, h: rowH });
+				for (let i = 0; i < cols.length; i++) {
+					if (i > 0) { dxfLine('A-ANNO-SCHD', colXs[i], cursorTop, colXs[i], cursorTop + rowH); }
+					dxfText('A-ANNO-SCHD', colXs[i] + 1.4, cursorTop + 1.6, 1.8, ascii(row[i] ?? '').slice(0, 18));
+				}
+			}
+			if (footer && cursorTop - rowH >= sr.y) {
+				cursorTop -= rowH;
+				dxfRect('A-ANNO-SCHD', { x: sr.x, y: cursorTop, w: sr.w, h: rowH });
+				for (let i = 0; i < cols.length; i++) {
+					if (i > 0) { dxfLine('A-ANNO-SCHD', colXs[i], cursorTop, colXs[i], cursorTop + rowH); }
+					if (footer[i]) { dxfText('A-ANNO-SCHD', colXs[i] + 1.4, cursorTop + 1.6, 1.9, ascii(footer[i])); }
+				}
+			}
+			cursorTop -= 5.0;
+		};
+		if (geom.schedules.rooms.length) {
+			drawDxfTable(
+				'ROOM AREA SCHEDULE',
+				[{ label: 'NO.', frac: 0.14 }, { label: 'ROOM', frac: 0.34 }, { label: 'CLEAR SIZE', frac: 0.30 }, { label: 'AREA', frac: 0.22 }],
+				geom.schedules.rooms.map(r => [r.number, r.name, r.clearSizeLabel, r.areaLabel]),
+				['', 'TOTAL NET', '', geom.schedules.totalAreaLabel],
+			);
+		}
+		if (geom.schedules.openings.length) {
+			drawDxfTable(
+				'DOOR & WINDOW SCHEDULE',
+				[{ label: 'MARK', frac: 0.14 }, { label: 'TYPE', frac: 0.32 }, { label: 'W x H', frac: 0.28 }, { label: 'SILL', frac: 0.14 }, { label: 'QTY', frac: 0.12 }],
+				geom.schedules.openings.map(o => [o.mark, o.typeName, o.sizeLabel, o.sillLabel, String(o.count)]),
+				['', `TOTAL (${geom.schedules.totalDoorCount}D / ${geom.schedules.totalWindowCount}W)`, '', '', String(geom.schedules.totalDoorCount + geom.schedules.totalWindowCount)],
+			);
 		}
 	}
 
