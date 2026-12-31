@@ -115,6 +115,8 @@ export class GridsEditor extends JsonDocumentEditor {
 	private elevCanvas: HTMLCanvasElement | undefined;
 	private datumSelection: { kind: 'gridX' | 'gridY' | 'story' | 'system'; index: number } | undefined;
 	private showAdvancedForm = false;
+	private bubbleMode: 'both' | 'start' | 'end' | 'none' = 'start';
+	private showDatumDims = true;
 	private readonly form: SchemaForm;
 
 	/** The grids and stories last shown, to say what an undo, redo or Floor Plan edit changed. */
@@ -599,19 +601,32 @@ export class GridsEditor extends JsonDocumentEditor {
 			}));
 		});
 
-		// Section: Additional Grid Systems (Skewed / Radial / Angled)
-		addSectionHeader(localize('datum.systems', "Grid Systems ({0})", sysList.length), '+ System', () => {
+		// Section: Additional Grid Systems (Orthogonal / Rotated / Radial)
+		const sysHdr = append(treeBody, $('.sa-datum-sec-hdr'));
+		append(sysHdr, $('span', undefined, localize('datum.systems', "Grid Systems ({0})", sysList.length)));
+		const sysBtns = append(sysHdr, $('.sa-datum-sec-btns'));
+		const addOrthoBtn = append(sysBtns, $<HTMLButtonElement>('button.sa-datum-mini-btn', { type: 'button', title: localize('datum.addOrtho', "Add Rotated Linear Grid System") }, '+ Linear'));
+		this.viewDisposables.add(addDisposableListener(addOrthoBtn, EventType.CLICK, () => {
 			if (!Array.isArray(gridsObj.systems)) { gridsObj.systems = []; }
 			const created = newGridSystem(doc.grids, { kind: 'orthogonal', angle: 30 }) as JsonObject;
 			(gridsObj.systems as JsonObject[]).push(created);
 			this.datumSelection = { kind: 'system', index: (gridsObj.systems as JsonObject[]).length - 1 };
 			this.changed(true);
-		});
+		}));
+		const addRadialBtn = append(sysBtns, $<HTMLButtonElement>('button.sa-datum-mini-btn', { type: 'button', title: localize('datum.addRadial', "Add Radial Grid System (Rays & Rings)") }, '+ Radial'));
+		this.viewDisposables.add(addDisposableListener(addRadialBtn, EventType.CLICK, () => {
+			if (!Array.isArray(gridsObj.systems)) { gridsObj.systems = []; }
+			const created = newGridSystem(doc.grids, { kind: 'radial' }) as JsonObject;
+			(gridsObj.systems as JsonObject[]).push(created);
+			this.datumSelection = { kind: 'system', index: (gridsObj.systems as JsonObject[]).length - 1 };
+			this.changed(true);
+		}));
 		sysList.forEach((s, idx) => {
 			const row = append(treeBody, $('.sa-datum-row'));
 			row.classList.toggle('selected', this.datumSelection?.kind === 'system' && this.datumSelection.index === idx);
 			append(row, $('span.sa-datum-row-label', undefined, String(s.name || s.id || `S${idx + 1}`)));
-			append(row, $('span.sa-datum-tag', undefined, `${String(s.kind ?? 'orthogonal')} ${Number(s.angle) || 0}°`));
+			const tag = s.kind === 'radial' ? 'radial' : `${String(s.kind ?? 'linear')} ${Number(s.angle) || 0}°`;
+			append(row, $('span.sa-datum-tag', undefined, tag));
 			this.viewDisposables.add(addDisposableListener(row, EventType.CLICK, () => {
 				this.datumSelection = { kind: 'system', index: idx };
 				this.render();
@@ -619,12 +634,26 @@ export class GridsEditor extends JsonDocumentEditor {
 		});
 
 		// Section: Stories & Levels (sorted top-to-bottom like ETABS/Revit)
-		addSectionHeader(localize('datum.stories', "Stories & Levels ({0})", storyList.length), '+ Story', () => {
+		const stHdr = append(treeBody, $('.sa-datum-sec-hdr'));
+		append(stHdr, $('span', undefined, localize('datum.stories', "Stories & Levels ({0})", storyList.length)));
+		const stBtns = append(stHdr, $('.sa-datum-sec-btns'));
+		const addStBtn = append(stBtns, $<HTMLButtonElement>('button.sa-datum-mini-btn', { type: 'button' }, '+ Story'));
+		this.viewDisposables.add(addDisposableListener(addStBtn, EventType.CLICK, () => {
 			const next = nextStory(this.stories, n => localize('building.levelName', "Level {0}", n));
 			storyList.push({ ...next });
 			this.datumSelection = { kind: 'story', index: storyList.length - 1 };
 			this.changed(true);
-		});
+		}));
+		const batchStBtn = append(stBtns, $<HTMLButtonElement>('button.sa-datum-mini-btn', { type: 'button', title: localize('datum.add3Typical', "Batch-add 3 typical stories at current floor height") }, '+3 Typ'));
+		this.viewDisposables.add(addDisposableListener(batchStBtn, EventType.CLICK, () => {
+			const masterId = storyList.length > 1 ? String(storyList[storyList.length - 1].id ?? '') : undefined;
+			for (let i = 0; i < 3; i++) {
+				const next = nextStory(this.stories, n => localize('building.levelName', "Level {0}", n));
+				storyList.push(masterId ? { ...next, similarTo: masterId } : { ...next });
+			}
+			this.datumSelection = { kind: 'story', index: storyList.length - 1 };
+			this.changed(true);
+		}));
 		const indexedStories = storyList.map((s, idx) => ({ s, idx, elev: Number(s.elevation) || 0 }));
 		const sortedAsc = [...indexedStories].sort((a, b) => a.elev - b.elev);
 		const heightByIdx = new Map<number, number>();
@@ -634,7 +663,11 @@ export class GridsEditor extends JsonDocumentEditor {
 		for (const item of [...sortedAsc].reverse()) {
 			const row = append(treeBody, $('.sa-datum-row'));
 			row.classList.toggle('selected', this.datumSelection?.kind === 'story' && this.datumSelection.index === item.idx);
+			const role = item.s.similarTo ? 'TYP' : item.elev < 0 ? 'BSM' : item.idx === sortedAsc[sortedAsc.length - 1]?.idx && sortedAsc.length > 1 ? 'ROOF' : '';
 			append(row, $('span.sa-datum-row-label', undefined, String(item.s.name || item.s.id)));
+			if (role) {
+				append(row, $('span.sa-datum-tag', undefined, role));
+			}
 			const dh = heightByIdx.get(item.idx);
 			const valText = dh !== undefined ? `+${formatMm(item.elev)} · h=${formatMm(dh)}` : `${formatMm(item.elev)} mm`;
 			append(row, $('span.sa-datum-row-val', undefined, valText));
@@ -646,17 +679,36 @@ export class GridsEditor extends JsonDocumentEditor {
 
 		// ── CENTER PANE: Interactive Split Plan + Elevation Viewport ──
 		const center = append(shell, $('.sa-datum-pane.sa-datum-viewport'));
+		const issues = this.validateDatums(xList, yList, storyList);
+		if (issues.length) {
+			append(center, $('.sa-datum-validation-banner', undefined, `⚠ ${issues.join(' · ')}`));
+		}
 		const planCard = append(center, $('.sa-datum-card'));
 		const planHdr = append(planCard, $('.sa-datum-card-header'));
-		append(planHdr, $('span.sa-datum-card-title', undefined, localize('datum.planPreview', "Plan Grid Preview (X / Y & Systems)")));
-		append(planHdr, $('span.sa-datum-card-meta', undefined, localize('datum.planMeta', "Auto-dimensioned mm")));
+		append(planHdr, $('span.sa-datum-card-title', undefined, localize('datum.planPreview', "Plan Grid Preview (Linear / Rotated / Radial)")));
+		const planCtrls = append(planHdr, $('.sa-datum-sec-btns'));
+		const bubbleBtn = append(planCtrls, $<HTMLButtonElement>('button.sa-datum-mini-btn', { type: 'button', title: localize('datum.bubbleTip', "Cycle Grid Bubble Display (Start / Both / End / None)") }, localize('datum.bubbles', "Bubbles: {0}", this.bubbleMode)));
+		this.viewDisposables.add(addDisposableListener(bubbleBtn, EventType.CLICK, () => {
+			const modes: readonly ('start' | 'both' | 'end' | 'none')[] = ['start', 'both', 'end', 'none'];
+			this.bubbleMode = modes[(modes.indexOf(this.bubbleMode) + 1) % modes.length];
+			bubbleBtn.textContent = localize('datum.bubbles', "Bubbles: {0}", this.bubbleMode);
+			this.drawDatumPreviews();
+		}));
+		const dimBtn = append(planCtrls, $<HTMLButtonElement>('button.sa-datum-mini-btn', { type: 'button' }, this.showDatumDims ? localize('datum.dimsOn', "Dims: On") : localize('datum.dimsOff', "Dims: Off")));
+		this.viewDisposables.add(addDisposableListener(dimBtn, EventType.CLICK, () => {
+			this.showDatumDims = !this.showDatumDims;
+			dimBtn.textContent = this.showDatumDims ? localize('datum.dimsOn', "Dims: On") : localize('datum.dimsOff', "Dims: Off");
+			this.drawDatumPreviews();
+		}));
 		this.planCanvas = append(planCard, $<HTMLCanvasElement>('canvas.sa-datum-canvas', { width: 560, height: 240 }));
+		this.viewDisposables.add(addDisposableListener(this.planCanvas, EventType.CLICK, e => this.handlePlanCanvasClick(e)));
 
 		const elevCard = append(center, $('.sa-datum-card'));
 		const elevHdr = append(elevCard, $('.sa-datum-card-header'));
-		append(elevHdr, $('span.sa-datum-card-title', undefined, localize('datum.elevPreview', "Story Elevation Preview")));
+		append(elevHdr, $('span.sa-datum-card-title', undefined, localize('datum.elevPreview', "Story Elevation Preview (Click Level to Inspect)")));
 		append(elevHdr, $('span.sa-datum-card-meta', undefined, localize('datum.elevMeta', "Auto story heights")));
 		this.elevCanvas = append(elevCard, $<HTMLCanvasElement>('canvas.sa-datum-canvas', { width: 560, height: 240 }));
+		this.viewDisposables.add(addDisposableListener(this.elevCanvas, EventType.CLICK, e => this.handleElevCanvasClick(e)));
 
 		// ── RIGHT PANE: Live Datum Properties Inspector ──
 		const right = append(shell, $('.sa-datum-pane.sa-datum-inspector'));
@@ -713,20 +765,39 @@ export class GridsEditor extends JsonDocumentEditor {
 
 		if (sel && sel.kind === 'system' && sysList[sel.index]) {
 			const s = sysList[sel.index];
-			append(body, $('.sa-datum-insp-heading', undefined, localize('datum.editSys', "Grid System")));
+			const origin = Array.isArray(s.origin) && s.origin.length >= 2 ? [Number(s.origin[0]) || 0, Number(s.origin[1]) || 0] : [0, 0];
+			append(body, $('.sa-datum-insp-heading', undefined, localize('datum.editSys', "Grid System ({0})", String(s.kind ?? 'orthogonal'))));
 			addField(localize('datum.fldSysName', "System Name"), String(s.name ?? s.id ?? ''), 'text', v => {
 				s.name = v.trim();
 				this.changed(false);
 				this.render();
 			});
-			addField(localize('datum.fldAngle', "Rotation Angle (°)"), String(Number(s.angle) || 0), 'number', v => {
+			addField(localize('datum.fldOriginX', "Origin Offset X (mm)"), String(origin[0]), 'number', v => {
 				const n = Number(v);
 				if (!Number.isNaN(n)) {
-					s.angle = n;
+					s.origin = [n, origin[1]];
 					this.changed(false);
 					this.drawDatumPreviews();
 				}
 			});
+			addField(localize('datum.fldOriginY', "Origin Offset Y (mm)"), String(origin[1]), 'number', v => {
+				const n = Number(v);
+				if (!Number.isNaN(n)) {
+					s.origin = [origin[0], n];
+					this.changed(false);
+					this.drawDatumPreviews();
+				}
+			});
+			if (s.kind !== 'radial') {
+				addField(localize('datum.fldAngle', "Rotation Angle (°)"), String(Number(s.angle) || 0), 'number', v => {
+					const n = Number(v);
+					if (!Number.isNaN(n)) {
+						s.angle = n;
+						this.changed(false);
+						this.drawDatumPreviews();
+					}
+				});
+			}
 			const del = append(body, $<HTMLButtonElement>('button.sa-datum-danger-btn', { type: 'button' }, localize('datum.deleteSys', "Delete Grid System")));
 			this.viewDisposables.add(addDisposableListener(del, EventType.CLICK, () => {
 				void this.confirmRemove('grids.systems', s).then(ok => {
@@ -763,10 +834,39 @@ export class GridsEditor extends JsonDocumentEditor {
 					this.render();
 				}
 			});
+			// Similar To (Typical Floor Master) selector
+			const candidates = this.similarCandidates(st);
+			const simGrp = append(body, $('.sa-datum-field'));
+			append(simGrp, $('label.sa-datum-field-lbl', undefined, localize('datum.fldSimilar', "Typical / Similar To")));
+			const simSel = append(simGrp, $<HTMLSelectElement>('select.sa-datum-input'));
+			append(simSel, $('option', { value: '' }, localize('datum.simNone', "None (Independent / Master)")));
+			for (const cid of candidates) {
+				const opt = append(simSel, $('option', { value: cid }, cid));
+				if (String(st.similarTo ?? '') === cid) { (opt as HTMLOptionElement).selected = true; }
+			}
+			this.viewDisposables.add(addDisposableListener(simSel, EventType.CHANGE, () => {
+				if (simSel.value) { st.similarTo = simSel.value; }
+				else { delete st.similarTo; }
+				this.changed(false);
+				this.render();
+			}));
+
 			const dh = heightByIdx.get(sel.index);
 			if (dh !== undefined) {
 				append(body, $('.sa-datum-info-pill', undefined, localize('datum.autoHeight', "Auto Story Height: {0} mm", formatMm(dh))));
 			}
+			const shift = this.storyShift();
+			if (shift) {
+				const shiftBtn = append(body, $<HTMLButtonElement>('button.sa-datum-mini-btn', { type: 'button' }, localize('datum.shiftAbove', "Shift {0} Stories Above by {1} mm", shift.above.length, (shift.delta > 0 ? '+' : '') + shift.delta)));
+				this.viewDisposables.add(addDisposableListener(shiftBtn, EventType.CLICK, () => this.shiftStoriesAbove()));
+			}
+			const copyBtn = append(body, $<HTMLButtonElement>('button.sa-datum-mini-btn', { type: 'button' }, localize('datum.copyStory', "Duplicate Story Above")));
+			this.viewDisposables.add(addDisposableListener(copyBtn, EventType.CLICK, () => {
+				const next = nextStory(this.stories, n => localize('building.levelName', "Level {0}", n));
+				storyList.push({ ...next, ...(st.id ? { similarTo: String(st.id) } : {}) });
+				this.datumSelection = { kind: 'story', index: storyList.length - 1 };
+				this.changed(true);
+			}));
 			const del = append(body, $<HTMLButtonElement>('button.sa-datum-danger-btn', { type: 'button' }, localize('datum.deleteStory', "Delete Story")));
 			this.viewDisposables.add(addDisposableListener(del, EventType.CLICK, () => {
 				void this.confirmRemove('stories', st).then(ok => {
@@ -858,39 +958,154 @@ export class GridsEditor extends JsonDocumentEditor {
 		}
 		ctx.setLineDash([]);
 
-		// Grid bubbles
+		// Additional Grid Systems (Radial rings/rays + Rotated linear axes)
+		const gridsObj = isObject(this.document?.grids) ? this.document.grids : undefined;
+		const systems = Array.isArray(gridsObj?.systems) ? (gridsObj.systems as JsonObject[]) : [];
+		for (const sys of systems) {
+			const o = Array.isArray(sys.origin) && sys.origin.length >= 2 ? [Number(sys.origin[0]) || 0, Number(sys.origin[1]) || 0] : [minX + spanX / 2, minY + spanY / 2];
+			const cx0 = toX(o[0]);
+			const cy0 = toY(o[1]);
+			ctx.strokeStyle = p.accent;
+			ctx.lineWidth = 1;
+			ctx.setLineDash([3, 3]);
+			if (sys.kind === 'radial') {
+				const rings = Array.isArray(sys.rings) ? (sys.rings as JsonObject[]) : [{ radius: 4000 }, { radius: 8000 }];
+				let maxR = 4000;
+				for (const r of rings) {
+					const rad = Math.max(500, Number(r.radius) || 4000);
+					maxR = Math.max(maxR, rad);
+					ctx.beginPath();
+					ctx.arc(cx0, cy0, rad * scale, 0, Math.PI * 2);
+					ctx.stroke();
+				}
+				const rays = Array.isArray(sys.rays) ? (sys.rays as JsonObject[]) : [{ angle: 0 }, { angle: 45 }, { angle: 90 }, { angle: 135 }];
+				for (const ray of rays) {
+					const a = ((Number(ray.angle) || 0) * Math.PI) / 180;
+					ctx.beginPath();
+					ctx.moveTo(cx0, cy0);
+					ctx.lineTo(cx0 + Math.cos(a) * maxR * scale, cy0 - Math.sin(a) * maxR * scale);
+					ctx.stroke();
+				}
+			} else {
+				const a = ((Number(sys.angle) || 0) * Math.PI) / 180;
+				const len = Math.max(spanX, spanY) * 0.45 * scale;
+				ctx.beginPath();
+				ctx.moveTo(cx0 - Math.cos(a) * len, cy0 + Math.sin(a) * len);
+				ctx.lineTo(cx0 + Math.cos(a) * len, cy0 - Math.sin(a) * len);
+				ctx.stroke();
+			}
+			ctx.setLineDash([]);
+		}
+
+		// Grid bubbles (respecting bubbleMode)
+		const drawBubble = (x: number, y: number, lbl: string) => {
+			ctx.fillStyle = p.bubbleBg;
+			ctx.strokeStyle = p.bubbleBorder;
+			ctx.beginPath();
+			ctx.arc(x, y, 10, 0, Math.PI * 2);
+			ctx.fill();
+			ctx.stroke();
+			ctx.fillStyle = p.text;
+			ctx.fillText(lbl, x, y);
+		};
 		ctx.font = '600 10px sans-serif';
 		ctx.textAlign = 'center';
 		ctx.textBaseline = 'middle';
-		for (const gx of xs) {
-			const cx = toX(gx.position);
-			ctx.fillStyle = p.bubbleBg;
-			ctx.strokeStyle = p.bubbleBorder;
-			ctx.beginPath();
-			ctx.arc(cx, 16, 10, 0, Math.PI * 2);
-			ctx.fill();
-			ctx.stroke();
-			ctx.fillStyle = p.text;
-			ctx.fillText(gx.label, cx, 16);
-		}
-		for (const gy of ys) {
-			const cy = toY(gy.position);
-			ctx.fillStyle = p.bubbleBg;
-			ctx.strokeStyle = p.bubbleBorder;
-			ctx.beginPath();
-			ctx.arc(20, cy, 10, 0, Math.PI * 2);
-			ctx.fill();
-			ctx.stroke();
-			ctx.fillStyle = p.text;
-			ctx.fillText(gy.label, 20, cy);
+		if (this.bubbleMode !== 'none') {
+			for (const gx of xs) {
+				const cx = toX(gx.position);
+				if (this.bubbleMode === 'start' || this.bubbleMode === 'both') { drawBubble(cx, 16, gx.label); }
+				if (this.bubbleMode === 'end' || this.bubbleMode === 'both') { drawBubble(cx, h - 14, gx.label); }
+			}
+			for (const gy of ys) {
+				const cy = toY(gy.position);
+				if (this.bubbleMode === 'start' || this.bubbleMode === 'both') { drawBubble(20, cy, gy.label); }
+				if (this.bubbleMode === 'end' || this.bubbleMode === 'both') { drawBubble(w - 14, cy, gy.label); }
+			}
 		}
 
 		// Auto-dimension spacing labels along bottom
-		ctx.fillStyle = p.muted;
-		ctx.font = '10px sans-serif';
-		for (let i = 1; i < xs.length; i++) {
-			const mid = (toX(xs[i - 1].position) + toX(xs[i].position)) / 2;
-			ctx.fillText(formatMm(xs[i].position - xs[i - 1].position), mid, h - 10);
+		if (this.showDatumDims) {
+			ctx.fillStyle = p.muted;
+			ctx.font = '10px sans-serif';
+			for (let i = 1; i < xs.length; i++) {
+				const mid = (toX(xs[i - 1].position) + toX(xs[i].position)) / 2;
+				ctx.fillText(formatMm(xs[i].position - xs[i - 1].position), mid, h - 10);
+			}
+		}
+	}
+
+	private validateDatums(xList: readonly JsonObject[], yList: readonly JsonObject[], storyList: readonly JsonObject[]): string[] {
+		const out: string[] = [];
+		const seenLabels = new Set<string>();
+		for (const g of [...xList, ...yList]) {
+			const lbl = String(g.label ?? '').trim();
+			if (!lbl) { out.push(localize('datum.valEmptyLbl', "Grid line missing label")); }
+			else if (seenLabels.has(lbl)) { out.push(localize('datum.valDupLbl', "Duplicate grid label '{0}'", lbl)); }
+			seenLabels.add(lbl);
+		}
+		const sortedStories = [...storyList].sort((a, b) => (Number(a.elevation) || 0) - (Number(b.elevation) || 0));
+		for (let i = 1; i < sortedStories.length; i++) {
+			if ((Number(sortedStories[i].elevation) || 0) === (Number(sortedStories[i - 1].elevation) || 0)) {
+				out.push(localize('datum.valDupElev', "Duplicate elevation at {0} mm", String(sortedStories[i].elevation ?? 0)));
+			}
+		}
+		return out.slice(0, 3);
+	}
+
+	private handlePlanCanvasClick(e: MouseEvent): void {
+		const canvas = this.planCanvas;
+		if (!canvas) { return; }
+		const rect = canvas.getBoundingClientRect();
+		const px = ((e.clientX - rect.left) / rect.width) * canvas.width;
+		const py = ((e.clientY - rect.top) / rect.height) * canvas.height;
+		const xs = this.grids.x;
+		const ys = this.grids.y;
+		if (!xs.length && !ys.length) { return; }
+		const minX = xs.length ? Math.min(...xs.map(g => g.position)) : 0;
+		const maxX = xs.length > 1 ? Math.max(...xs.map(g => g.position)) : minX + 10000;
+		const minY = ys.length ? Math.min(...ys.map(g => g.position)) : 0;
+		const maxY = ys.length > 1 ? Math.max(...ys.map(g => g.position)) : minY + 10000;
+		const padL = 48, padR = 26, padT = 34, padB = 28;
+		const spanX = Math.max(1, maxX - minX);
+		const spanY = Math.max(1, maxY - minY);
+		const scale = Math.min((canvas.width - padL - padR) / spanX, (canvas.height - padT - padB) / spanY);
+		const ox = padL + ((canvas.width - padL - padR) - spanX * scale) / 2;
+		const oy = padT + ((canvas.height - padT - padB) - spanY * scale) / 2;
+		let best: { kind: 'gridX' | 'gridY'; index: number; dist: number } | undefined;
+		xs.forEach((g, idx) => {
+			const d = Math.abs(px - (ox + (g.position - minX) * scale));
+			if (d < 14 && (!best || d < best.dist)) { best = { kind: 'gridX', index: idx, dist: d }; }
+		});
+		ys.forEach((g, idx) => {
+			const d = Math.abs(py - (oy + (maxY - g.position) * scale));
+			if (d < 14 && (!best || d < best.dist)) { best = { kind: 'gridY', index: idx, dist: d }; }
+		});
+		if (best) {
+			this.datumSelection = { kind: best.kind, index: best.index };
+			this.render();
+		}
+	}
+
+	private handleElevCanvasClick(e: MouseEvent): void {
+		const canvas = this.elevCanvas;
+		if (!canvas || !this.stories.length) { return; }
+		const rect = canvas.getBoundingClientRect();
+		const py = ((e.clientY - rect.top) / rect.height) * canvas.height;
+		const minZ = Math.min(...this.stories.map(s => s.elevation));
+		const maxZ = this.stories.length > 1 ? Math.max(...this.stories.map(s => s.elevation)) : minZ + 3200;
+		const spanZ = Math.max(1, maxZ - minZ);
+		const padT = 22, padB = 22;
+		let bestIdx = -1;
+		let bestDist = 18;
+		this.stories.forEach((s, idx) => {
+			const sy = canvas.height - padB - ((s.elevation - minZ) / spanZ) * (canvas.height - padT - padB);
+			const d = Math.abs(py - sy);
+			if (d < bestDist) { bestDist = d; bestIdx = idx; }
+		});
+		if (bestIdx >= 0) {
+			this.datumSelection = { kind: 'story', index: bestIdx };
+			this.render();
 		}
 	}
 

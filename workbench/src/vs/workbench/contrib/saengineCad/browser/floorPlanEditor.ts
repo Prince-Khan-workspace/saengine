@@ -60,7 +60,7 @@ import { COMPONENTS_ADD_COMMAND } from '../../saengineUpdate/common/components.j
 import { acquireCadEditor, cadBackground, forCanvas, isLightCanvas, releaseCadEditor } from './cadHost.js';
 import { CAD_COMMAND_LINE_STORAGE_KEY, ICadEditorPane, notifyActiveCadEditorChanged } from './activeCadEditor.js';
 import { appendCommandHistoryLine, dockCadCommandLine } from './cadCommandLineDock.js';
-import { FloorPlanCadBar } from './floorPlanCadBar.js';
+import { aciToCss, FloorPlanCadBar } from './floorPlanCadBar.js';
 import { FloorPlanDraftProperties } from './floorPlanDraftProperties.js';
 import { storiesOf } from '../../../services/saengineProject/common/floorPlanMembers.js';
 import { floorPlanDrawing, gridsOf, IFloorPlan, IMemberShape, ISlabSplit, MemberGroup, PLAN_ANNOTATION_LAYERS, storyOfSelection, withoutLayers } from './floorPlanDrawing.js';
@@ -541,18 +541,65 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		this.renderProperties();
 	}
 
-	/** Mounts AutoCAD-standard in-canvas Viewport Controls, ViewCube, Navigation Bar, and Model/Layout tabs. */
+	private acadPaletteDrawer: HTMLElement | undefined;
+	private acadPaletteKind: 'layers' | 'tools' | undefined;
+	private acadPaletteDisposables = this._register(new DisposableStore());
+	private acadRecBadge: HTMLElement | undefined;
+	private recordingMacro = false;
+	private recordedMacroCommands: string[] = [];
+	private activeLayoutName = 'Model';
+	private readonly layoutConfigs = new Map<string, { sheet: string; orientation: 'Landscape' | 'Portrait'; scale: string; locked: boolean }>([
+		['Layout1', { sheet: 'ISO A1', orientation: 'Landscape', scale: '1:100', locked: false }],
+		['Layout2', { sheet: 'ISO A3', orientation: 'Landscape', scale: '1:200', locked: false }],
+	]);
+
+	/** Mounts AutoCAD-standard Viewport Controls, ViewCube, Nav Bar, UCS Icon, Paper Space Layout Manager, and Dockable Palettes. */
 	private mountAutoCadChrome(): void {
 		// 1. Top-left Viewport Controls: [-][Top][2D Wireframe]
 		const vp = append(this.cad, $('.acad-viewport-controls'));
-		append(vp, $('span.acad-vp-tag', undefined, '[-]'));
-		const viewBtn = append(vp, $<HTMLButtonElement>('button.acad-vp-btn', { type: 'button', title: localize('acad.vp.top', "Plan View (Top) — click for Zoom Extents") }, '[Top]'));
-		this._register(addDisposableListener(viewBtn, EventType.CLICK, () => void this.editor?.execute('ZOOM E')));
-		const styleBtn = append(vp, $<HTMLButtonElement>('button.acad-vp-btn.active', { type: 'button', title: localize('acad.vp.wireframe', "Visual Style: 2D Wireframe") }, '[2D Wireframe]'));
-		this._register(addDisposableListener(styleBtn, EventType.CLICK, () => {
-			const isWire = styleBtn.textContent === '[2D Wireframe]';
-			styleBtn.textContent = isWire ? '[Conceptual]' : '[2D Wireframe]';
+		const menuBtn = append(vp, $<HTMLButtonElement>('button.acad-vp-btn', { type: 'button', title: localize('acad.vp.menu', "Viewport Controls — Palettes & Tools") }, '[-]'));
+		this._register(addDisposableListener(menuBtn, EventType.CLICK, async () => {
+			const pick = await this.quickInputService.pick([
+				{ label: localize('acad.vp.mLayers', "Layer Properties Manager"), id: 'layers' },
+				{ label: localize('acad.vp.mTools', "Tool & Block Palette"), id: 'tools' },
+				{ label: localize('acad.vp.mProps', "Properties Inspector (Ctrl+1)"), id: 'props' },
+				{ label: localize('acad.vp.mCli', "Toggle Command Line"), id: 'cli' },
+				{ label: localize('acad.vp.mGrid', "Toggle Structural Grid Lines"), id: 'grid' },
+			], { placeHolder: localize('acad.vp.menuPh', "Viewport Controls") });
+			if (!pick) { return; }
+			if (pick.id === 'layers') { this.toggleLayerManagerPalette(); }
+			else if (pick.id === 'tools') { this.toggleToolPalette(); }
+			else if (pick.id === 'props') { this.focusProperties(); }
+			else if (pick.id === 'cli') { this.toggleCommandLine(); }
+			else if (pick.id === 'grid') { this.toggleGridLines(); }
 		}));
+
+		const viewBtn = append(vp, $<HTMLButtonElement>('button.acad-vp-btn', { type: 'button', title: localize('acad.vp.top', "Plan View Controls") }, '[Top]'));
+		this._register(addDisposableListener(viewBtn, EventType.CLICK, async () => {
+			const pick = await this.quickInputService.pick([
+				{ label: localize('acad.vp.ze', "Zoom Extents (ZE)"), cmd: 'ZOOM E' },
+				{ label: localize('acad.vp.zw', "Zoom Window (ZW)"), cmd: 'ZOOM W' },
+				{ label: localize('acad.vp.pan', "Pan (PAN)"), cmd: 'PAN' },
+				{ label: localize('acad.vp.regen', "Regenerate Drawing (REGEN)"), cmd: 'REGEN' },
+			], { placeHolder: localize('acad.vp.viewPh', "Select View Action") });
+			if (pick) { void this.executeCadCommand(pick.cmd); }
+		}));
+
+		const visualStyles: readonly { label: string; cls: string }[] = [
+			{ label: '[2D Wireframe]', cls: '' },
+			{ label: '[Monochrome Plot]', cls: 'acad-style-monochrome' },
+			{ label: '[High Contrast]', cls: 'acad-style-contrast' },
+		];
+		let styleIdx = 0;
+		const styleBtn = append(vp, $<HTMLButtonElement>('button.acad-vp-btn.active', { type: 'button', title: localize('acad.vp.wireframe', "Cycle Visual Style (2D Wireframe / Monochrome Plot / High Contrast)") }, visualStyles[0].label));
+		this._register(addDisposableListener(styleBtn, EventType.CLICK, () => {
+			for (const s of visualStyles) { if (s.cls) { this.cad.classList.remove(s.cls); } }
+			styleIdx = (styleIdx + 1) % visualStyles.length;
+			styleBtn.textContent = visualStyles[styleIdx].label;
+			if (visualStyles[styleIdx].cls) { this.cad.classList.add(visualStyles[styleIdx].cls); }
+		}));
+
+		this.acadRecBadge = append(vp, $('span.acad-rec-badge.hidden', undefined, '● REC'));
 
 		// 2. Top-right ViewCube (N/S/E/W + TOP)
 		const vc = append(this.cad, $('.acad-viewcube'));
@@ -561,44 +608,111 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		append(vc, $('span.acad-vc-cardinal.acad-vc-w', undefined, 'W'));
 		append(vc, $('span.acad-vc-cardinal.acad-vc-e', undefined, 'E'));
 		const topFace = append(vc, $<HTMLButtonElement>('button.acad-vc-face', { type: 'button', title: localize('acad.vc.reset', "Reset to Top Plan View (Zoom Extents)") }, 'TOP'));
-		this._register(addDisposableListener(topFace, EventType.CLICK, () => void this.editor?.execute('ZOOM E')));
+		this._register(addDisposableListener(topFace, EventType.CLICK, () => void this.executeCadCommand('ZOOM E')));
 
-		// 3. Vertical Navigation Bar (Pan, Zoom Extents, Zoom Window, Layers)
+		// 3. Vertical Navigation Bar (Pan, Zoom Extents, Zoom Window, Layer Properties Manager, Tool & Block Palette)
 		const nav = append(this.cad, $('.acad-navbar'));
-		const addNavBtn = (icon: ThemeIcon, tip: string, cmd: string) => {
+		const addNavBtn = (icon: ThemeIcon, tip: string, onClick: () => void) => {
 			const btn = append(nav, $<HTMLButtonElement>('button.acad-nav-btn', { type: 'button', title: tip }));
 			append(btn, $(`span${ThemeIcon.asCSSSelector(icon)}`));
-			this._register(addDisposableListener(btn, EventType.CLICK, () => void this.editor?.execute(cmd)));
+			this._register(addDisposableListener(btn, EventType.CLICK, onClick));
 		};
-		addNavBtn(Codicon.move, localize('acad.nav.pan', "Pan (PAN)"), 'PAN');
-		addNavBtn(Codicon.screenFull, localize('acad.nav.zoomExtents', "Zoom Extents (ZE)"), 'ZOOM E');
-		addNavBtn(Codicon.zoomIn, localize('acad.nav.zoomWindow', "Zoom Window (ZW)"), 'ZOOM W');
-		addNavBtn(Codicon.layers, localize('acad.nav.layers', "Layer Properties Manager (LA)"), 'LAYER');
+		addNavBtn(Codicon.move, localize('acad.nav.pan', "Pan (PAN)"), () => void this.executeCadCommand('PAN'));
+		addNavBtn(Codicon.screenFull, localize('acad.nav.zoomExtents', "Zoom Extents (ZE)"), () => void this.executeCadCommand('ZOOM E'));
+		addNavBtn(Codicon.zoomIn, localize('acad.nav.zoomWindow', "Zoom Window (ZW)"), () => void this.executeCadCommand('ZOOM W'));
+		addNavBtn(Codicon.layers, localize('acad.nav.layers', "Layer Properties Manager Palette"), () => this.toggleLayerManagerPalette());
+		addNavBtn(Codicon.tools, localize('acad.nav.tools', "Tool & Block Palette"), () => this.toggleToolPalette());
 
-		// 4. Paper Space Sheet Frame Overlay (shown when Layout1 / Layout2 is active)
+		// 4. Bottom-left UCS Icon (X / Y Orthogonal Axes)
+		const ucs = append(this.cad, $('.acad-ucs-icon', { title: localize('acad.ucs.tip', "World Coordinate System (WCS)") }));
+		append(ucs, $('span.acad-ucs-y-lbl', undefined, 'Y'));
+		append(ucs, $('.acad-ucs-y-axis'));
+		append(ucs, $('.acad-ucs-origin'));
+		append(ucs, $('.acad-ucs-x-axis'));
+		append(ucs, $('span.acad-ucs-x-lbl', undefined, 'X'));
+
+		// 5. Dockable Palette Drawer (Layer Properties Manager / Tool & Block Palette)
+		this.acadPaletteDrawer = append(this.cad, $('.acad-palette-drawer.hidden'));
+
+		// 6. Paper Space Sheet Frame + Interactive Page Setup Bar (shown when Layout1 / Layout2 is active)
 		const paperFrame = append(this.cad, $('.acad-paper-frame'));
+		const paperBar = append(paperFrame, $('.acad-paper-bar'));
+		const sheetSel = append(paperBar, $<HTMLSelectElement>('select.acad-paper-select', { title: localize('acad.ps.sheet', "Paper Size") }));
+		for (const sz of ['ISO A1', 'ISO A2', 'ISO A3', 'ISO A4', 'ARCH D']) {
+			append(sheetSel, $('option', { value: sz }, sz));
+		}
+		const orientSel = append(paperBar, $<HTMLSelectElement>('select.acad-paper-select', { title: localize('acad.ps.orient', "Orientation") }));
+		for (const or of ['Landscape', 'Portrait']) {
+			append(orientSel, $('option', { value: or }, or));
+		}
+		const scaleSel = append(paperBar, $<HTMLSelectElement>('select.acad-paper-select', { title: localize('acad.ps.scale', "Viewport Scale") }));
+		for (const sc of ['Fit', '1:50', '1:100', '1:200', '1:500']) {
+			append(scaleSel, $('option', { value: sc }, sc));
+		}
+		const lockBtn = append(paperBar, $<HTMLButtonElement>('button.acad-paper-btn', { type: 'button', title: localize('acad.ps.lock', "Lock / Unlock Paper Space Viewport") }, localize('acad.ps.unlocked', "Unlocked")));
+		const plotBtn = append(paperBar, $<HTMLButtonElement>('button.acad-paper-btn.primary', { type: 'button', title: localize('acad.ps.plot', "Print / Plot Layout to PDF") }, localize('acad.ps.print', "Plot / Print")));
 		const paperTitle = append(paperFrame, $('.acad-paper-titleblock', undefined, 'LAYOUT1 · ISO A1 · SCALE 1:100'));
 
-		// 5. Bottom Model / Layout1 / Layout2 Strip
+		const syncPaperChrome = () => {
+			const cfg = this.layoutConfigs.get(this.activeLayoutName) ?? { sheet: 'ISO A1', orientation: 'Landscape' as const, scale: '1:100', locked: false };
+			sheetSel.value = cfg.sheet;
+			orientSel.value = cfg.orientation;
+			scaleSel.value = cfg.scale;
+			lockBtn.textContent = cfg.locked ? localize('acad.ps.locked', "🔒 Locked") : localize('acad.ps.unlocked', "Unlocked");
+			lockBtn.classList.toggle('active', cfg.locked);
+			this.cad.classList.toggle('viewport-locked', this.activeLayoutName !== 'Model' && cfg.locked);
+			paperFrame.classList.toggle('portrait', cfg.orientation === 'Portrait');
+			const storyTag = this.story ? ` · ${this.story}` : '';
+			paperTitle.textContent = `${this.activeLayoutName.toUpperCase()}${storyTag} · ${cfg.sheet} (${cfg.orientation}) · SCALE ${cfg.scale}`;
+		};
+
+		this._register(addDisposableListener(sheetSel, EventType.CHANGE, () => {
+			const cfg = this.layoutConfigs.get(this.activeLayoutName);
+			if (cfg) { cfg.sheet = sheetSel.value; syncPaperChrome(); }
+		}));
+		this._register(addDisposableListener(orientSel, EventType.CHANGE, () => {
+			const cfg = this.layoutConfigs.get(this.activeLayoutName);
+			if (cfg) { cfg.orientation = orientSel.value as 'Landscape' | 'Portrait'; syncPaperChrome(); }
+		}));
+		this._register(addDisposableListener(scaleSel, EventType.CHANGE, () => {
+			const cfg = this.layoutConfigs.get(this.activeLayoutName);
+			if (cfg) {
+				cfg.scale = scaleSel.value;
+				syncPaperChrome();
+				if (cfg.scale === 'Fit') { void this.executeCadCommand('ZOOM E'); }
+			}
+		}));
+		this._register(addDisposableListener(lockBtn, EventType.CLICK, () => {
+			const cfg = this.layoutConfigs.get(this.activeLayoutName);
+			if (cfg) { cfg.locked = !cfg.locked; syncPaperChrome(); }
+		}));
+		this._register(addDisposableListener(plotBtn, EventType.CLICK, () => {
+			getWindow(this.cad).print();
+		}));
+
+		// 7. Bottom Model / Layout1 / Layout2 Strip
 		const strip = append(this.cad, $('.acad-layout-tabs'));
 		const layouts = ['Model', 'Layout1', 'Layout2'];
-		let activeLayout = 'Model';
 		const buttons: HTMLButtonElement[] = [];
 
 		const setActiveLayout = (name: string) => {
-			activeLayout = name;
+			this.activeLayoutName = name;
 			const isPaper = name !== 'Model';
 			this.cad.classList.toggle('paper-space', isPaper);
-			paperTitle.textContent = `${name.toUpperCase()} · ISO A1 · SCALE 1:100`;
+			if (!isPaper) {
+				this.cad.classList.remove('viewport-locked');
+			} else {
+				syncPaperChrome();
+			}
 			for (const b of buttons) {
-				b.classList.toggle('active', b.dataset.layout === activeLayout);
+				b.classList.toggle('active', b.dataset.layout === this.activeLayoutName);
 			}
 		};
 
 		const addLayoutButton = (name: string) => {
 			const btn = append(strip, $<HTMLButtonElement>('button.acad-layout-tab', { type: 'button' }, name));
 			btn.dataset.layout = name;
-			if (name === activeLayout) {
+			if (name === this.activeLayoutName) {
 				btn.classList.add('active');
 			}
 			buttons.push(btn);
@@ -612,10 +726,142 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		this._register(addDisposableListener(addBtn, EventType.CLICK, () => {
 			const nextName = `Layout${layouts.length}`;
 			layouts.push(nextName);
+			this.layoutConfigs.set(nextName, { sheet: 'ISO A1', orientation: 'Landscape', scale: '1:100', locked: false });
 			addLayoutButton(nextName);
 			strip.appendChild(addBtn);
 			setActiveLayout(nextName);
 		}));
+	}
+
+	public toggleLayerManagerPalette(): void {
+		if (this.acadPaletteKind === 'layers') {
+			this.closeAcadPalette();
+			return;
+		}
+		this.acadPaletteKind = 'layers';
+		this.renderAcadPalette();
+	}
+
+	public toggleToolPalette(): void {
+		if (this.acadPaletteKind === 'tools') {
+			this.closeAcadPalette();
+			return;
+		}
+		this.acadPaletteKind = 'tools';
+		this.renderAcadPalette();
+	}
+
+	private closeAcadPalette(): void {
+		this.acadPaletteKind = undefined;
+		this.acadPaletteDisposables.clear();
+		if (this.acadPaletteDrawer) {
+			clearNode(this.acadPaletteDrawer);
+			this.acadPaletteDrawer.classList.add('hidden');
+		}
+	}
+
+	private renderAcadPalette(filterText = ''): void {
+		const drawer = this.acadPaletteDrawer;
+		if (!drawer || !this.acadPaletteKind) { return; }
+		this.acadPaletteDisposables.clear();
+		clearNode(drawer);
+		drawer.classList.remove('hidden');
+
+		const hdr = append(drawer, $('.acad-pal-hdr'));
+		append(hdr, $('span.acad-pal-title', undefined, this.acadPaletteKind === 'layers'
+			? localize('acad.pal.layersTitle', "Layer Properties Manager")
+			: localize('acad.pal.toolsTitle', "Tool & Block Palette")));
+		const closeBtn = append(hdr, $<HTMLButtonElement>('button.acad-pal-close', { type: 'button', title: localize('acad.pal.close', "Close Palette") }, '×'));
+		this.acadPaletteDisposables.add(addDisposableListener(closeBtn, EventType.CLICK, () => this.closeAcadPalette()));
+
+		const body = append(drawer, $('.acad-pal-body'));
+		if (this.acadPaletteKind === 'layers') {
+			const editor = this.editor;
+			if (!editor) {
+				append(body, $('.acad-pal-empty', undefined, localize('acad.pal.noEditor', "CAD drawing is loading...")));
+				return;
+			}
+			const bar = append(body, $('.acad-pal-bar'));
+			const search = append(bar, $<HTMLInputElement>('input.acad-pal-search', { type: 'text', placeholder: localize('acad.pal.filterLayers', "Filter layers..."), value: filterText }));
+			this.acadPaletteDisposables.add(addDisposableListener(search, EventType.INPUT, () => this.renderAcadPalette(search.value)));
+			const newBtn = append(bar, $<HTMLButtonElement>('button.acad-pal-btn', { type: 'button' }, '+ Layer'));
+			this.acadPaletteDisposables.add(addDisposableListener(newBtn, EventType.CLICK, async () => {
+				const name = await this.quickInputService.input({ prompt: localize('acad.pal.newLayerPrompt', "New layer name"), placeHolder: 'A-WALL-NEW' });
+				if (name && name.trim()) {
+					editor.layers.add(name.trim());
+					editor.layers.setCurrent(name.trim());
+					this.renderAcadPalette(filterText);
+				}
+			}));
+
+			const isLight = isLightCanvas(this.themeService.getColorTheme());
+			const q = filterText.trim().toLowerCase();
+			const layers = editor.layers.list().filter(l => !q || l.name.toLowerCase().includes(q));
+			for (const layer of layers) {
+				const row = append(body, $('.acad-layer-row'));
+				row.classList.toggle('current', layer.current);
+				const curBtn = append(row, $<HTMLButtonElement>('button.acad-layer-cur', { type: 'button', title: localize('acad.pal.setCurrent', "Set Current Layer") }, layer.current ? '●' : '○'));
+				this.acadPaletteDisposables.add(addDisposableListener(curBtn, EventType.CLICK, () => {
+					if (!layer.generated) {
+						editor.layers.setCurrent(layer.name);
+						this.renderAcadPalette(filterText);
+					}
+				}));
+				const sw = append(row, $('span.acad-layer-swatch'));
+				sw.style.background = aciToCss(layer.color, isLight);
+				append(row, $('span.acad-layer-name', { title: layer.name }, layer.name));
+				const offBtn = append(row, $<HTMLButtonElement>('button.acad-layer-flag', { type: 'button', title: !layer.on ? localize('acad.pal.turnOn', "Turn On") : localize('acad.pal.turnOff', "Turn Off") }, !layer.on ? 'Off' : 'On'));
+				offBtn.classList.toggle('muted', !layer.on);
+				this.acadPaletteDisposables.add(addDisposableListener(offBtn, EventType.CLICK, () => {
+					editor.layers.set(layer.name, { on: !layer.on });
+					this.renderAcadPalette(filterText);
+				}));
+				const frzBtn = append(row, $<HTMLButtonElement>('button.acad-layer-flag', { type: 'button', title: layer.frozen ? localize('acad.pal.thaw', "Thaw") : localize('acad.pal.freeze', "Freeze") }, layer.frozen ? '❄' : '☀'));
+				frzBtn.classList.toggle('muted', layer.frozen);
+				this.acadPaletteDisposables.add(addDisposableListener(frzBtn, EventType.CLICK, () => {
+					editor.layers.set(layer.name, { frozen: !layer.frozen });
+					this.renderAcadPalette(filterText);
+				}));
+				const lckBtn = append(row, $<HTMLButtonElement>('button.acad-layer-flag', { type: 'button', title: layer.locked ? localize('acad.pal.unlock', "Unlock") : localize('acad.pal.lock', "Lock") }, layer.locked ? '🔒' : '🔓'));
+				lckBtn.classList.toggle('muted', layer.locked);
+				this.acadPaletteDisposables.add(addDisposableListener(lckBtn, EventType.CLICK, () => {
+					editor.layers.set(layer.name, { locked: !layer.locked });
+					this.renderAcadPalette(filterText);
+				}));
+			}
+			return;
+		}
+
+		// Tool & Block Palette
+		const sections: readonly { title: string; items: readonly { label: string; cmd: string }[] }[] = [
+			{ title: localize('acad.pal.secDraw', "Draw"), items: [
+				{ label: 'Line (L)', cmd: 'LINE' }, { label: 'Polyline (PL)', cmd: 'PLINE' }, { label: 'Circle (C)', cmd: 'CIRCLE' },
+				{ label: 'Arc (A)', cmd: 'ARC' }, { label: 'Rectangle (REC)', cmd: 'RECTANG' }, { label: 'Polygon (POL)', cmd: 'POLYGON' },
+				{ label: 'Ellipse (EL)', cmd: 'ELLIPSE' }, { label: 'Spline (SPL)', cmd: 'SPLINE' }, { label: 'Hatch (H)', cmd: 'HATCH' },
+			] },
+			{ title: localize('acad.pal.secMod', "Modify"), items: [
+				{ label: 'Move (M)', cmd: 'MOVE' }, { label: 'Copy (CO)', cmd: 'COPY' }, { label: 'Rotate (RO)', cmd: 'ROTATE' },
+				{ label: 'Mirror (MI)', cmd: 'MIRROR' }, { label: 'Offset (O)', cmd: 'OFFSET' }, { label: 'Trim (TR)', cmd: 'TRIM' },
+				{ label: 'Extend (EX)', cmd: 'EXTEND' }, { label: 'Fillet (F)', cmd: 'FILLET' }, { label: 'Chamfer (CHA)', cmd: 'CHAMFER' },
+				{ label: 'Scale (SC)', cmd: 'SCALE' }, { label: 'Array (AR)', cmd: 'ARRAY' }, { label: 'Explode (X)', cmd: 'EXPLODE' },
+			] },
+			{ title: localize('acad.pal.secAnn', "Annotation"), items: [
+				{ label: 'Text (DT)', cmd: 'TEXT' }, { label: 'MText (MT)', cmd: 'MTEXT' }, { label: 'Linear Dim', cmd: 'DIMLINEAR' },
+				{ label: 'Aligned Dim', cmd: 'DIMALIGNED' }, { label: 'Leader (LE)', cmd: 'QLEADER' }, { label: 'Table', cmd: 'TABLE' },
+			] },
+			{ title: localize('acad.pal.secBlk', "Blocks & Maintenance"), items: [
+				{ label: 'Insert Block (I)', cmd: 'INSERT' }, { label: 'Create Block (B)', cmd: 'BLOCK' }, { label: 'Block Editor', cmd: 'BEDIT' },
+				{ label: 'Write Block (W)', cmd: 'WBLOCK' }, { label: 'Purge (PU)', cmd: 'PURGE' }, { label: 'Audit', cmd: 'AUDIT' },
+			] },
+		];
+		for (const sec of sections) {
+			append(body, $('.acad-pal-sec-title', undefined, sec.title));
+			const grid = append(body, $('.acad-pal-tool-grid'));
+			for (const item of sec.items) {
+				const b = append(grid, $<HTMLButtonElement>('button.acad-pal-tool-btn', { type: 'button' }, item.label));
+				this.acadPaletteDisposables.add(addDisposableListener(b, EventType.CLICK, () => void this.executeCadCommand(item.cmd)));
+			}
+		}
 	}
 
 	override async setInput(input: FloorPlanEditorInput, options: IEditorOptions | undefined, context: IEditorOpenContext, token: CancellationToken): Promise<void> {
@@ -939,6 +1185,9 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		if (!this.editor) {
 			return;
 		}
+		if (this.recordingMacro) {
+			this.recordedMacroCommands.push(command);
+		}
 		this.resetGesture();
 		this.schedulePreview();
 		try {
@@ -946,6 +1195,63 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		} catch {
 			// Interactive CAD prompts throw on cancellation.
 		}
+	}
+
+	public toggleActionRecorder(): void {
+		this.recordingMacro = !this.recordingMacro;
+		if (this.recordingMacro) {
+			this.recordedMacroCommands = [];
+			this.acadRecBadge?.classList.remove('hidden');
+			this.notificationService.info(localize('acad.rec.start', "Action Recorder started. Run CAD commands, then click Record again to stop."));
+		} else {
+			this.acadRecBadge?.classList.add('hidden');
+			this.notificationService.info(localize('acad.rec.stop', "Action Recorder stopped: captured {0} command(s). Click Play to replay.", this.recordedMacroCommands.length));
+		}
+	}
+
+	public async playRecordedMacro(): Promise<void> {
+		if (!this.recordedMacroCommands.length) {
+			this.notificationService.info(localize('acad.rec.empty', "No recorded action macro yet. Click Record, run commands, then stop recording."));
+			return;
+		}
+		const cmds = [...this.recordedMacroCommands];
+		this.notificationService.info(localize('acad.rec.playing', "Replaying {0} recorded command(s)...", cmds.length));
+		for (const cmd of cmds) {
+			await this.executeCadCommand(cmd);
+		}
+	}
+
+	public async runCadScript(): Promise<void> {
+		const raw = await this.quickInputService.input({
+			prompt: localize('acad.script.prompt', "Enter AutoCAD script commands separated by semicolons (e.g. ZOOM E; AUDIT; PURGE)"),
+			placeHolder: 'ZOOM E; AUDIT; PURGE',
+		});
+		if (!raw || !raw.trim()) {
+			return;
+		}
+		const cmds = raw.split(/[;\r\n]+/).map(s => s.trim()).filter(Boolean);
+		for (const cmd of cmds) {
+			await this.executeCadCommand(cmd);
+		}
+		this.notificationService.info(localize('acad.script.done', "Executed {0} script command(s).", cmds.length));
+	}
+
+	public showPerformanceDiagnostics(): void {
+		const layerCount = this.editor ? this.editor.layers.list().length : 0;
+		const selCount = this.editor ? this.editor.selection.get().length : 0;
+		const theme = isLightCanvas(this.themeService.getColorTheme()) ? 'Light' : 'Dark';
+		const rect = this.host?.getBoundingClientRect();
+		const size = rect ? `${Math.round(rect.width)}×${Math.round(rect.height)} px` : 'n/a';
+		this.notificationService.info(localize(
+			'acad.perf.report',
+			"Drawing Diagnostics — Layout: {0} | Story: {1} | Layers: {2} | Selected CAD Entities: {3} | Viewport: {4} | Theme: {5}",
+			this.activeLayoutName,
+			this.story ?? 'Default',
+			layerCount,
+			selCount,
+			size,
+			theme
+		));
 	}
 
 	public focusCadProperties(): void {

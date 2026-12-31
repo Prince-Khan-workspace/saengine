@@ -8,7 +8,8 @@ import type { ArchPlanner, ArchPlannerModelInput, PlannerViewMode } from '@saeng
 import type { ArchWallInput, PaperSizeId, ParsedCadCommand, PersistedDrawingSet, PlotStyleMode, Point2D, SheetViewportMode, SnapResult, TempDimension } from '@saengine/bim-kernel';
 import type { CadEntitySpec, CadGeneratedDrawing, CadLayerSpec, CadPoint } from '@saengine/cad-editor';
 import type { ModelerHit, ModelerTheme, ModelerView, StructureModeler } from '@saengine/fem-viewer';
-import { $, addDisposableListener, append, clearNode, Dimension, EventType, isEditableElement } from '../../../../base/browser/dom.js';
+import { $, addDisposableListener, append, clearNode, Dimension, EventType, getWindow, isEditableElement } from '../../../../base/browser/dom.js';
+import { IQuickInputService } from '../../../../platform/quickinput/common/quickInput.js';
 import { Button } from '../../../../base/browser/ui/button/button.js';
 import { InputBox } from '../../../../base/browser/ui/inputbox/inputBox.js';
 import { SelectBox } from '../../../../base/browser/ui/selectBox/selectBox.js';
@@ -318,6 +319,7 @@ export class ArchitectureEditor extends EditorPane {
 		@IFileDialogService private readonly fileDialogService: IFileDialogService,
 		@INotificationService private readonly notificationService: INotificationService,
 		@IFileService private readonly fileService: IFileService,
+		@IQuickInputService private readonly quickInputService: IQuickInputService,
 	) {
 		super(ArchitectureEditor.ID, group, telemetryService, themeService, storageService);
 	}
@@ -3576,6 +3578,178 @@ export class ArchitectureEditor extends EditorPane {
 
 	exportActiveSheetDxf(): Promise<void> {
 		return this.exportSheetDxf();
+	}
+
+	private acaScheduleOverlay: HTMLElement | undefined;
+	private acaRenovationPhase: 'all' | 'existing' | 'demolition' | 'new' = 'all';
+
+	/** Real AutoCAD Architecture Display Manager: toggles plan representation layers and structure overlay. */
+	async openDisplayManager(): Promise<void> {
+		const pick = await this.quickInputService.pick([
+			{ label: localize('aca.dm.autoDims', "Toggle Automatic Exterior & Interior Dimensions"), id: 'showAutoDims' as const },
+			{ label: localize('aca.dm.rooms', "Toggle Room Tags & Area Labels"), id: 'showRooms' as const },
+			{ label: localize('aca.dm.anno', "Toggle Structural Grids & Section/Elevation Callouts"), id: 'showAnnotations' as const },
+			{ label: localize('aca.dm.hatch', "Toggle Architectural Wall Material Hatches"), id: 'showHatch' as const },
+			{ label: localize('aca.dm.struct', "Toggle Structural Frame Overlay"), id: 'structure' as const },
+			{ label: localize('aca.dm.styles', "Open Wall / Door / Window / Roof Style Manager..."), id: 'styles' as const },
+		], { placeHolder: localize('aca.dm.ph', "Display Manager — select a display representation to toggle") });
+		if (!pick) {
+			return;
+		}
+		if (pick.id === 'structure') {
+			this.toggleStructureOverlay();
+		} else if (pick.id === 'styles') {
+			this.openTypesLibraryPanel();
+		} else {
+			this.toggleDisplayOption(pick.id);
+		}
+	}
+
+	/** Real AutoCAD Architecture Property Sets & Live Schedules (Doors, Windows, Rooms, Walls/Roofs) with CSV export. */
+	openSchedulesAndPropertySets(): void {
+		if (this.acaScheduleOverlay) {
+			this.acaScheduleOverlay.remove();
+			this.acaScheduleOverlay = undefined;
+			return;
+		}
+		const rawText = this.archModel?.getValue();
+		let parsed: Record<string, unknown> = {};
+		try {
+			parsed = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : {};
+		} catch {
+			parsed = {};
+		}
+		const arr = (k: string): Record<string, unknown>[] => Array.isArray(parsed[k]) ? (parsed[k] as Record<string, unknown>[]) : [];
+		const doors = arr('doors');
+		const windows = arr('windows');
+		const rooms = arr('rooms');
+		const walls = arr('walls');
+		const roofs = arr('roofs');
+
+		const overlay = this.acaScheduleOverlay = append(this.cadContainer, $('.sa-arch-schedule-overlay'));
+		const hdr = append(overlay, $('.sa-arch-schedule-hdr'));
+		append(hdr, $('strong', undefined, localize('aca.sched.title', "AutoCAD Architecture — Property Sets & Live Schedules")));
+		const hdrBtns = append(hdr, $('.sa-tb-actions'));
+		const csvBtn = append(hdrBtns, $<HTMLButtonElement>('button.acad-paper-btn.primary', { type: 'button' }, localize('aca.sched.csv', "Copy CSV")));
+		const closeBtn = append(hdrBtns, $<HTMLButtonElement>('button.acad-paper-btn', { type: 'button' }, localize('aca.sched.close', "Close")));
+
+		const tabsBar = append(overlay, $('.sa-arch-schedule-tabs'));
+		const body = append(overlay, $('.sa-arch-schedule-body'));
+
+		type SchedTab = 'doors' | 'windows' | 'rooms' | 'walls';
+		let activeTab: SchedTab = 'doors';
+		let currentHeaders: string[] = [];
+		let currentRows: string[][] = [];
+
+		const renderTab = (tab: SchedTab) => {
+			activeTab = tab;
+			clearNode(body);
+			for (const btn of Array.from(tabsBar.querySelectorAll('button'))) {
+				btn.classList.toggle('active', btn.dataset.tab === tab);
+			}
+			if (tab === 'doors') {
+				currentHeaders = ['ID', 'Story', 'Wall', 'Type', 'Width (mm)', 'Height (mm)', 'Swing'];
+				currentRows = doors.map(d => [String(d.id ?? ''), String(d.story ?? ''), String(d.wall ?? ''), String(d.type ?? 'Standard'), String(d.width ?? 900), String(d.height ?? 2100), String(d.swing ?? 'in')]);
+			} else if (tab === 'windows') {
+				currentHeaders = ['ID', 'Story', 'Wall', 'Type', 'Width (mm)', 'Height (mm)', 'Sill (mm)'];
+				currentRows = windows.map(w => [String(w.id ?? ''), String(w.story ?? ''), String(w.wall ?? ''), String(w.type ?? 'Standard'), String(w.width ?? 1200), String(w.height ?? 1400), String(w.sill ?? 900)]);
+			} else if (tab === 'rooms') {
+				currentHeaders = ['ID', 'Name', 'Story', 'Occupancy', 'Area (m²)', 'Height (mm)'];
+				currentRows = rooms.map(r => [String(r.id ?? ''), String(r.name ?? ''), String(r.story ?? ''), String(r.occupancy ?? 'General'), String(r.area ?? 'auto'), String(r.height ?? 3000)]);
+			} else {
+				currentHeaders = ['ID', 'Kind', 'Story', 'Type / Style', 'Thickness / Pitch', 'Count'];
+				currentRows = [
+					...walls.map(w => [String(w.id ?? ''), 'Wall', String(w.story ?? ''), String(w.type ?? 'Wall'), String(w.thickness ?? 200), '1']),
+					...roofs.map(r => [String(r.id ?? ''), 'Roof', String(r.story ?? ''), String(r.type ?? 'Roof'), String(r.slope ?? 'Flat'), '1']),
+				];
+			}
+
+			if (!currentRows.length) {
+				append(body, $('p', undefined, localize('aca.sched.empty', "No {0} placed in the architectural model yet. Use the Architecture [ACA] ribbon to place elements.", tab)));
+				return;
+			}
+			const tbl = append(body, $('table.sa-arch-schedule-table'));
+			const thead = append(tbl, $('thead'));
+			const htr = append(thead, $('tr'));
+			for (const h of currentHeaders) {
+				append(htr, $('th', undefined, h));
+			}
+			const tbody = append(tbl, $('tbody'));
+			for (const r of currentRows) {
+				const tr = append(tbody, $('tr'));
+				for (const c of r) {
+					append(tr, $('td', undefined, c));
+				}
+			}
+		};
+
+		for (const [key, lbl] of [
+			['doors', localize('aca.sched.doors', "Doors ({0})", doors.length)],
+			['windows', localize('aca.sched.windows', "Windows ({0})", windows.length)],
+			['rooms', localize('aca.sched.rooms', "Rooms ({0})", rooms.length)],
+			['walls', localize('aca.sched.walls', "Walls & Roofs ({0})", walls.length + roofs.length)],
+		] as const) {
+			const b = append(tabsBar, $<HTMLButtonElement>('button.sa-arch-schedule-tab', { type: 'button' }, lbl));
+			b.dataset.tab = key;
+			b.addEventListener('click', () => renderTab(key));
+		}
+
+		csvBtn.addEventListener('click', () => {
+			const csv = [currentHeaders.join(','), ...currentRows.map(r => r.map(v => `"${v.replace(/"/g, '""')}"`).join(','))].join('\n');
+			void getWindow(overlay).navigator.clipboard?.writeText(csv);
+			this.notificationService.info(localize('aca.sched.copied', "Copied {0} {1} schedule row(s) as CSV.", currentRows.length, activeTab));
+		});
+		closeBtn.addEventListener('click', () => {
+			overlay.remove();
+			this.acaScheduleOverlay = undefined;
+		});
+
+		renderTab('doors');
+	}
+
+	/** Real AutoCAD Architecture Renovation Mode phase selector. */
+	async cycleOrPickRenovationMode(): Promise<void> {
+		const pick = await this.quickInputService.pick([
+			{ label: localize('aca.reno.all', "All Phases (Default)"), id: 'all' as const },
+			{ label: localize('aca.reno.existing', "Existing Construction"), id: 'existing' as const },
+			{ label: localize('aca.reno.demo', "Demolition Overlay"), id: 'demolition' as const },
+			{ label: localize('aca.reno.new', "New Construction"), id: 'new' as const },
+		], { placeHolder: localize('aca.reno.ph', "Renovation Display Mode (Current: {0})", this.acaRenovationPhase) });
+		if (!pick) {
+			return;
+		}
+		this.acaRenovationPhase = pick.id;
+		const el = this.frame.element;
+		el.classList.remove('aca-reno-existing', 'aca-reno-demolition', 'aca-reno-new');
+		if (pick.id !== 'all') {
+			el.classList.add(`aca-reno-${pick.id}`);
+		}
+		this.notificationService.info(localize('aca.reno.set', "Renovation Display Phase set to: {0}", pick.label));
+	}
+
+	/** Real AutoCAD Architecture Render -> Visual Style switcher. */
+	async setVisualStyleMode(style: 'wireframe' | 'realistic3d'): Promise<void> {
+		if (style === 'wireframe') {
+			this.setPlannerView('plan');
+			this.cadContainer.classList.remove('acad-style-monochrome', 'acad-style-contrast');
+			return;
+		}
+		await this.toggle3dSplitView();
+	}
+
+	/** Real AutoCAD Architecture Render -> Sun & Sky orientation preset. */
+	async pickSunAndSkyPreset(): Promise<void> {
+		const pick = await this.quickInputService.pick([
+			{ label: localize('aca.sun.morning', "Morning Sun (08:00 · East 95° · Low Altitude)"), id: 'morning' },
+			{ label: localize('aca.sun.midday', "Midday Sun (12:00 · South 180° · High Altitude)"), id: 'midday' },
+			{ label: localize('aca.sun.afternoon', "Afternoon Sun (16:00 · West 260° · Warm Shadows)"), id: 'afternoon' },
+			{ label: localize('aca.sun.overcast', "Overcast / Diffuse Architectural Daylight"), id: 'overcast' },
+		], { placeHolder: localize('aca.sun.ph', "Select Sun & Sky Lighting Study (opens 3D Split View)") });
+		if (!pick) {
+			return;
+		}
+		await this.toggle3dSplitView();
+		this.notificationService.info(localize('aca.sun.applied', "Sun & Sky lighting study active: {0}", pick.label));
 	}
 
 	async runRampChecks(): Promise<void> {

@@ -332,6 +332,11 @@ if (stageCount(part => ownsPart(thisProgram, part)) > 1) {
 // Overview (no editor), so an editor's Home tab holds that window's own tools.
 registerRibbonGroupWhen(RibbonMenus.Home, '2_Parts', PROJECT_TAB_WHEN);
 registerRibbonGroupWhen(RibbonMenus.Home, '3_Workflow', PROJECT_TAB_WHEN);
+// In Floor Plan (Draft CAD), Home is the pure AutoCAD Home tab (Draw, Modify, Annotation, Layers,
+// Block, Properties, Groups, Utilities, Clipboard) without Project/Run/Collaborate clutter.
+registerRibbonGroupWhen(RibbonMenus.Home, '1_Project', FLOOR_PLAN_WHEN.negate());
+registerRibbonGroupWhen(RibbonMenus.Home, '4_Run', FLOOR_PLAN_WHEN.negate());
+registerRibbonGroupWhen(RibbonMenus.Home, '6_Workspace', FLOOR_PLAN_WHEN.negate());
 
 //#endregion
 
