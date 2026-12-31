@@ -2,9 +2,9 @@
  *  Copyright (c) SAEngine contributors. All rights reserved.
  *  Licensed under the AGPL-3.0-only license. See LICENSE in the repository root for license information.
  *--------------------------------------------------------------------------------------------*/
-import { buildWallElevation, buildWallGraph, clampWindowSill, computeMiteredWalls, DEFAULT_SHEET_CONFIG, DEFAULT_SNAP_SETTINGS, dot2D, drawingTempDimension, exportSheetToDxf, exportSheetToPdf, moveWallNode, offsetWallSegment, openingTempDimensions, parseLengthInput, resolveOpenings, resolveSnap, slideOpeningAlongWall, sub2D, wallTempDimensions, } from '../../bim-kernel/dist/index.js';
+import { buildAutoDimensionChains, buildBuildingElevation, buildBuildingSection, buildMultiStoryBuildingElevation, buildMultiStoryBuildingSection, buildDefaultCalloutMarkers, buildSheetIndexRows, buildSheetSchedules, buildStructuralGridBubbles, buildWallElevation, buildWallGraph, clampWindowSill, computeMiteredWalls, createDefaultDrawingSet, DEFAULT_SNAP_SETTINGS, detectRooms, dot2D, drawingTempDimension, exportDrawingSetToPdf, exportSheetToDxf, exportSheetToPdf, moveWallNode, offsetWallSegment, openingTempDimensions, parseLengthInput, resolveOpenings, resolveSnap, slideOpeningAlongWall, sub2D, wallTempDimensions, } from '../../bim-kernel/dist/index.js';
 import { Camera2D } from './camera.js';
-import { renderElevationFrame, renderPlanFrame, } from './renderer.js';
+import { renderBuildingElevationFrame, renderElevationFrame, renderPlanFrame, renderSectionFrame, } from './renderer.js';
 import { renderSheetFrame } from './sheetRenderer.js';
 import { DARK_THEME, LIGHT_THEME } from './theme.js';
 /**
@@ -55,10 +55,12 @@ export function createArchPlanner(options) {
     const unitSystem = options.unitSystem ?? 'si';
     let mode = 'plan';
     let elevationWallId;
-    let sheetConfig = {
-        ...DEFAULT_SHEET_CONFIG,
-        titleBlock: { ...DEFAULT_SHEET_CONFIG.titleBlock },
-    };
+    let sectionCutY;
+    let sectionCutX;
+    let drawingSet = createDefaultDrawingSet();
+    let activeSheetId = drawingSet[0].id;
+    let sheetConfig = drawingSet[0].config;
+    let nextCustomSheetSeq = 1;
     let model = {
         walls: [],
         doors: [],
@@ -74,6 +76,16 @@ export function createArchPlanner(options) {
     let graph = buildWallGraph([], wallTypeMap);
     let openings = [];
     let miteredWalls = [];
+    let autoDims = [];
+    let detectedRooms = [];
+    let gridAxes = [];
+    let callouts = [];
+    let schedules = buildSheetSchedules([], [], unitSystem);
+    let showHatch = true;
+    let showAutoDims = true;
+    let showRooms = true;
+    let showAnnotations = true;
+    let showSchedules = true;
     let underlay;
     let preview;
     let selectedWallId;
@@ -112,6 +124,32 @@ export function createArchPlanner(options) {
         const resolved = resolveOpenings(graph, doorsToUse, windowsToUse, doorTypeMap, windowTypeMap);
         openings = resolved.openings;
         miteredWalls = computeMiteredWalls(graph, resolved.cutoutsBySegment);
+        let wMinX = Infinity, wMinY = Infinity, wMaxX = -Infinity, wMaxY = -Infinity;
+        for (const mw of miteredWalls) {
+            for (const [x, y] of mw.outline) {
+                if (x < wMinX) {
+                    wMinX = x;
+                }
+                if (y < wMinY) {
+                    wMinY = y;
+                }
+                if (x > wMaxX) {
+                    wMaxX = x;
+                }
+                if (y > wMaxY) {
+                    wMaxY = y;
+                }
+            }
+        }
+        const wallBounds = Number.isFinite(wMinX) ? { minX: wMinX, minY: wMinY, maxX: wMaxX, maxY: wMaxY } : undefined;
+        autoDims = buildAutoDimensionChains(graph, openings, wallBounds, unitSystem);
+        const roomHints = underlay?.entities
+            .filter((e) => e.kind === 'text' && e.text.trim().length > 0 && !/^\d+(\.\d+)?\s*(m²|ft²|mm|m)$/i.test(e.text.trim()))
+            .map(e => ({ name: e.text.trim(), position: e.position }));
+        detectedRooms = detectRooms(graph, unitSystem, roomHints);
+        gridAxes = buildStructuralGridBubbles(graph, wallBounds, model.explicitGrids);
+        callouts = buildDefaultCalloutMarkers(wallBounds, sectionCutY, sectionCutX);
+        schedules = buildSheetSchedules(openings, detectedRooms, unitSystem, doorTypeMap, windowTypeMap);
     }
     function computeBounds() {
         let minX = Infinity;
@@ -207,6 +245,47 @@ export function createArchPlanner(options) {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         cam.setViewport(w, h);
     }
+    function buildActiveSection(axis = 'A') {
+        const bounds = computeBounds();
+        const grids = showAnnotations ? gridAxes : [];
+        const cutPos = axis === 'B' ? sectionCutX : sectionCutY;
+        if (model.stories && model.stories.length > 1) {
+            const storyInputs = model.stories.map(st => {
+                const stGraph = buildWallGraph(st.walls, wallTypeMap);
+                const stOpenings = resolveOpenings(stGraph, st.doors, st.windows, doorTypeMap, windowTypeMap).openings;
+                return {
+                    id: st.id,
+                    name: st.name,
+                    elevationMm: st.elevationMm,
+                    heightMm: st.heightMm,
+                    graph: stGraph,
+                    openings: stOpenings,
+                };
+            });
+            return buildMultiStoryBuildingSection(storyInputs, bounds, cutPos, grids, axis);
+        }
+        return buildBuildingSection(graph, openings, bounds, model.storyHeightMm ?? 3000, cutPos, grids, axis);
+    }
+    function buildActiveElevation(direction) {
+        const bounds = computeBounds();
+        const grids = showAnnotations ? gridAxes : [];
+        if (model.stories && model.stories.length > 1) {
+            const storyInputs = model.stories.map(st => {
+                const stGraph = buildWallGraph(st.walls, wallTypeMap);
+                const stOpenings = resolveOpenings(stGraph, st.doors, st.windows, doorTypeMap, windowTypeMap).openings;
+                return {
+                    id: st.id,
+                    name: st.name,
+                    elevationMm: st.elevationMm,
+                    heightMm: st.heightMm,
+                    graph: stGraph,
+                    openings: stOpenings,
+                };
+            });
+            return buildMultiStoryBuildingElevation(storyInputs, bounds, direction, grids);
+        }
+        return buildBuildingElevation(graph, openings, bounds, model.storyHeightMm ?? 3000, direction, grids);
+    }
     function buildSheetGeometry() {
         const gridLines = [];
         const roomLabels = [];
@@ -220,18 +299,58 @@ export function createArchPlanner(options) {
                 }
             }
         }
+        const bounds = computeBounds();
+        const section = buildActiveSection('A');
+        const sectionB = buildActiveSection('B');
+        const elevations = {
+            N: buildActiveElevation('N'),
+            S: buildActiveElevation('S'),
+            E: buildActiveElevation('E'),
+            W: buildActiveElevation('W'),
+        };
         return {
             miteredWalls,
             openings,
-            bounds: computeBounds(),
+            bounds,
+            section,
+            sectionB,
+            elevations,
+            sheetIndex: buildSheetIndexRows(drawingSet),
+            unitSystem,
             gridLines,
+            gridAxes: showAnnotations ? gridAxes : [],
+            callouts: showAnnotations ? callouts : [],
             roomLabels,
+            detectedRooms: showRooms ? detectedRooms : [],
+            autoDims: showAutoDims ? autoDims : [],
+            schedules: showSchedules ? schedules : undefined,
+            showHatch,
+            showRooms,
+            showAnnotations,
+            showSchedules,
         };
     }
     function renderNow() {
         resizeCanvas();
         if (mode === 'sheet') {
             renderSheetFrame(ctx, cam.widthPx, cam.heightPx, sheetConfig, buildSheetGeometry(), theme);
+            lastGrips = [];
+            lastDimPills = [];
+            lastToElevMm = undefined;
+            return;
+        }
+        if (mode === 'section' || mode === 'sectionB') {
+            const sec = buildActiveSection(mode === 'sectionB' ? 'B' : 'A');
+            renderSectionFrame(ctx, cam.widthPx, cam.heightPx, sec, theme, unitSystem, showHatch);
+            lastGrips = [];
+            lastDimPills = [];
+            lastToElevMm = undefined;
+            return;
+        }
+        if (mode === 'elevN' || mode === 'elevS' || mode === 'elevE' || mode === 'elevW') {
+            const dir = mode === 'elevN' ? 'N' : mode === 'elevS' ? 'S' : mode === 'elevE' ? 'E' : 'W';
+            const elev = buildActiveElevation(dir);
+            renderBuildingElevationFrame(ctx, cam.widthPx, cam.heightPx, elev, theme, unitSystem);
             lastGrips = [];
             lastDimPills = [];
             lastToElevMm = undefined;
@@ -258,6 +377,11 @@ export function createArchPlanner(options) {
             underlay,
             preview,
             tempDims: activeTempDims(),
+            autoDims: showAutoDims ? autoDims : [],
+            detectedRooms: showRooms ? detectedRooms : [],
+            gridAxes: showAnnotations ? gridAxes : [],
+            callouts: showAnnotations ? callouts : [],
+            showHatch,
             snap: lastSnap,
             hoveredGripId,
             light,
@@ -321,7 +445,7 @@ export function createArchPlanner(options) {
     dimInput.addEventListener('keydown', onDimKeyDown);
     dimInput.addEventListener('blur', onDimBlur);
     const onWheel = (e) => {
-        if (mode === 'elevation') {
+        if (mode === 'elevation' || mode === 'section' || mode === 'sheet') {
             return;
         }
         e.preventDefault();
@@ -362,10 +486,14 @@ export function createArchPlanner(options) {
                 callbacks?.onOpeningFlip?.(grip.targetId);
                 return;
             }
+            if (grip.kind === 'elevCallout' && grip.direction) {
+                callbacks?.onElevationCalloutClick?.(grip.direction);
+                return;
+            }
             canvas.setPointerCapture(e.pointerId);
             const startWorld = mode === 'elevation' && lastToElevMm ? lastToElevMm(sx, sy) : cam.toWorld(sx, sy);
             activeDrag = { kind: 'grip', grip, startWorld, currentWorld: startWorld, moved: false };
-            canvas.style.cursor = 'move';
+            canvas.style.cursor = grip.kind === 'sectionCut' ? 'ns-resize' : grip.kind === 'sectionCutB' ? 'ew-resize' : 'move';
             return;
         }
         if (mode === 'plan') {
@@ -404,6 +532,32 @@ export function createArchPlanner(options) {
                 return;
             }
             const rawWorld = cam.toWorld(sx, sy);
+            if (g.kind === 'sectionCut') {
+                const b = computeBounds();
+                const snappedY = Math.round(rawWorld[1] / 50) * 50;
+                const clampedY = b ? Math.max(b.minY - 500, Math.min(b.maxY + 500, snappedY)) : snappedY;
+                if (sectionCutY !== clampedY) {
+                    sectionCutY = clampedY;
+                    recomputeGeometry();
+                    callbacks?.onSectionCutChange?.(clampedY);
+                }
+                activeDrag.currentWorld = [rawWorld[0], clampedY];
+                scheduleRender();
+                return;
+            }
+            if (g.kind === 'sectionCutB') {
+                const b = computeBounds();
+                const snappedX = Math.round(rawWorld[0] / 50) * 50;
+                const clampedX = b ? Math.max(b.minX - 500, Math.min(b.maxX + 500, snappedX)) : snappedX;
+                if (sectionCutX !== clampedX) {
+                    sectionCutX = clampedX;
+                    recomputeGeometry();
+                    callbacks?.onSectionCutBChange?.(clampedX);
+                }
+                activeDrag.currentWorld = [clampedX, rawWorld[1]];
+                scheduleRender();
+                return;
+            }
             const snap = resolveSnap(rawWorld, {
                 graph: buildWallGraph(model.walls, wallTypeMap),
                 gridPoints: model.gridPoints,
@@ -440,7 +594,7 @@ export function createArchPlanner(options) {
         const nextHover = grip?.id;
         if (nextHover !== hoveredGripId) {
             hoveredGripId = nextHover;
-            canvas.style.cursor = grip ? 'pointer' : spaceDown ? 'grab' : 'crosshair';
+            canvas.style.cursor = grip ? (grip.kind === 'sectionCut' ? 'ns-resize' : grip.kind === 'sectionCutB' ? 'ew-resize' : 'pointer') : spaceDown ? 'grab' : 'crosshair';
             scheduleRender();
         }
         if (mode === 'plan') {
@@ -534,6 +688,7 @@ export function createArchPlanner(options) {
         },
         setGenerated(drawing) {
             underlay = drawing;
+            recomputeGeometry();
             scheduleRender();
         },
         setPreview(drawing) {
@@ -562,12 +717,29 @@ export function createArchPlanner(options) {
         getMode() {
             return mode;
         },
+        setSectionCutY(yMm) {
+            sectionCutY = yMm;
+            recomputeGeometry();
+            scheduleRender();
+        },
+        getSectionCutY() {
+            return sectionCutY;
+        },
+        setSectionCutX(xMm) {
+            sectionCutX = xMm;
+            recomputeGeometry();
+            scheduleRender();
+        },
+        getSectionCutX() {
+            return sectionCutX;
+        },
         setSheetConfig(patch) {
             sheetConfig = {
                 ...sheetConfig,
                 ...patch,
                 titleBlock: patch.titleBlock ? { ...sheetConfig.titleBlock, ...patch.titleBlock } : sheetConfig.titleBlock,
             };
+            drawingSet = drawingSet.map(s => s.id === activeSheetId ? { ...s, config: sheetConfig } : s);
             if (mode === 'sheet') {
                 scheduleRender();
             }
@@ -575,11 +747,161 @@ export function createArchPlanner(options) {
         getSheetConfig() {
             return sheetConfig;
         },
+        getDrawingSet() {
+            return drawingSet;
+        },
+        setDrawingSet(sheets, activeId) {
+            drawingSet = sheets.length > 0
+                ? sheets.map(s => ({ id: s.id, config: { ...s.config, titleBlock: { ...s.config.titleBlock } } }))
+                : createDefaultDrawingSet();
+            const match = activeId ? drawingSet.find(s => s.id === activeId) : undefined;
+            const active = match ?? drawingSet[0];
+            activeSheetId = active.id;
+            sheetConfig = active.config;
+            if (mode === 'sheet') {
+                scheduleRender();
+            }
+        },
+        getActiveSheetId() {
+            return activeSheetId;
+        },
+        selectSheet(sheetId) {
+            const found = drawingSet.find(s => s.id === sheetId);
+            if (!found) {
+                return false;
+            }
+            activeSheetId = found.id;
+            sheetConfig = found.config;
+            if (mode === 'sheet') {
+                scheduleRender();
+            }
+            return true;
+        },
+        addSheet(preset) {
+            const existingNums = new Set(drawingSet.map(s => s.config.titleBlock.sheetNumber.toUpperCase()));
+            let num = 101 + drawingSet.length;
+            let sheetNumber = preset?.titleBlock?.sheetNumber ?? `A-${num}`;
+            while (existingNums.has(sheetNumber.toUpperCase())) {
+                num++;
+                sheetNumber = `A-${num}`;
+            }
+            const id = `sheet-custom-${nextCustomSheetSeq++}`;
+            const config = {
+                ...sheetConfig,
+                ...preset,
+                titleBlock: {
+                    ...sheetConfig.titleBlock,
+                    ...preset?.titleBlock,
+                    sheetNumber,
+                },
+            };
+            const created = { id, config };
+            drawingSet = [...drawingSet, created];
+            activeSheetId = id;
+            sheetConfig = config;
+            if (mode === 'sheet') {
+                scheduleRender();
+            }
+            return created;
+        },
+        duplicateActiveSheet() {
+            const existingNums = new Set(drawingSet.map(s => s.config.titleBlock.sheetNumber.toUpperCase()));
+            const curNum = sheetConfig.titleBlock.sheetNumber.trim() || 'A-101';
+            const m = /^(.*?)(\d+)$/.exec(curNum);
+            let sheetNumber = curNum;
+            if (m) {
+                const prefix = m[1];
+                const padLen = m[2].length;
+                let n = parseInt(m[2], 10) + 1;
+                sheetNumber = `${prefix}${String(n).padStart(padLen, '0')}`;
+                while (existingNums.has(sheetNumber.toUpperCase())) {
+                    n++;
+                    sheetNumber = `${prefix}${String(n).padStart(padLen, '0')}`;
+                }
+            }
+            else {
+                let suffix = 2;
+                sheetNumber = `${curNum}-${suffix}`;
+                while (existingNums.has(sheetNumber.toUpperCase())) {
+                    suffix++;
+                    sheetNumber = `${curNum}-${suffix}`;
+                }
+            }
+            const id = `sheet-custom-${nextCustomSheetSeq++}`;
+            const config = {
+                ...sheetConfig,
+                titleBlock: {
+                    ...sheetConfig.titleBlock,
+                    sheetNumber,
+                },
+            };
+            const created = { id, config };
+            const activeIdx = drawingSet.findIndex(s => s.id === activeSheetId);
+            const insertAt = activeIdx >= 0 ? activeIdx + 1 : drawingSet.length;
+            drawingSet = [...drawingSet.slice(0, insertAt), created, ...drawingSet.slice(insertAt)];
+            activeSheetId = id;
+            sheetConfig = config;
+            if (mode === 'sheet') {
+                scheduleRender();
+            }
+            return created;
+        },
+        moveSheet(sheetId, delta) {
+            const idx = drawingSet.findIndex(s => s.id === sheetId);
+            const target = idx + delta;
+            if (idx < 0 || target < 0 || target >= drawingSet.length) {
+                return false;
+            }
+            const next = [...drawingSet];
+            [next[idx], next[target]] = [next[target], next[idx]];
+            drawingSet = next;
+            return true;
+        },
+        removeSheet(sheetId) {
+            if (drawingSet.length <= 1) {
+                return false;
+            }
+            const idx = drawingSet.findIndex(s => s.id === sheetId);
+            if (idx < 0) {
+                return false;
+            }
+            drawingSet = [...drawingSet.slice(0, idx), ...drawingSet.slice(idx + 1)];
+            if (activeSheetId === sheetId) {
+                const next = drawingSet[Math.min(idx, drawingSet.length - 1)];
+                activeSheetId = next.id;
+                sheetConfig = next.config;
+            }
+            if (mode === 'sheet') {
+                scheduleRender();
+            }
+            return true;
+        },
         exportSheetPdf() {
             return exportSheetToPdf(sheetConfig, buildSheetGeometry());
         },
+        exportDrawingSetPdf() {
+            return exportDrawingSetToPdf(drawingSet, buildSheetGeometry());
+        },
         exportSheetDxf() {
             return exportSheetToDxf(sheetConfig, buildSheetGeometry());
+        },
+        setDisplayOptions(patch) {
+            if (patch.showHatch !== undefined) {
+                showHatch = patch.showHatch;
+            }
+            if (patch.showAutoDims !== undefined) {
+                showAutoDims = patch.showAutoDims;
+            }
+            if (patch.showRooms !== undefined) {
+                showRooms = patch.showRooms;
+            }
+            if (patch.showAnnotations !== undefined) {
+                showAnnotations = patch.showAnnotations;
+            }
+            if (patch.showSchedules !== undefined) {
+                showSchedules = patch.showSchedules;
+            }
+            scheduleRender();
         },
         setTheme(isLight) {
             light = isLight;

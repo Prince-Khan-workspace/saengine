@@ -1,5 +1,5 @@
 export type ArchToolName = 'select' | 'wall' | 'door' | 'window' | 'room' | 'separator' | 'curtainWall' | 'ceiling' | 'roof' | 'ramp' | 'railing' | 'component' | 'mass' | 'delete';
-export type ArchBarAction = 'zoomExtents' | 'toggleElevation' | 'toggle3d' | 'undo' | 'redo' | 'closeChain' | 'finishChain';
+export type ArchBarAction = 'zoomExtents' | 'toggleElevation' | 'toggleSection' | 'toggleSectionB' | 'elevN' | 'elevS' | 'elevE' | 'elevW' | 'toggle3d' | 'undo' | 'redo' | 'closeChain' | 'finishChain';
 export type ParsedCadCommand = {
     readonly kind: 'tool';
     readonly tool: ArchToolName;

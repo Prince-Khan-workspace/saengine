@@ -1,4 +1,4 @@
-import type { MiteredWallSegment, Point2D, ResolvedOpening, SnapResult, TempDimension, WallElevationProjection, WallNode } from '../../bim-kernel/dist/index.js';
+import type { AutoDimensionItem, BuildingElevationProjection, BuildingSectionProjection, CalloutMarker, CardinalDirection, DetectedRoom, MiteredWallSegment, StructuralGridAxis, Point2D, ResolvedOpening, SnapResult, TempDimension, WallElevationProjection, WallNode } from '../../bim-kernel/dist/index.js';
 import { Camera2D } from './camera.js';
 import { ArchPlannerTheme } from './theme.js';
 /** Compatible with SAEngine's CadLayerSpec / CadEntitySpec for structural underlays & previews. */
@@ -35,8 +35,9 @@ export interface OverlayDrawing {
 }
 export interface GripHandle {
     readonly id: string;
-    readonly kind: 'wallNode' | 'wallOffset' | 'openingSlide' | 'openingFlip' | 'elevSill' | 'elevSlide';
+    readonly kind: 'wallNode' | 'wallOffset' | 'openingSlide' | 'openingFlip' | 'elevSill' | 'elevSlide' | 'sectionCut' | 'sectionCutB' | 'elevCallout';
     readonly targetId: string;
+    readonly direction?: CardinalDirection;
     readonly openingKind?: 'door' | 'window';
     readonly wallId?: string;
     readonly screen: Point2D;
@@ -59,6 +60,11 @@ export interface PlanRenderData {
     readonly underlay?: OverlayDrawing;
     readonly preview?: OverlayDrawing;
     readonly tempDims: readonly TempDimension[];
+    readonly autoDims?: readonly AutoDimensionItem[];
+    readonly detectedRooms?: readonly DetectedRoom[];
+    readonly gridAxes?: readonly StructuralGridAxis[];
+    readonly callouts?: readonly CalloutMarker[];
+    readonly showHatch?: boolean;
     readonly snap?: SnapResult;
     readonly hoveredGripId?: string;
     readonly light: boolean;
@@ -74,3 +80,7 @@ export declare function renderElevationFrame(ctx: CanvasRenderingContext2D, widt
     readonly grips: readonly GripHandle[];
     readonly toElevMm: (sx: number, sy: number) => Point2D;
 };
+/** Renders a live 2D Building Section along Section A-A showing cut walls, slabs, parapets, datums, grids, and projected openings. */
+export declare function renderSectionFrame(ctx: CanvasRenderingContext2D, widthPx: number, heightPx: number, section: BuildingSectionProjection, theme: ArchPlannerTheme, unitSystem?: 'si' | 'imperial', showHatch?: boolean): void;
+/** Renders a live 2D Exterior Building Elevation (North / South / East / West) with depth-shaded facades, openings, slabs, parapets, datums, and grid bubbles. */
+export declare function renderBuildingElevationFrame(ctx: CanvasRenderingContext2D, widthPx: number, heightPx: number, elevation: BuildingElevationProjection, theme: ArchPlannerTheme, unitSystem?: 'si' | 'imperial'): void;
