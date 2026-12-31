@@ -17,6 +17,7 @@ const POLAR_STEPS = [90, 45, 30, 15] as const;
 export interface IArchDisplayOptions {
 	readonly showHatch: boolean;
 	readonly showAutoDims: boolean;
+	readonly showRooms: boolean;
 }
 
 export interface IArchCadBarCallbacks {
@@ -46,6 +47,7 @@ export class ArchCadBar extends Disposable {
 	private readonly otrackBtn: HTMLButtonElement;
 	private readonly hatchBtn: HTMLButtonElement;
 	private readonly dimsBtn: HTMLButtonElement;
+	private readonly roomsBtn: HTMLButtonElement;
 
 	private settings: SnapSettings;
 	private displayOptions: IArchDisplayOptions;
@@ -126,6 +128,7 @@ export class ArchCadBar extends Disposable {
 		this.otrackBtn = makeToggle('OTRACK', localize('archCad.otrack', "Object Snap Tracking guides (F11)"), () => this.toggle('otrack'));
 		this.hatchBtn = makeToggle('HATCH', localize('archCad.hatch', "Toggle architectural wall material hatches (brick, concrete, insulation)"), () => this.toggleDisplay('showHatch'));
 		this.dimsBtn = makeToggle('DIMS', localize('archCad.dims', "Toggle automatic exterior dimension chains"), () => this.toggleDisplay('showAutoDims'));
+		this.roomsBtn = makeToggle('ROOMS', localize('archCad.rooms', "Toggle automatic room area tags (m² / ft²) and interior clear dimensions"), () => this.toggleDisplay('showRooms'));
 
 		this.syncButtons();
 	}
@@ -220,6 +223,7 @@ export class ArchCadBar extends Disposable {
 		this.otrackBtn.classList.toggle('active', this.settings.enabled && this.settings.otrack);
 		this.hatchBtn.classList.toggle('active', this.displayOptions.showHatch);
 		this.dimsBtn.classList.toggle('active', this.displayOptions.showAutoDims);
+		this.roomsBtn.classList.toggle('active', this.displayOptions.showRooms);
 	}
 
 	private loadSettings(): SnapSettings {
@@ -251,12 +255,13 @@ export class ArchCadBar extends Disposable {
 				return {
 					showHatch: parsed.showHatch ?? true,
 					showAutoDims: parsed.showAutoDims ?? true,
+					showRooms: parsed.showRooms ?? true,
 				};
 			}
 		} catch {
 			// Ignore malformed storage
 		}
-		return { showHatch: true, showAutoDims: true };
+		return { showHatch: true, showAutoDims: true, showRooms: true };
 	}
 
 	private saveDisplayOptions(options: IArchDisplayOptions): void {

@@ -5,6 +5,7 @@
 
 import type { Bounds2D, MiteredWallSegment, Point2D, ResolvedOpening } from './types.js';
 import { AutoDimensionItem, classifyWallHatch, generatePolygonHatchSegments } from './detailing.js';
+import type { DetectedRoom } from './rooms.js';
 
 export type PaperSizeId = 'A4' | 'A3' | 'A2' | 'A1' | 'A0' | 'ARCH_D';
 export type PaperOrientation = 'landscape' | 'portrait';
@@ -90,8 +91,10 @@ export interface SheetGeometryInput {
 	readonly bounds: Bounds2D | undefined;
 	readonly gridLines?: readonly (readonly [Point2D, Point2D])[];
 	readonly roomLabels?: readonly { readonly text: string; readonly position: Point2D }[];
+	readonly detectedRooms?: readonly DetectedRoom[];
 	readonly autoDims?: readonly AutoDimensionItem[];
 	readonly showHatch?: boolean;
+	readonly showRooms?: boolean;
 }
 
 /** Returns paper dimensions `[widthMm, heightMm]` for a given size and orientation. */
@@ -307,8 +310,40 @@ export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput):
 		}
 	}
 
-	// Room labels
-	if (geom.roomLabels && geom.roomLabels.length) {
+	// Detected room area tags & interior clear dimensions
+	const hasDetectedRooms = geom.showRooms !== false && !!geom.detectedRooms?.length;
+	if (hasDetectedRooms) {
+		const asciiRoomText = (s: string) => s.replace(/²/g, '2').replace(/×/g, 'x');
+		for (const rm of geom.detectedRooms!) {
+			// Subtle interior clear dimension lines
+			ops.push('0.45 0.52 0.6 RG 0.35 0.42 0.5 rg 0.25 w');
+			const dxA = modelToPaperMm(rm.clearDimX.start, layout);
+			const dxB = modelToPaperMm(rm.clearDimX.end, layout);
+			if (Math.hypot(dxB[0] - dxA[0], dxB[1] - dxA[1]) >= 8) {
+				line(dxA[0], dxA[1], dxB[0], dxB[1]);
+				line(dxA[0], dxA[1] - 0.9, dxA[0], dxA[1] + 0.9);
+				line(dxB[0], dxB[1] - 0.9, dxB[0], dxB[1] + 0.9);
+				const lbl = asciiRoomText(rm.clearDimX.label);
+				drawText(lbl, (dxA[0] + dxB[0]) / 2 - lbl.length * 0.7, dxA[1] + 0.9, 5.5, false);
+			}
+			const dyA = modelToPaperMm(rm.clearDimY.start, layout);
+			const dyB = modelToPaperMm(rm.clearDimY.end, layout);
+			if (Math.hypot(dyB[0] - dyA[0], dyB[1] - dyA[1]) >= 8) {
+				line(dyA[0], dyA[1], dyB[0], dyB[1]);
+				line(dyA[0] - 0.9, dyA[1], dyA[0] + 0.9, dyA[1]);
+				line(dyB[0] - 0.9, dyB[1], dyB[0] + 0.9, dyB[1]);
+				const lbl = asciiRoomText(rm.clearDimY.label);
+				drawText(lbl, dyA[0] + 1.0, (dyA[1] + dyB[1]) / 2, 5.5, false);
+			}
+			// Centered room name + area tag
+			const c = modelToPaperMm(rm.labelPoint, layout);
+			ops.push('0.12 0.16 0.22 rg');
+			drawText(rm.name, c[0] - rm.name.length * 0.95, c[1] + 1.6, 7.2, true);
+			const areaTxt = asciiRoomText(rm.areaLabel);
+			ops.push('0.28 0.34 0.42 rg');
+			drawText(areaTxt, c[0] - areaTxt.length * 0.85, c[1] - 1.6, 6.2, false);
+		}
+	} else if (geom.roomLabels && geom.roomLabels.length) {
 		ops.push('0.15 0.18 0.22 rg');
 		for (const lbl of geom.roomLabels) {
 			const p = modelToPaperMm(lbl.position, layout);
@@ -475,6 +510,8 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 		['A-GLAZ', 4],
 		['A-GRID', 8],
 		['A-ANNO-TEXT', 7],
+		['A-ANNO-DIMS', 3],
+		['A-AREA-IDEN', 2],
 		['A-ANNO-TBLK', 7],
 	];
 	push(70, layers.length);
@@ -553,10 +590,27 @@ export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput):
 		}
 	}
 
-	// Room labels
-	for (const lbl of geom.roomLabels ?? []) {
-		const p = modelToPaperMm(lbl.position, layout);
-		dxfText('A-ANNO-TEXT', p[0], p[1], 2.5, lbl.text);
+	// Detected room area tags & interior clear dimensions
+	if (geom.showRooms !== false && geom.detectedRooms?.length) {
+		const asciiRoomText = (s: string) => s.replace(/²/g, '2').replace(/×/g, 'x');
+		for (const rm of geom.detectedRooms) {
+			const c = modelToPaperMm(rm.labelPoint, layout);
+			dxfText('A-AREA-IDEN', c[0], c[1] + 1.5, 2.4, rm.name);
+			dxfText('A-AREA-IDEN', c[0], c[1] - 1.5, 2.0, asciiRoomText(rm.areaLabel));
+			const dxA = modelToPaperMm(rm.clearDimX.start, layout);
+			const dxB = modelToPaperMm(rm.clearDimX.end, layout);
+			dxfLine('A-ANNO-DIMS', dxA[0], dxA[1], dxB[0], dxB[1]);
+			dxfText('A-ANNO-DIMS', (dxA[0] + dxB[0]) / 2, dxA[1] + 0.8, 1.8, asciiRoomText(rm.clearDimX.label));
+			const dyA = modelToPaperMm(rm.clearDimY.start, layout);
+			const dyB = modelToPaperMm(rm.clearDimY.end, layout);
+			dxfLine('A-ANNO-DIMS', dyA[0], dyA[1], dyB[0], dyB[1]);
+			dxfText('A-ANNO-DIMS', dyA[0] + 0.8, (dyA[1] + dyB[1]) / 2, 1.8, asciiRoomText(rm.clearDimY.label));
+		}
+	} else {
+		for (const lbl of geom.roomLabels ?? []) {
+			const p = modelToPaperMm(lbl.position, layout);
+			dxfText('A-ANNO-TEXT', p[0], p[1], 2.5, lbl.text);
+		}
 	}
 
 	// Automatic exterior dimension chains

@@ -5,6 +5,7 @@
 
 import type {
 	AutoDimensionItem,
+	DetectedRoom,
 	MiteredWallSegment,
 	Point2D,
 	ResolvedOpening,
@@ -70,6 +71,7 @@ export interface PlanRenderData {
 	readonly preview?: OverlayDrawing;
 	readonly tempDims: readonly TempDimension[];
 	readonly autoDims?: readonly AutoDimensionItem[];
+	readonly detectedRooms?: readonly DetectedRoom[];
 	readonly showHatch?: boolean;
 	readonly snap?: SnapResult;
 	readonly hoveredGripId?: string;
@@ -144,6 +146,7 @@ function drawOverlay(
 	drawing: OverlayDrawing | undefined,
 	light: boolean,
 	skipWallLayers: boolean,
+	skipRoomText = false,
 ): void {
 	if (!drawing || !drawing.entities.length) {
 		return;
@@ -156,6 +159,9 @@ function drawOverlay(
 			ent.layer === 'A-WALL' || ent.layer === 'A-WALL-CORE' ||
 			ent.layer === 'A-DOOR' || ent.layer === 'A-GLAZ'
 		)) {
+			continue;
+		}
+		if (skipRoomText && ent.kind === 'text' && /room|area|space|anno/i.test(ent.layer)) {
 			continue;
 		}
 		const layer = layerMap.get(ent.layer);
@@ -714,6 +720,92 @@ function drawAutoDimensions(
 	ctx.restore();
 }
 
+function drawDetectedRooms(
+	ctx: CanvasRenderingContext2D,
+	cam: Camera2D,
+	rooms: readonly DetectedRoom[] | undefined,
+	theme: ArchPlannerTheme,
+	light: boolean,
+): void {
+	if (!rooms || !rooms.length) {
+		return;
+	}
+	ctx.save();
+	for (const rm of rooms) {
+		// Subtle room floor tint
+		tracePolygon(ctx, cam, rm.polygon);
+		ctx.fillStyle = light ? 'rgba(14, 165, 233, 0.045)' : 'rgba(56, 189, 248, 0.05)';
+		ctx.fill();
+
+		// Interior room clear dimensions (horizontal & vertical inside inner wall faces)
+		const [x1, y1] = cam.toScreen(rm.clearDimX.start);
+		const [x2, y2] = cam.toScreen(rm.clearDimX.end);
+		const spanXPx = Math.hypot(x2 - x1, y2 - y1);
+		if (spanXPx >= 44) {
+			ctx.strokeStyle = theme.roomSubtext;
+			ctx.globalAlpha = 0.45;
+			ctx.lineWidth = 0.85;
+			ctx.beginPath();
+			ctx.moveTo(x1, y1);
+			ctx.lineTo(x2, y2);
+			ctx.moveTo(x1, y1 - 3.5);
+			ctx.lineTo(x1, y1 + 3.5);
+			ctx.moveTo(x2, y2 - 3.5);
+			ctx.lineTo(x2, y2 + 3.5);
+			ctx.stroke();
+			ctx.globalAlpha = 0.85;
+			ctx.fillStyle = theme.roomSubtext;
+			ctx.font = '500 9.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+			ctx.textAlign = 'center';
+			ctx.textBaseline = 'bottom';
+			ctx.fillText(rm.clearDimX.label, (x1 + x2) / 2, y1 - 3);
+		}
+
+		const [vx1, vy1] = cam.toScreen(rm.clearDimY.start);
+		const [vx2, vy2] = cam.toScreen(rm.clearDimY.end);
+		const spanYPx = Math.hypot(vx2 - vx1, vy2 - vy1);
+		if (spanYPx >= 44) {
+			ctx.strokeStyle = theme.roomSubtext;
+			ctx.globalAlpha = 0.45;
+			ctx.lineWidth = 0.85;
+			ctx.beginPath();
+			ctx.moveTo(vx1, vy1);
+			ctx.lineTo(vx2, vy2);
+			ctx.moveTo(vx1 - 3.5, vy1);
+			ctx.lineTo(vx1 + 3.5, vy1);
+			ctx.moveTo(vx2 - 3.5, vy2);
+			ctx.lineTo(vx2 + 3.5, vy2);
+			ctx.stroke();
+			ctx.save();
+			ctx.translate(vx1 + 4, (vy1 + vy2) / 2);
+			ctx.rotate(-Math.PI / 2);
+			ctx.globalAlpha = 0.85;
+			ctx.fillStyle = theme.roomSubtext;
+			ctx.font = '500 9.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+			ctx.textAlign = 'center';
+			ctx.textBaseline = 'top';
+			ctx.fillText(rm.clearDimY.label, 0, 0);
+			ctx.restore();
+		}
+
+		// Centered room name + area tag (m² / ft²)
+		if (spanXPx >= 32 || spanYPx >= 32) {
+			const [cx, cy] = cam.toScreen(rm.labelPoint);
+			ctx.globalAlpha = 0.95;
+			ctx.fillStyle = theme.roomText;
+			ctx.font = '600 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+			ctx.textAlign = 'center';
+			ctx.textBaseline = 'middle';
+			ctx.fillText(rm.name, cx, cy - 7);
+
+			ctx.fillStyle = theme.roomSubtext;
+			ctx.font = '500 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+			ctx.fillText(rm.areaLabel, cx, cy + 7);
+		}
+	}
+	ctx.restore();
+}
+
 /** Renders the complete 2D Architectural Plan frame and returns interactive grip & dimension hitboxes. */
 export function renderPlanFrame(
 	ctx: CanvasRenderingContext2D,
@@ -725,7 +817,8 @@ export function renderPlanFrame(
 	ctx.fillRect(0, 0, cam.widthPx, cam.heightPx);
 
 	drawAdaptiveGrid(ctx, cam, theme);
-	drawOverlay(ctx, cam, data.underlay, data.light, data.miteredWalls.length > 0);
+	drawDetectedRooms(ctx, cam, data.detectedRooms, theme, data.light);
+	drawOverlay(ctx, cam, data.underlay, data.light, data.miteredWalls.length > 0, (data.detectedRooms?.length ?? 0) > 0);
 	drawMiteredWalls(ctx, cam, data, theme);
 	drawOpenings(ctx, cam, data, theme);
 	drawAutoDimensions(ctx, cam, data.autoDims, theme);

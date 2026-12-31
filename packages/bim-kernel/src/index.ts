@@ -13,3 +13,4 @@ export * from './geometry3d.js';
 export * from './commandParser.js';
 export * from './paperSpace.js';
 export * from './detailing.js';
+export * from './rooms.js';

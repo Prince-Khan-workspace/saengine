@@ -10,8 +10,10 @@ import {
 	computeMiteredWalls,
 	DEFAULT_SHEET_CONFIG,
 	DEFAULT_SNAP_SETTINGS,
+	detectRooms,
 	exportSheetToDxf,
 	exportSheetToPdf,
+	formatAreaM2,
 	generatePolygonHatchSegments,
 	modelToPaperMm,
 	moveWallNode,
@@ -271,4 +273,39 @@ test('detailing classifies wall hatches, clips hatch lines inside polygons, and 
 	assert.ok(dims.some(d => d.id === 'autodims:south:overall' && d.valueMm === 6000));
 	assert.ok(dims.some(d => d.id === 'autodims:west:overall' && d.valueMm === 4000));
 	assert.ok(dims.some(d => d.tier === 1 && d.orientation === 'horizontal'));
+});
+
+test('detectRooms extracts multi-room polygons across T-junctions with clear areas (m2/ft2) and interior clear dims', () => {
+	// 6000x4000 perimeter split by an interior T-junction partition at X=3500
+	const walls = [
+		{ id: 'W1', type: 'W250', base: 'GF', path: [[0, 0], [6000, 0], [6000, 4000], [0, 4000], [0, 0]] },
+		{ id: 'W2', type: 'W250', base: 'GF', path: [[3500, 0], [3500, 4000]] },
+	];
+	const graph = buildWallGraph(walls, wallTypes);
+	const rooms = detectRooms(graph, 'si', [
+		{ name: 'Living Room', position: [1500, 2000] },
+		{ name: 'Bedroom', position: [4800, 2000] },
+	]);
+	assert.equal(rooms.length, 2);
+	const living = rooms.find(r => r.name === 'Living Room');
+	const bedroom = rooms.find(r => r.name === 'Bedroom');
+	assert.ok(living && bedroom);
+	// Gross centerline areas: 3.5*4 = 14.0 m2 and 2.5*4 = 10.0 m2
+	assert.ok(Math.abs(living.grossAreaM2 - 14.0) < 0.05);
+	assert.ok(Math.abs(bedroom.grossAreaM2 - 10.0) < 0.05);
+	// Clear interior width subtracts 250 mm (125 mm on each side): 3500 - 250 = 3250, 2500 - 250 = 2250
+	assert.equal(living.clearWidthMm, 3250);
+	assert.equal(living.clearDepthMm, 3750);
+	assert.equal(bedroom.clearWidthMm, 2250);
+	assert.ok(living.areaLabel.endsWith('m²'));
+	assert.ok(formatAreaM2(10, 'imperial').endsWith('ft²'));
+
+	const miteredWalls = computeMiteredWalls(graph, new Map());
+	const bounds = { minX: 0, minY: 0, maxX: 6000, maxY: 4000 };
+	const pdfText = new TextDecoder().decode(exportSheetToPdf(DEFAULT_SHEET_CONFIG, { miteredWalls, openings: [], bounds, detectedRooms: rooms }));
+	assert.ok(pdfText.includes('Living Room'));
+	assert.ok(pdfText.includes('Bedroom'));
+	const dxfText = exportSheetToDxf(DEFAULT_SHEET_CONFIG, { miteredWalls, openings: [], bounds, detectedRooms: rooms });
+	assert.ok(dxfText.includes('A-AREA-IDEN'));
+	assert.ok(dxfText.includes('Living Room'));
 });

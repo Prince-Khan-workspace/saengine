@@ -16,6 +16,8 @@ import {
 	computeMiteredWalls,
 	DEFAULT_SHEET_CONFIG,
 	DEFAULT_SNAP_SETTINGS,
+	DetectedRoom,
+	detectRooms,
 	DoorTypeSpec,
 	dot2D,
 	drawingTempDimension,
@@ -93,6 +95,7 @@ export interface ArchPlannerOptions {
 export interface ArchPlannerDisplayOptions {
 	readonly showHatch?: boolean;
 	readonly showAutoDims?: boolean;
+	readonly showRooms?: boolean;
 }
 
 export interface ArchPlanner {
@@ -198,8 +201,10 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 	let openings: readonly ResolvedOpening[] = [];
 	let miteredWalls: readonly MiteredWallSegment[] = [];
 	let autoDims: readonly AutoDimensionItem[] = [];
+	let detectedRooms: readonly DetectedRoom[] = [];
 	let showHatch = true;
 	let showAutoDims = true;
+	let showRooms = true;
 
 	let underlay: OverlayDrawing | undefined;
 	let preview: OverlayDrawing | undefined;
@@ -254,6 +259,10 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 		}
 		const wallBounds = Number.isFinite(wMinX) ? { minX: wMinX, minY: wMinY, maxX: wMaxX, maxY: wMaxY } : undefined;
 		autoDims = buildAutoDimensionChains(graph, openings, wallBounds, unitSystem);
+		const roomHints = underlay?.entities
+			.filter((e): e is Extract<OverlayDrawing['entities'][number], { readonly kind: 'text' }> => e.kind === 'text' && e.text.trim().length > 0 && !/^\d+(\.\d+)?\s*(m²|ft²|mm|m)$/i.test(e.text.trim()))
+			.map(e => ({ name: e.text.trim(), position: e.position }));
+		detectedRooms = detectRooms(graph, unitSystem, roomHints);
 	}
 
 	function computeBounds(): Bounds2D | undefined {
@@ -348,8 +357,10 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 			bounds: computeBounds(),
 			gridLines,
 			roomLabels,
+			detectedRooms: showRooms ? detectedRooms : [],
 			autoDims: showAutoDims ? autoDims : [],
 			showHatch,
+			showRooms,
 		};
 	}
 
@@ -384,6 +395,7 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 			preview,
 			tempDims: activeTempDims(),
 			autoDims: showAutoDims ? autoDims : [],
+			detectedRooms: showRooms ? detectedRooms : [],
 			showHatch,
 			snap: lastSnap,
 			hoveredGripId,
@@ -685,6 +697,7 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 		},
 		setGenerated(drawing: OverlayDrawing): void {
 			underlay = drawing;
+			recomputeGeometry();
 			scheduleRender();
 		},
 		setPreview(drawing: OverlayDrawing | undefined): void {
@@ -738,6 +751,9 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 			}
 			if (patch.showAutoDims !== undefined) {
 				showAutoDims = patch.showAutoDims;
+			}
+			if (patch.showRooms !== undefined) {
+				showRooms = patch.showRooms;
 			}
 			scheduleRender();
 		},

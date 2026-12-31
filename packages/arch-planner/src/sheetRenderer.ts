@@ -204,8 +204,71 @@ export function renderSheetFrame(
 		}
 	}
 
-	// Room labels
-	if (geom.roomLabels && geom.roomLabels.length) {
+	// Detected room area tags & interior clear dimensions (or fallback plain room labels)
+	if (geom.showRooms !== false && geom.detectedRooms && geom.detectedRooms.length) {
+		const subFontPx = Math.max(7, Math.min(9.5, 2.0 * pxPerMm));
+		const titleFontPx = Math.max(8, Math.min(11.5, 2.5 * pxPerMm));
+		for (const rm of geom.detectedRooms) {
+			const dxA = modelToPaperMm(rm.clearDimX.start, layout);
+			const dxB = modelToPaperMm(rm.clearDimX.end, layout);
+			const [x1, y1] = toPx(dxA[0], dxA[1]);
+			const [x2, y2] = toPx(dxB[0], dxB[1]);
+			if (Math.hypot(x2 - x1, y2 - y1) >= 24) {
+				ctx.strokeStyle = '#94a3b8';
+				ctx.lineWidth = 0.55;
+				ctx.beginPath();
+				ctx.moveTo(x1, y1);
+				ctx.lineTo(x2, y2);
+				ctx.moveTo(x1, y1 - 2.5);
+				ctx.lineTo(x1, y1 + 2.5);
+				ctx.moveTo(x2, y2 - 2.5);
+				ctx.lineTo(x2, y2 + 2.5);
+				ctx.stroke();
+				ctx.fillStyle = '#475569';
+				ctx.font = `500 ${subFontPx}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+				ctx.textAlign = 'center';
+				ctx.textBaseline = 'bottom';
+				ctx.fillText(rm.clearDimX.label, (x1 + x2) / 2, y1 - 2);
+			}
+
+			const dyA = modelToPaperMm(rm.clearDimY.start, layout);
+			const dyB = modelToPaperMm(rm.clearDimY.end, layout);
+			const [vx1, vy1] = toPx(dyA[0], dyA[1]);
+			const [vx2, vy2] = toPx(dyB[0], dyB[1]);
+			if (Math.hypot(vx2 - vx1, vy2 - vy1) >= 24) {
+				ctx.strokeStyle = '#94a3b8';
+				ctx.lineWidth = 0.55;
+				ctx.beginPath();
+				ctx.moveTo(vx1, vy1);
+				ctx.lineTo(vx2, vy2);
+				ctx.moveTo(vx1 - 2.5, vy1);
+				ctx.lineTo(vx1 + 2.5, vy1);
+				ctx.moveTo(vx2 - 2.5, vy2);
+				ctx.lineTo(vx2 + 2.5, vy2);
+				ctx.stroke();
+				ctx.save();
+				ctx.translate(vx1 + 3, (vy1 + vy2) / 2);
+				ctx.rotate(-Math.PI / 2);
+				ctx.fillStyle = '#475569';
+				ctx.font = `500 ${subFontPx}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+				ctx.textAlign = 'center';
+				ctx.textBaseline = 'top';
+				ctx.fillText(rm.clearDimY.label, 0, 0);
+				ctx.restore();
+			}
+
+			const p = modelToPaperMm(rm.labelPoint, layout);
+			const [lx, ly] = toPx(p[0], p[1]);
+			ctx.fillStyle = '#0f172a';
+			ctx.font = `600 ${titleFontPx}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+			ctx.textAlign = 'center';
+			ctx.textBaseline = 'middle';
+			ctx.fillText(rm.name, lx, ly - titleFontPx * 0.55);
+			ctx.fillStyle = '#475569';
+			ctx.font = `500 ${subFontPx}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+			ctx.fillText(rm.areaLabel, lx, ly + subFontPx * 0.65);
+		}
+	} else if (geom.roomLabels && geom.roomLabels.length) {
 		ctx.fillStyle = '#1e293b';
 		ctx.font = `600 ${Math.max(8, Math.min(12, 2.8 * pxPerMm))}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
 		ctx.textAlign = 'center';
