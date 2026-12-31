@@ -7,6 +7,7 @@ import './media/cadEditor.css';
 import type { ArchPlanner, ArchPlannerModelInput, PlannerViewMode } from '@saengine/arch-planner';
 import type { ArchWallInput, TempDimension } from '@saengine/bim-kernel';
 import type { CadEntitySpec, CadGeneratedDrawing, CadLayerSpec, CadPoint } from '@saengine/cad-editor';
+import type { ModelerHit, ModelerTheme, ModelerView, StructureModeler } from '@saengine/fem-viewer';
 import { $, addDisposableListener, append, clearNode, Dimension, EventType, isEditableElement } from '../../../../base/browser/dom.js';
 import { Button } from '../../../../base/browser/ui/button/button.js';
 import { InputBox } from '../../../../base/browser/ui/inputbox/inputBox.js';
@@ -33,6 +34,7 @@ import { INotificationService, Severity } from '../../../../platform/notificatio
 import { IStorageService } from '../../../../platform/storage/common/storage.js';
 import { ITelemetryService } from '../../../../platform/telemetry/common/telemetry.js';
 import { defaultButtonStyles, defaultInputBoxStyles, defaultSelectBoxStyles } from '../../../../platform/theme/browser/defaultStyles.js';
+import { editorBackground } from '../../../../platform/theme/common/colors/editorColors.js';
 import { IThemeService } from '../../../../platform/theme/common/themeService.js';
 import { IUndoRedoService } from '../../../../platform/undoRedo/common/undoRedo.js';
 import { EditorPane } from '../../../browser/parts/editor/editorPane.js';
@@ -43,6 +45,7 @@ import { storiesOf } from '../../../services/saengineProject/common/floorPlanMem
 import { IPartSectionOptions } from '../../../services/saengineProject/common/partSections.js';
 import { DEFAULT_CODE_TABLES } from '../../../services/saengineProject/common/projectLibraries.generated.js';
 import { PROJECT_PARTS } from '../../../services/saengineProject/common/saengineProject.js';
+import { loadViewerModule } from '../../saengineFem/browser/viewerModule.js';
 import { propertyLink } from '../../saengineModel/browser/propertySheetView.js';
 import { appendPropertyHeading, appendPropertyNote, appendPropertyRow, EditorFrame } from '../../saengineProject/browser/editorFrame.js';
 import { RibbonSelectModel } from '../../saengineRibbon/browser/ribbonControls.js';
@@ -53,6 +56,7 @@ import { IDrawingImportOptions, IDrawingInfo } from './architectureDrawingImport
 import { DrawingImportPanel } from './architectureDrawingImportPanel.js';
 import { ArchitectureTypesPanel } from './architectureTypesPanel.js';
 import { ArchitectureEditorInput } from './architectureEditorInput.js';
+import { buildArchitecture3dScene, IArch3DSceneBundle } from './architecture3dScene.js';
 import { createArchPlannerInstance, disposeArchPlannerInstance } from './archPlannerHost.js';
 import { cadBackground, forCanvas, isLightCanvas } from './cadHost.js';
 import { FLOOR_PLAN_LAYERS, floorPlanDrawing, insidePolygon } from './floorPlanDrawing.js';
@@ -208,13 +212,25 @@ export class ArchitectureEditor extends EditorPane {
 	static readonly ID = ArchitectureEditorInput.EDITOR_ID;
 
 	private frame!: EditorFrame;
+	private cadContainer!: HTMLElement;
 	private host!: HTMLElement;
+	private splitSash!: HTMLElement;
+	private pane3d!: HTMLElement;
+	private host3d!: HTMLElement;
+	private storyScopeBtn!: HTMLButtonElement;
 	private message!: HTMLElement;
 	private storyControl!: RibbonSelectModel;
 	private typeControl!: RibbonSelectModel;
 
 	private editor: ArchPlanner | undefined;
 	private viewMode: PlannerViewMode = 'plan';
+	private split3d = false;
+	private allStories3d = true;
+	private splitRatio = 0.55;
+	private viewer3d: StructureModeler | undefined;
+	private viewer3dLoading = false;
+	private scene3d: IArch3DSceneBundle | undefined;
+	private fit3dPending = false;
 	private archModel: ITextModel | undefined;
 	private planModel: ITextModel | undefined;
 	private objects: ITextModel | undefined;
@@ -248,6 +264,7 @@ export class ArchitectureEditor extends EditorPane {
 	private actionsKey = '';
 
 	private readonly viewModeAction = this._register(new Action('saengine.architecture.toggleViewMode', localize('arch.viewElevation', "Wall Elevation"), ThemeIcon.asClassName(Codicon.preview), true, () => this.toggleViewMode()));
+	private readonly split3dAction = this._register(new Action('saengine.architecture.toggleSplit3d', localize('arch.split3d', "3D Split"), ThemeIcon.asClassName(Codicon.splitHorizontal), true, () => void this.toggleSplit3d()));
 	private readonly textAction = this._register(new Action('saengine.architecture.openText', localize('arch.openText', "Edit Types as Text"), undefined, true, () => this.openText()));
 
 	private readonly inputDisposables = this._register(new DisposableStore());
@@ -326,13 +343,94 @@ export class ArchitectureEditor extends EditorPane {
 		}));
 		this._register(frame.addToolControl(this.typeControl));
 
-		const cad = append(frame.main, $('.saengine-cad-editor'));
+		const cad = this.cadContainer = append(frame.main, $('.saengine-cad-editor'));
 		this.host = append(cad, $('.cad-host'));
+		this.splitSash = append(cad, $('.cad-split-sash'));
+		this.pane3d = append(cad, $('.cad-3d-pane'));
+		this.host3d = append(this.pane3d, $('.cad-3d-host'));
+		this.create3dToolbar();
+		this.registerSplitSash();
 		this.message = append(cad, $('.cad-message'));
 		this.registerMouse();
 		this._register(addDisposableListener(frame.element, EventType.KEY_DOWN, e => this.onKey(e)));
 		this.lightCanvas = isLightCanvas(this.themeService.getColorTheme());
 		this.updateToolbar();
+	}
+
+	private create3dToolbar(): void {
+		const bar = append(this.pane3d, $('.cad-3d-toolbar'));
+		const addBtn = (label: string, onClick: () => void): HTMLButtonElement => {
+			const btn = append(bar, $('button.cad-3d-btn')) as HTMLButtonElement;
+			btn.type = 'button';
+			btn.textContent = label;
+			this._register(addDisposableListener(btn, EventType.CLICK, onClick));
+			return btn;
+		};
+		const presets: readonly { readonly view: ModelerView; readonly label: string }[] = [
+			{ view: '3d', label: localize('arch3d.iso', "3D") },
+			{ view: 'top', label: localize('arch3d.top', "Top") },
+			{ view: 'front', label: localize('arch3d.front', "Front") },
+			{ view: 'side', label: localize('arch3d.side', "Side") },
+		];
+		for (const p of presets) {
+			addBtn(p.label, () => void this.viewer3d?.setView(p.view));
+		}
+		addBtn(localize('arch3d.fit', "Fit"), () => void this.viewer3d?.fit());
+		this.storyScopeBtn = addBtn(localize('arch3d.allStories', "All Stories"), () => {
+			this.allStories3d = !this.allStories3d;
+			this.storyScopeBtn.textContent = this.allStories3d
+				? localize('arch3d.allStories', "All Stories")
+				: localize('arch3d.thisStory', "This Story");
+			this.storyScopeBtn.classList.toggle('active', !this.allStories3d);
+			this.render3d();
+		});
+	}
+
+	private registerSplitSash(): void {
+		let dragging = false;
+		const onMove = (e: PointerEvent) => {
+			if (!dragging) {
+				return;
+			}
+			const rect = this.cadContainer.getBoundingClientRect();
+			if (rect.width <= 0) {
+				return;
+			}
+			const ratio = Math.min(0.8, Math.max(0.25, (e.clientX - rect.left) / rect.width));
+			this.splitRatio = ratio;
+			this.applySplitRatio();
+		};
+		const onUp = () => {
+			if (!dragging) {
+				return;
+			}
+			dragging = false;
+			this.splitSash.classList.remove('dragging');
+		};
+		this._register(addDisposableListener(this.splitSash, EventType.POINTER_DOWN, e => {
+			if (e.button !== 0 || !this.split3d) {
+				return;
+			}
+			e.preventDefault();
+			dragging = true;
+			this.splitSash.classList.add('dragging');
+			this.splitSash.setPointerCapture(e.pointerId);
+		}));
+		this._register(addDisposableListener(this.splitSash, EventType.POINTER_MOVE, onMove));
+		this._register(addDisposableListener(this.splitSash, EventType.POINTER_UP, onUp));
+		this._register(addDisposableListener(this.splitSash, 'pointercancel', onUp));
+	}
+
+	private applySplitRatio(): void {
+		if (!this.split3d) {
+			this.host.style.flex = '';
+			this.pane3d.style.flex = '';
+			return;
+		}
+		this.host.style.flex = `0 0 ${Math.round(this.splitRatio * 1000) / 10}%`;
+		this.pane3d.style.flex = '1 1 0%';
+		this.editor?.layout();
+		this.viewer3d?.layout();
 	}
 
 	override async setInput(input: ArchitectureEditorInput, options: IEditorOptions | undefined, context: IEditorOpenContext, token: CancellationToken): Promise<void> {
@@ -402,6 +500,7 @@ export class ArchitectureEditor extends EditorPane {
 		}
 		this.frame.layout(dimension.width, dimension.height);
 		this.editor?.layout();
+		this.viewer3d?.layout();
 		if (!this.userView) {
 			this.fitScheduler.schedule();
 		}
@@ -418,6 +517,7 @@ export class ArchitectureEditor extends EditorPane {
 		this.lightCanvas = isLightCanvas(theme);
 		this.editor?.setTheme(this.lightCanvas);
 		this.editor?.setBackground(cadBackground(theme));
+		this.viewer3d?.setTheme(this.modelerTheme());
 		if (this.editor && this.archModel) {
 			this.render();
 		}
@@ -440,6 +540,7 @@ export class ArchitectureEditor extends EditorPane {
 		this.lastImport = undefined;
 		this.closeDrawingImport();
 		this.closeTypesLibrary();
+		this.dispose3d();
 		if (this.editor) {
 			disposeArchPlannerInstance(this.editor);
 			this.editor = undefined;
@@ -893,6 +994,119 @@ export class ArchitectureEditor extends EditorPane {
 		this.updateStatus();
 		this.renderProperties();
 		this.renderPreview();
+		if (this.split3d) {
+			this.render3d();
+		}
+	}
+
+	private modelerTheme(): Partial<ModelerTheme> {
+		const bg = this.themeService.getColorTheme().getColor(editorBackground);
+		return {
+			background: bg ? bg.toString() : (this.lightCanvas ? '#f8fafc' : '#1a1d23'),
+			wall: this.lightCanvas ? '#64748b' : '#cbd5e1',
+			slab: this.lightCanvas ? '#0284c7' : '#38bdf8',
+			solid: this.lightCanvas ? '#d97706' : '#f59e0b',
+			selection: '#facc15',
+		};
+	}
+
+	private async toggleSplit3d(): Promise<void> {
+		this.split3d = !this.split3d;
+		this.cadContainer.classList.toggle('split-3d', this.split3d);
+		this.split3dAction.label = this.split3d
+			? localize('arch.hide3d', "Hide 3D")
+			: localize('arch.split3d', "3D Split");
+		this.applySplitRatio();
+		if (this.split3d) {
+			await this.ensure3dViewer();
+			this.fit3dPending = true;
+			this.render3d();
+			this.viewer3d?.layout();
+		} else {
+			this.editor?.layout();
+		}
+	}
+
+	private async ensure3dViewer(): Promise<void> {
+		if (this.viewer3d || this.viewer3dLoading) {
+			return;
+		}
+		this.viewer3dLoading = true;
+		try {
+			const mod = await loadViewerModule();
+			if (!this.split3d || !this.archModel) {
+				return;
+			}
+			clearNode(this.host3d);
+			this.viewer3d = mod.createStructureModeler(this.host3d, {
+				theme: this.modelerTheme(),
+				onClick: hit => this.on3dClick(hit),
+			});
+			this.fit3dPending = true;
+		} catch (error) {
+			this.setNotice(localize('arch.3dLoadFailed', "Could not start the 3D view: {0}", String(error)));
+		} finally {
+			this.viewer3dLoading = false;
+		}
+	}
+
+	private render3d(): void {
+		if (!this.viewer3d || !this.arch || !this.story) {
+			return;
+		}
+		const layout = parse(this.planModel) as GridLayout | undefined;
+		const elevations = elevationsOf(layout);
+		const grids = (layout as { readonly grids?: { readonly x?: readonly { readonly position: number }[]; readonly y?: readonly { readonly position: number }[] } } | undefined)?.grids;
+		const bundle = buildArchitecture3dScene(this.arch, {
+			activeStory: this.story,
+			elevations,
+			allStories: this.allStories3d,
+			roomsByStory: this.drawing?.rooms,
+			gridX: grids?.x?.map(g => g.position),
+			gridY: grids?.y?.map(g => g.position),
+		});
+		this.scene3d = bundle;
+		this.viewer3d.setScene(bundle.scene);
+		this.viewer3d.setWorkPlane(bundle.activeElevation);
+		this.sync3dSelection();
+		if (this.fit3dPending) {
+			this.fit3dPending = false;
+			void this.viewer3d.fit();
+		}
+	}
+
+	private sync3dSelection(): void {
+		if (!this.viewer3d || !this.scene3d) {
+			return;
+		}
+		const sel = this.selected;
+		const entities = sel ? (this.scene3d.refToEntities.get(`${sel.kind}:${sel.id}`) ?? []) : [];
+		this.viewer3d.setSelection(entities);
+	}
+
+	private on3dClick(hit: ModelerHit): void {
+		if (!hit.entity || !this.scene3d) {
+			this.selected = undefined;
+		} else {
+			const ref = this.scene3d.idMap.get(`${hit.entity.kind}:${hit.entity.id}`);
+			this.selected = ref;
+		}
+		this.renderProperties();
+		this.updateStatus();
+		this.renderPreview();
+		this.sync3dSelection();
+	}
+
+	private dispose3d(): void {
+		if (this.viewer3d) {
+			this.viewer3d.dispose();
+			this.viewer3d = undefined;
+		}
+		this.scene3d = undefined;
+		this.split3d = false;
+		this.cadContainer?.classList.remove('split-3d');
+		this.applySplitRatio();
+		this.split3dAction.label = localize('arch.split3d', "3D Split");
 	}
 
 	private buildPlannerModel(story: string, elevations: ReadonlyMap<string, number>): ArchPlannerModelInput {
@@ -1090,6 +1304,7 @@ export class ArchitectureEditor extends EditorPane {
 			return;
 		}
 		this.syncPlannerSelection();
+		this.sync3dSelection();
 		const units = editor.unitsPerPixel();
 		const [layer, deleteLayer, selectionLayer] = PREVIEW_LAYERS.map(l => l.name);
 		const entities: CadEntitySpec[] = [];
@@ -1160,7 +1375,7 @@ export class ArchitectureEditor extends EditorPane {
 		}
 		if (!this.actionsKey) {
 			this.actionsKey = 'ribbon';
-			frame.setActions([frame.togglePropertiesAction, this.viewModeAction], [this.textAction]);
+			frame.setActions([frame.togglePropertiesAction, this.viewModeAction, this.split3dAction], [this.textAction]);
 		}
 
 		const placing = TYPED_TOOLS.has(this.tool);

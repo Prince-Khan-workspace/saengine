@@ -258,6 +258,91 @@
 	min-width: 150px;
 }
 
+/* Synchronized 2D Plan <-> 3D BIM split view in ArchitectureEditor */
+.saengine-architecture .saengine-cad-editor .cad-split-sash,
+.saengine-architecture .saengine-cad-editor .cad-3d-pane {
+	display: none;
+}
+
+.saengine-architecture .saengine-cad-editor.split-3d {
+	display: flex;
+	flex-direction: row;
+}
+
+.saengine-architecture .saengine-cad-editor.split-3d .cad-host {
+	position: relative;
+	inset: auto;
+	bottom: auto;
+	flex: 1 1 55%;
+	min-width: 240px;
+	height: 100%;
+}
+
+.saengine-architecture .saengine-cad-editor.split-3d .cad-split-sash {
+	display: block;
+	width: 5px;
+	flex: 0 0 5px;
+	cursor: col-resize;
+	background: var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.25));
+	transition: background 0.12s ease;
+	z-index: 4;
+}
+
+.saengine-architecture .saengine-cad-editor.split-3d .cad-split-sash:hover,
+.saengine-architecture .saengine-cad-editor.split-3d .cad-split-sash.dragging {
+	background: var(--vscode-focusBorder, #007acc);
+}
+
+.saengine-architecture .saengine-cad-editor.split-3d .cad-3d-pane {
+	display: block;
+	position: relative;
+	flex: 1 1 45%;
+	min-width: 220px;
+	height: 100%;
+	overflow: hidden;
+}
+
+.saengine-architecture .cad-3d-host {
+	position: absolute;
+	inset: 0;
+}
+
+.saengine-architecture .cad-3d-toolbar {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	z-index: 6;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 3px 6px;
+	border-radius: 4px;
+	background: var(--vscode-editorWidget-background, rgba(30, 30, 30, 0.88));
+	border: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.3));
+	font-size: 11px;
+}
+
+.saengine-architecture .cad-3d-btn {
+	border: 1px solid transparent;
+	border-radius: 3px;
+	padding: 2px 6px;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font-size: 11px;
+	cursor: pointer;
+}
+
+.saengine-architecture .cad-3d-btn:hover {
+	background: var(--vscode-toolbar-hoverBackground, rgba(255, 255, 255, 0.1));
+}
+
+.saengine-architecture .cad-3d-btn.active {
+	background: var(--vscode-inputOption-activeBackground);
+	color: var(--vscode-inputOption-activeForeground);
+	border-color: var(--vscode-inputOption-activeBorder);
+}
+
+
 /* Editable rows: the label on one line, the field under it when the panel is narrow. */
 .saengine-floor-plan .sa-props-row.editable {
 	flex-wrap: wrap;

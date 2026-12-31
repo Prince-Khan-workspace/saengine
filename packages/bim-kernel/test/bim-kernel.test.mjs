@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
 	buildWallElevation,
 	buildWallGraph,
+	buildWalls3DGeometry,
 	clampWindowSill,
 	computeMiteredWalls,
 	DEFAULT_SNAP_SETTINGS,
@@ -159,4 +160,32 @@ test('parseLengthInput handles metric and imperial formats', () => {
 	const graph = buildWallGraph(walls, wallTypes);
 	const wDims = wallTempDimensions(graph.segments[0]);
 	assert.equal(wDims[0].label, '4000 mm');
+});
+
+test('buildWalls3DGeometry generates wall faces with polygonal door and window cutouts', () => {
+	const walls = [{ id: 'W1', type: 'W250', base: 'GF', path: [[0, 0], [5000, 0]] }];
+	const doors = [{ id: 'D1', type: 'D900', wall: 'W1', offset: 1200 }];
+	const windows = [{ id: 'WIN1', type: 'WIN1200', wall: 'W1', offset: 3500, sill: 900 }];
+	const elevations = new Map([['GF', 0], ['1F', 3200]]);
+
+	const geom = buildWalls3DGeometry({
+		walls,
+		doors,
+		windows,
+		wallTypes,
+		doorTypes,
+		windowTypes,
+		elevations,
+	});
+
+	const wallFaces = geom.faces.filter(f => f.entityKind === 'walls');
+	assert.equal(wallFaces.length, 3);
+	const sideFaces = wallFaces.filter(f => !f.id.endsWith(':top'));
+	assert.equal(sideFaces.length, 2);
+	assert.equal(sideFaces[0].openings.length, 2);
+	assert.equal(sideFaces[1].openings.length, 2);
+	assert.equal(sideFaces[0].outline[2][2], 3200);
+
+	assert.equal(geom.faces.filter(f => f.entityKind === 'doors').length, 1);
+	assert.equal(geom.faces.filter(f => f.entityKind === 'windows').length, 1);
 });

@@ -9,3 +9,4 @@ export * from './openings.js';
 export * from './snapping.js';
 export * from './dimensions.js';
 export * from './elevation.js';
+export * from './geometry3d.js';
