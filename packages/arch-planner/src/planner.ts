@@ -12,10 +12,13 @@ import {
 	buildWallGraph,
 	clampWindowSill,
 	computeMiteredWalls,
+	DEFAULT_SHEET_CONFIG,
 	DEFAULT_SNAP_SETTINGS,
 	DoorTypeSpec,
 	dot2D,
 	drawingTempDimension,
+	exportSheetToDxf,
+	exportSheetToPdf,
 	MiteredWallSegment,
 	moveWallNode,
 	offsetWallSegment,
@@ -25,6 +28,8 @@ import {
 	ResolvedOpening,
 	resolveOpenings,
 	resolveSnap,
+	SheetConfig,
+	SheetGeometryInput,
 	slideOpeningAlongWall,
 	SnapResult,
 	SnapSettings,
@@ -43,9 +48,10 @@ import {
 	renderElevationFrame,
 	renderPlanFrame,
 } from './renderer.js';
+import { renderSheetFrame } from './sheetRenderer.js';
 import { ArchPlannerTheme, DARK_THEME, LIGHT_THEME } from './theme.js';
 
-export type PlannerViewMode = 'plan' | 'elevation';
+export type PlannerViewMode = 'plan' | 'elevation' | 'sheet';
 
 export interface ArchPlannerModelInput {
 	readonly walls: readonly ArchWallInput[];
@@ -90,6 +96,10 @@ export interface ArchPlanner {
 	setDrawingBase(basePoint: Point2D | undefined): void;
 	setMode(mode: PlannerViewMode, wallId?: string): void;
 	getMode(): PlannerViewMode;
+	setSheetConfig(patch: Partial<SheetConfig>): void;
+	getSheetConfig(): SheetConfig;
+	exportSheetPdf(): Uint8Array;
+	exportSheetDxf(): string;
 	setTheme(light: boolean): void;
 	setBackground(rgbHex: number): void;
 	setSnapSettings(patch: Partial<SnapSettings>): void;
@@ -158,6 +168,10 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 
 	let mode: PlannerViewMode = 'plan';
 	let elevationWallId: string | undefined;
+	let sheetConfig: SheetConfig = {
+		...DEFAULT_SHEET_CONFIG,
+		titleBlock: { ...DEFAULT_SHEET_CONFIG.titleBlock },
+	};
 
 	let model: ArchPlannerModelInput = {
 		walls: [],
@@ -294,8 +308,36 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 		cam.setViewport(w, h);
 	}
 
+	function buildSheetGeometry(): SheetGeometryInput {
+		const gridLines: (readonly [Point2D, Point2D])[] = [];
+		const roomLabels: { readonly text: string; readonly position: Point2D }[] = [];
+		if (underlay) {
+			for (const ent of underlay.entities) {
+				if (ent.kind === 'line' && /grid/i.test(ent.layer)) {
+					gridLines.push([ent.start, ent.end]);
+				} else if (ent.kind === 'text' && ent.text.trim()) {
+					roomLabels.push({ text: ent.text.trim(), position: ent.position });
+				}
+			}
+		}
+		return {
+			miteredWalls,
+			openings,
+			bounds: computeBounds(),
+			gridLines,
+			roomLabels,
+		};
+	}
+
 	function renderNow(): void {
 		resizeCanvas();
+		if (mode === 'sheet') {
+			renderSheetFrame(ctx!, cam.widthPx, cam.heightPx, sheetConfig, buildSheetGeometry(), theme);
+			lastGrips = [];
+			lastDimPills = [];
+			lastToElevMm = undefined;
+			return;
+		}
 		if (mode === 'elevation') {
 			const wall = (dragPreviewWalls ?? model.walls).find(w => w.id === (elevationWallId ?? selectedWallId)) ?? model.walls[0];
 			if (wall) {
@@ -644,6 +686,25 @@ export function createArchPlanner(options: ArchPlannerOptions): ArchPlanner {
 		},
 		getMode(): PlannerViewMode {
 			return mode;
+		},
+		setSheetConfig(patch: Partial<SheetConfig>): void {
+			sheetConfig = {
+				...sheetConfig,
+				...patch,
+				titleBlock: patch.titleBlock ? { ...sheetConfig.titleBlock, ...patch.titleBlock } : sheetConfig.titleBlock,
+			};
+			if (mode === 'sheet') {
+				scheduleRender();
+			}
+		},
+		getSheetConfig(): SheetConfig {
+			return sheetConfig;
+		},
+		exportSheetPdf(): Uint8Array {
+			return exportSheetToPdf(sheetConfig, buildSheetGeometry());
+		},
+		exportSheetDxf(): string {
+			return exportSheetToDxf(sheetConfig, buildSheetGeometry());
 		},
 		setTheme(isLight: boolean): void {
 			light = isLight;

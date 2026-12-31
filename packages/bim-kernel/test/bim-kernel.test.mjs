@@ -6,13 +6,18 @@ import {
 	buildWalls3DGeometry,
 	clampWindowSill,
 	computeMiteredWalls,
+	DEFAULT_SHEET_CONFIG,
 	DEFAULT_SNAP_SETTINGS,
+	exportSheetToDxf,
+	exportSheetToPdf,
+	modelToPaperMm,
 	moveWallNode,
 	offsetWallSegment,
 	openingTempDimensions,
 	parseCadCommand,
 	parseLengthInput,
 	resolveOpenings,
+	resolveSheetLayout,
 	resolveSnap,
 	slideOpeningAlongWall,
 	wallTempDimensions,
@@ -201,4 +206,40 @@ test('parseCadCommand parses tool aliases, actions, coordinates, polar, and dire
 	assert.deepEqual(parseCadCommand('@4000<45'), { kind: 'polar', distanceMm: 4000, angleDeg: 45 });
 	assert.deepEqual(parseCadCommand("10'"), { kind: 'distance', distanceMm: 3048 });
 	assert.equal(parseCadCommand('notacommand').kind, 'unknown');
+});
+
+test('paperSpace resolves 1:N scale, projects exact mm, and exports valid vector PDF & DXF', () => {
+	const walls = [{ id: 'W1', type: 'W250', base: 'GF', path: [[0, 0], [6000, 0], [6000, 4000]] }];
+	const doors = [{ id: 'D1', type: 'D900', wall: 'W1', offset: 1500 }];
+	const windows = [{ id: 'WIN1', type: 'WIN1200', wall: 'W1', offset: 4000, sill: 900 }];
+	const graph = buildWallGraph(walls, wallTypes);
+	const resolved = resolveOpenings(graph, doors, windows, doorTypes, windowTypes);
+	const miteredWalls = computeMiteredWalls(graph, resolved.cutoutsBySegment);
+	const bounds = { minX: 0, minY: 0, maxX: 6000, maxY: 4000 };
+
+	const cfg = { ...DEFAULT_SHEET_CONFIG, paperSize: 'A3', scale: 100 };
+	const layout = resolveSheetLayout(cfg, bounds);
+	assert.equal(layout.widthMm, 420);
+	assert.equal(layout.heightMm, 297);
+	assert.equal(layout.scaleDenominator, 100);
+
+	// 1000 mm in model space must measure exactly 10.0 mm on paper at 1:100
+	const p0 = modelToPaperMm([0, 0], layout);
+	const p1 = modelToPaperMm([1000, 0], layout);
+	assert.ok(Math.abs((p1[0] - p0[0]) - 10) < 1e-6);
+
+	const pdfBytes = exportSheetToPdf(cfg, { miteredWalls, openings: resolved.openings, bounds });
+	const pdfText = new TextDecoder().decode(pdfBytes);
+	assert.ok(pdfText.startsWith('%PDF-1.4'));
+	assert.ok(pdfText.includes('%%EOF'));
+	assert.ok(pdfText.includes('SCALE 1:100'));
+	assert.ok(pdfText.includes('A-101'));
+
+	const dxfText = exportSheetToDxf(cfg, { miteredWalls, openings: resolved.openings, bounds });
+	assert.ok(dxfText.includes('AC1009'));
+	assert.ok(dxfText.includes('A-WALL'));
+	assert.ok(dxfText.includes('A-DOOR'));
+	assert.ok(dxfText.includes('A-GLAZ'));
+	assert.ok(dxfText.includes('A-ANNO-TBLK'));
+	assert.ok(dxfText.trimEnd().endsWith('EOF'));
 });

@@ -1,6 +1,6 @@
-import { ArchDoorInput, ArchWallInput, ArchWindowInput, DoorTypeSpec, Point2D, SnapResult, SnapSettings, TempDimension, WallTypeSpec, WindowTypeSpec } from '../../bim-kernel/dist/index.js';
+import { ArchDoorInput, ArchWallInput, ArchWindowInput, DoorTypeSpec, Point2D, SheetConfig, SnapResult, SnapSettings, TempDimension, WallTypeSpec, WindowTypeSpec } from '../../bim-kernel/dist/index.js';
 import { OverlayDrawing } from './renderer.js';
-export type PlannerViewMode = 'plan' | 'elevation';
+export type PlannerViewMode = 'plan' | 'elevation' | 'sheet';
 export interface ArchPlannerModelInput {
     readonly walls: readonly ArchWallInput[];
     readonly doors: readonly ArchDoorInput[];
@@ -44,6 +44,10 @@ export interface ArchPlanner {
     setDrawingBase(basePoint: Point2D | undefined): void;
     setMode(mode: PlannerViewMode, wallId?: string): void;
     getMode(): PlannerViewMode;
+    setSheetConfig(patch: Partial<SheetConfig>): void;
+    getSheetConfig(): SheetConfig;
+    exportSheetPdf(): Uint8Array;
+    exportSheetDxf(): string;
     setTheme(light: boolean): void;
     setBackground(rgbHex: number): void;
     setSnapSettings(patch: Partial<SnapSettings>): void;

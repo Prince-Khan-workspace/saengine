@@ -11,3 +11,4 @@ export * from './dimensions.js';
 export * from './elevation.js';
 export * from './geometry3d.js';
 export * from './commandParser.js';
+export * from './paperSpace.js';

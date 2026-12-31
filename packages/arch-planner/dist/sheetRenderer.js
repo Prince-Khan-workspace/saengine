@@ -1,0 +1,220 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) SAEngine contributors. All rights reserved.
+ *  Licensed under the AGPL-3.0-only license. See LICENSE in the repository root for license information.
+ *--------------------------------------------------------------------------------------------*/
+import { modelToPaperMm, resolveSheetLayout, } from '../../bim-kernel/dist/index.js';
+/**
+ * Renders a crisp Paper Space architectural sheet preview (paper sheet with drop shadow,
+ * architectural border, scaled clipped viewport, mitered walls, doors, windows, scale bar,
+ * north arrow, and title block) onto an HTML5 Canvas 2D context.
+ */
+export function renderSheetFrame(ctx, widthPx, heightPx, config, geom, theme) {
+    const layout = resolveSheetLayout(config, geom.bounds);
+    // Desk backdrop
+    ctx.fillStyle = theme.elevationBg;
+    ctx.fillRect(0, 0, widthPx, heightPx);
+    const pad = 28;
+    const availW = Math.max(80, widthPx - pad * 2);
+    const availH = Math.max(80, heightPx - pad * 2);
+    const pxPerMm = Math.min(availW / layout.widthMm, availH / layout.heightMm);
+    const sheetW = layout.widthMm * pxPerMm;
+    const sheetH = layout.heightMm * pxPerMm;
+    const originX = (widthPx - sheetW) / 2;
+    const originY = (heightPx - sheetH) / 2;
+    // Paper-space mm (origin bottom-left) -> Canvas CSS px (origin top-left)
+    const toPx = (xMm, yMm) => [
+        originX + xMm * pxPerMm,
+        originY + (layout.heightMm - yMm) * pxPerMm,
+    ];
+    const drawRectMm = (x, y, w, h, fill, stroke, lw = 1) => {
+        const [sx, sy] = toPx(x, y + h);
+        const sw = w * pxPerMm;
+        const sh = h * pxPerMm;
+        if (fill) {
+            ctx.fillStyle = fill;
+            ctx.fillRect(sx, sy, sw, sh);
+        }
+        if (stroke) {
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = lw;
+            ctx.strokeRect(sx, sy, sw, sh);
+        }
+    };
+    // Paper sheet with soft shadow
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetY = 6;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(originX, originY, sheetW, sheetH);
+    ctx.restore();
+    // Outer & inner architectural borders
+    drawRectMm(layout.border.x, layout.border.y, layout.border.w, layout.border.h, undefined, '#0f172a', 1.6);
+    drawRectMm(layout.border.x + 1.5, layout.border.y + 1.5, layout.border.w - 3, layout.border.h - 3, undefined, '#334155', 0.7);
+    // Viewport border
+    drawRectMm(layout.viewport.x, layout.viewport.y, layout.viewport.w, layout.viewport.h, '#fcfdfe', '#cbd5e1', 0.75);
+    // Clip to viewport and draw scaled model
+    ctx.save();
+    const [vpLeft, vpTop] = toPx(layout.viewport.x, layout.viewport.y + layout.viewport.h);
+    ctx.beginPath();
+    ctx.rect(vpLeft, vpTop, layout.viewport.w * pxPerMm, layout.viewport.h * pxPerMm);
+    ctx.clip();
+    // Structural grid lines
+    if (geom.gridLines && geom.gridLines.length) {
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 0.6;
+        ctx.setLineDash([5, 3]);
+        ctx.beginPath();
+        for (const [a, b] of geom.gridLines) {
+            const pa = modelToPaperMm(a, layout);
+            const pb = modelToPaperMm(b, layout);
+            const [x1, y1] = toPx(pa[0], pa[1]);
+            const [x2, y2] = toPx(pb[0], pb[1]);
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+    }
+    // Mitered multi-layer walls
+    for (const mw of geom.miteredWalls) {
+        for (const layer of mw.layerPolygons) {
+            if (layer.polygon.length < 3) {
+                continue;
+            }
+            const isCore = layer.role === 'core' || /brick|concrete|masonry|cmu|rc/i.test(layer.material);
+            ctx.fillStyle = isCore ? '#cbd5e1' : '#e2e8f0';
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 0.9;
+            ctx.beginPath();
+            const p0 = modelToPaperMm(layer.polygon[0], layout);
+            const [x0, y0] = toPx(p0[0], p0[1]);
+            ctx.moveTo(x0, y0);
+            for (let i = 1; i < layer.polygon.length; i++) {
+                const pi = modelToPaperMm(layer.polygon[i], layout);
+                const [xi, yi] = toPx(pi[0], pi[1]);
+                ctx.lineTo(xi, yi);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+        }
+    }
+    // Doors & windows
+    for (const op of geom.openings) {
+        const [dx, dy] = op.dir;
+        const [nx, ny] = op.normal;
+        const halfW = op.width / 2;
+        const pA = [op.center[0] - dx * halfW, op.center[1] - dy * halfW];
+        const pB = [op.center[0] + dx * halfW, op.center[1] + dy * halfW];
+        const pa = modelToPaperMm(pA, layout);
+        const pb = modelToPaperMm(pB, layout);
+        const [ax, ay] = toPx(pa[0], pa[1]);
+        const [bx, by] = toPx(pb[0], pb[1]);
+        if (op.kind === 'door') {
+            const sign = op.flip ? -1 : 1;
+            const tipPaper = modelToPaperMm([pA[0] + nx * op.width * sign, pA[1] + ny * op.width * sign], layout);
+            const [tx, ty] = toPx(tipPaper[0], tipPaper[1]);
+            ctx.strokeStyle = '#b45309';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(tx, ty);
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(180, 83, 9, 0.55)';
+            ctx.lineWidth = 0.8;
+            ctx.setLineDash([3, 2]);
+            ctx.beginPath();
+            ctx.moveTo(bx, by);
+            for (let i = 1; i <= 14; i++) {
+                const t = (i / 14) * (Math.PI / 2);
+                const cp = modelToPaperMm([
+                    pA[0] + (dx * Math.cos(t) + nx * sign * Math.sin(t)) * op.width,
+                    pA[1] + (dy * Math.cos(t) + ny * sign * Math.sin(t)) * op.width,
+                ], layout);
+                const [cx, cy] = toPx(cp[0], cp[1]);
+                ctx.lineTo(cx, cy);
+            }
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+        else {
+            ctx.strokeStyle = '#0369a1';
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(bx, by);
+            ctx.stroke();
+        }
+    }
+    // Room labels
+    if (geom.roomLabels && geom.roomLabels.length) {
+        ctx.fillStyle = '#1e293b';
+        ctx.font = `600 ${Math.max(8, Math.min(12, 2.8 * pxPerMm))}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (const lbl of geom.roomLabels) {
+            const p = modelToPaperMm(lbl.position, layout);
+            const [lx, ly] = toPx(p[0], p[1]);
+            ctx.fillText(lbl.text, lx, ly);
+        }
+    }
+    ctx.restore();
+    // Graphical scale bar (bottom-left)
+    const sbX = layout.border.x + 8;
+    const sbY = layout.border.y + 10;
+    const barModelM = layout.scaleDenominator >= 200 ? 10 : layout.scaleDenominator >= 100 ? 5 : 2;
+    const barPaperMm = (barModelM * 1000) / layout.scaleDenominator;
+    drawRectMm(sbX, sbY, barPaperMm / 2, 2.5, '#0f172a', '#0f172a', 0.8);
+    drawRectMm(sbX + barPaperMm / 2, sbY, barPaperMm / 2, 2.5, '#ffffff', '#0f172a', 0.8);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = `600 ${Math.max(8, 2.4 * pxPerMm)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'bottom';
+    const [sblx, sbly] = toPx(sbX, sbY + 3.5);
+    ctx.fillText(`0`, sblx, sbly);
+    const [sbmx, sbmy] = toPx(sbX + barPaperMm / 2, sbY + 3.5);
+    ctx.fillText(`${barModelM / 2} m`, sbmx - 6, sbmy);
+    const [sbrx, sbry] = toPx(sbX + barPaperMm, sbY + 3.5);
+    ctx.fillText(`${barModelM} m`, sbrx - 8, sbry);
+    const [sclx, scly] = toPx(sbX, sbY - 5);
+    ctx.fillText(`SCALE 1:${layout.scaleDenominator}`, sclx, scly);
+    // Title block (bottom-right)
+    const tb = layout.titleBlockRect;
+    drawRectMm(tb.x, tb.y, tb.w, tb.h, '#f8fafc', '#0f172a', 1.2);
+    const drawLineMm = (x1, y1, x2, y2) => {
+        const [a, b] = toPx(x1, y1);
+        const [c, d] = toPx(x2, y2);
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(a, b);
+        ctx.lineTo(c, d);
+        ctx.stroke();
+    };
+    drawLineMm(tb.x, tb.y + tb.h * 0.62, tb.x + tb.w, tb.y + tb.h * 0.62);
+    drawLineMm(tb.x, tb.y + tb.h * 0.28, tb.x + tb.w, tb.y + tb.h * 0.28);
+    drawLineMm(tb.x + tb.w * 0.68, tb.y, tb.x + tb.w * 0.68, tb.y + tb.h * 0.62);
+    const info = config.titleBlock;
+    ctx.fillStyle = '#0f172a';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const [p1x, p1y] = toPx(tb.x + 4, tb.y + tb.h * 0.81);
+    ctx.font = `700 ${Math.max(10, 3.6 * pxPerMm)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+    ctx.fillText(info.projectName, p1x, p1y);
+    const [p2x, p2y] = toPx(tb.x + 4, tb.y + tb.h * 0.45);
+    ctx.font = `600 ${Math.max(9, 2.8 * pxPerMm)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+    ctx.fillText(`${info.sheetTitle} — ${info.storyName}`, p2x, p2y);
+    const [p3x, p3y] = toPx(tb.x + 4, tb.y + tb.h * 0.14);
+    ctx.fillStyle = '#475569';
+    ctx.font = `500 ${Math.max(8, 2.1 * pxPerMm)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+    ctx.fillText(`${info.drawnBy}  ·  ${info.date}  ·  REV ${info.revision}`, p3x, p3y);
+    ctx.fillStyle = '#0f172a';
+    const [p4x, p4y] = toPx(tb.x + tb.w * 0.71, tb.y + tb.h * 0.45);
+    ctx.font = `600 ${Math.max(8, 2.5 * pxPerMm)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+    ctx.fillText(`1:${layout.scaleDenominator}`, p4x, p4y);
+    const [p5x, p5y] = toPx(tb.x + tb.w * 0.71, tb.y + tb.h * 0.14);
+    ctx.font = `700 ${Math.max(11, 4.0 * pxPerMm)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+    ctx.fillText(info.sheetNumber, p5x, p5y);
+}
+//# sourceMappingURL=sheetRenderer.js.map

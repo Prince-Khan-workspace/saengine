@@ -1,0 +1,521 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) SAEngine contributors. All rights reserved.
+ *  Licensed under the AGPL-3.0-only license. See LICENSE in the repository root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import type { Bounds2D, MiteredWallSegment, Point2D, ResolvedOpening } from './types.js';
+
+export type PaperSizeId = 'A4' | 'A3' | 'A2' | 'A1' | 'A0' | 'ARCH_D';
+export type PaperOrientation = 'landscape' | 'portrait';
+
+export interface PaperSizeSpec {
+	readonly id: PaperSizeId;
+	readonly label: string;
+	/** Short side [mm]. */
+	readonly shortMm: number;
+	/** Long side [mm]. */
+	readonly longMm: number;
+}
+
+export const PAPER_SIZES: Readonly<Record<PaperSizeId, PaperSizeSpec>> = {
+	A4: { id: 'A4', label: 'ISO A4 (297 × 210 mm)', shortMm: 210, longMm: 297 },
+	A3: { id: 'A3', label: 'ISO A3 (420 × 297 mm)', shortMm: 297, longMm: 420 },
+	A2: { id: 'A2', label: 'ISO A2 (594 × 420 mm)', shortMm: 420, longMm: 594 },
+	A1: { id: 'A1', label: 'ISO A1 (841 × 594 mm)', shortMm: 594, longMm: 841 },
+	A0: { id: 'A0', label: 'ISO A0 (1189 × 841 mm)', shortMm: 841, longMm: 1189 },
+	ARCH_D: { id: 'ARCH_D', label: 'ARCH D (914 × 610 mm)', shortMm: 610, longMm: 914 },
+};
+
+export const STANDARD_SCALES: readonly number[] = [20, 25, 50, 75, 100, 150, 200, 250, 500];
+
+export interface SheetTitleBlock {
+	readonly projectName: string;
+	readonly sheetTitle: string;
+	readonly sheetNumber: string;
+	readonly storyName: string;
+	readonly drawnBy: string;
+	readonly date: string;
+	readonly revision: string;
+}
+
+export interface SheetConfig {
+	readonly paperSize: PaperSizeId;
+	readonly orientation: PaperOrientation;
+	/** Architectural scale denominator `N` for `1:N`, or `'auto'` to fit the model cleanly. */
+	readonly scale: number | 'auto';
+	readonly titleBlock: SheetTitleBlock;
+}
+
+export const DEFAULT_SHEET_CONFIG: SheetConfig = {
+	paperSize: 'A3',
+	orientation: 'landscape',
+	scale: 'auto',
+	titleBlock: {
+		projectName: 'SAEngine Project',
+		sheetTitle: 'ARCHITECTURAL FLOOR PLAN',
+		sheetNumber: 'A-101',
+		storyName: 'Ground Floor',
+		drawnBy: 'SAEngine CAD/BIM',
+		date: new Date().toISOString().slice(0, 10),
+		revision: '0',
+	},
+};
+
+export interface RectMm {
+	readonly x: number;
+	readonly y: number;
+	readonly w: number;
+	readonly h: number;
+}
+
+export interface ResolvedSheetLayout {
+	readonly widthMm: number;
+	readonly heightMm: number;
+	/** Outer drawing border inset from paper edge [mm]. */
+	readonly border: RectMm;
+	/** Scaled model viewport rectangle [mm] (origin bottom-left of paper). */
+	readonly viewport: RectMm;
+	/** Title block rectangle [mm] (bottom-right inside border). */
+	readonly titleBlockRect: RectMm;
+	/** Resolved scale denominator `N` (meaning `1:N`). */
+	readonly scaleDenominator: number;
+	/** Model point [mm] placed at the center of `viewport`. */
+	readonly modelCenter: Point2D;
+}
+
+export interface SheetGeometryInput {
+	readonly miteredWalls: readonly MiteredWallSegment[];
+	readonly openings: readonly ResolvedOpening[];
+	readonly bounds: Bounds2D | undefined;
+	readonly gridLines?: readonly (readonly [Point2D, Point2D])[];
+	readonly roomLabels?: readonly { readonly text: string; readonly position: Point2D }[];
+}
+
+/** Returns paper dimensions `[widthMm, heightMm]` for a given size and orientation. */
+export function paperDimensionsMm(sizeId: PaperSizeId, orientation: PaperOrientation): readonly [number, number] {
+	const spec = PAPER_SIZES[sizeId] ?? PAPER_SIZES.A3;
+	return orientation === 'landscape' ? [spec.longMm, spec.shortMm] : [spec.shortMm, spec.longMm];
+}
+
+/** Computes the complete Paper Space layout (border, title block, viewport, and exact 1:N scale). */
+export function resolveSheetLayout(config: SheetConfig, bounds: Bounds2D | undefined): ResolvedSheetLayout {
+	const [widthMm, heightMm] = paperDimensionsMm(config.paperSize, config.orientation);
+	const marginLeft = 20; // binding margin
+	const marginOther = 10;
+	const border: RectMm = {
+		x: marginLeft,
+		y: marginOther,
+		w: widthMm - marginLeft - marginOther,
+		h: heightMm - marginOther * 2,
+	};
+
+	const tbW = Math.min(180, border.w * 0.42);
+	const tbH = Math.min(48, border.h * 0.22);
+	const titleBlockRect: RectMm = {
+		x: border.x + border.w - tbW,
+		y: border.y,
+		w: tbW,
+		h: tbH,
+	};
+
+	const vpPad = 6;
+	const viewport: RectMm = {
+		x: border.x + vpPad,
+		y: border.y + tbH + vpPad,
+		w: border.w - vpPad * 2,
+		h: border.h - tbH - vpPad * 2,
+	};
+
+	const safeBounds: Bounds2D = bounds ?? { minX: 0, minY: 0, maxX: 12000, maxY: 8000 };
+	const modelW = Math.max(1000, safeBounds.maxX - safeBounds.minX);
+	const modelH = Math.max(1000, safeBounds.maxY - safeBounds.minY);
+	const modelCenter: Point2D = [
+		(safeBounds.minX + safeBounds.maxX) / 2,
+		(safeBounds.minY + safeBounds.maxY) / 2,
+	];
+
+	let scaleDenominator: number;
+	if (config.scale === 'auto') {
+		const rawNeeded = Math.max(modelW / Math.max(20, viewport.w - 16), modelH / Math.max(20, viewport.h - 16));
+		scaleDenominator = STANDARD_SCALES.find(s => s >= rawNeeded) ?? Math.ceil(rawNeeded / 50) * 50;
+	} else {
+		scaleDenominator = Math.max(1, config.scale);
+	}
+
+	return {
+		widthMm,
+		heightMm,
+		border,
+		viewport,
+		titleBlockRect,
+		scaleDenominator,
+		modelCenter,
+	};
+}
+
+/** Projects a model-space point [mm] into paper-space [mm] (origin bottom-left of paper). */
+export function modelToPaperMm(pt: Point2D, layout: ResolvedSheetLayout): Point2D {
+	const s = 1 / layout.scaleDenominator;
+	const cx = layout.viewport.x + layout.viewport.w / 2;
+	const cy = layout.viewport.y + layout.viewport.h / 2;
+	return [
+		cx + (pt[0] - layout.modelCenter[0]) * s,
+		cy + (pt[1] - layout.modelCenter[1]) * s,
+	];
+}
+
+// ───────────────────────────── Vector PDF 1.4 Exporter ─────────────────────────────
+
+const MM_TO_PT = 72 / 25.4;
+
+function pt(mm: number): string {
+	return (mm * MM_TO_PT).toFixed(2);
+}
+
+function pdfEscape(text: string): string {
+	return text.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)').replace(/[^\x20-\x7e]/g, '?');
+}
+
+/**
+ * Generates a true vector PDF 1.4 document (`Uint8Array`) of the architectural sheet at exact
+ * physical paper size and scale `1:N` — zero external dependencies, 100% crisp vector output.
+ */
+export function exportSheetToPdf(config: SheetConfig, geom: SheetGeometryInput): Uint8Array {
+	const layout = resolveSheetLayout(config, geom.bounds);
+	const ops: string[] = [];
+
+	const line = (x1: number, y1: number, x2: number, y2: number) => {
+		ops.push(`${pt(x1)} ${pt(y1)} m ${pt(x2)} ${pt(y2)} l S`);
+	};
+	const rect = (r: RectMm, fill: boolean, stroke: boolean) => {
+		const cmd = fill && stroke ? 'B' : fill ? 'f' : 'S';
+		ops.push(`${pt(r.x)} ${pt(r.y)} ${pt(r.w)} ${pt(r.h)} re ${cmd}`);
+	};
+	const drawText = (text: string, xMm: number, yMm: number, sizePt: number, bold = false) => {
+		ops.push(`BT /${bold ? 'F2' : 'F1'} ${sizePt.toFixed(1)} Tf ${pt(xMm)} ${pt(yMm)} Td (${pdfEscape(text)}) Tj ET`);
+	};
+
+	// White page background
+	ops.push('1 1 1 rg');
+	rect({ x: 0, y: 0, w: layout.widthMm, h: layout.heightMm }, true, false);
+
+	// Outer and inner border frame
+	ops.push('0.1 0.1 0.1 RG 1.2 w');
+	rect(layout.border, false, true);
+	ops.push('0.45 w');
+	rect({ x: layout.border.x + 1.5, y: layout.border.y + 1.5, w: layout.border.w - 3, h: layout.border.h - 3 }, false, true);
+
+	// Viewport border (light frame)
+	ops.push('0.75 0.78 0.82 RG 0.4 w');
+	rect(layout.viewport, false, true);
+
+	// Clip to viewport and draw scaled architectural model
+	ops.push('q');
+	ops.push(`${pt(layout.viewport.x)} ${pt(layout.viewport.y)} ${pt(layout.viewport.w)} ${pt(layout.viewport.h)} re W n`);
+
+	// Structural grid lines (dashed grey)
+	if (geom.gridLines && geom.gridLines.length) {
+		ops.push('0.65 0.68 0.72 RG 0.35 w [4 2] 0 d');
+		for (const [a, b] of geom.gridLines) {
+			const pa = modelToPaperMm(a, layout);
+			const pb = modelToPaperMm(b, layout);
+			line(pa[0], pa[1], pb[0], pb[1]);
+		}
+		ops.push('[] 0 d');
+	}
+
+	// Mitered multi-layer walls (fill + crisp architectural cut lineweight)
+	for (const mw of geom.miteredWalls) {
+		for (const layer of mw.layerPolygons) {
+			if (layer.polygon.length < 3) {
+				continue;
+			}
+			const isCore = layer.role === 'core' || /brick|concrete|masonry|cmu|rc/i.test(layer.material);
+			ops.push(isCore ? '0.82 0.84 0.88 rg' : '0.92 0.94 0.96 rg');
+			ops.push('0.12 0.14 0.18 RG 0.6 w');
+			const p0 = modelToPaperMm(layer.polygon[0], layout);
+			const segs = [`${pt(p0[0])} ${pt(p0[1])} m`];
+			for (let i = 1; i < layer.polygon.length; i++) {
+				const pi = modelToPaperMm(layer.polygon[i], layout);
+				segs.push(`${pt(pi[0])} ${pt(pi[1])} l`);
+			}
+			segs.push('h B');
+			ops.push(segs.join(' '));
+		}
+	}
+
+	// Doors & windows
+	for (const op of geom.openings) {
+		const [dx, dy] = op.dir;
+		const [nx, ny] = op.normal;
+		const halfW = op.width / 2;
+		const pA: Point2D = [op.center[0] - dx * halfW, op.center[1] - dy * halfW];
+		const pB: Point2D = [op.center[0] + dx * halfW, op.center[1] + dy * halfW];
+		const pa = modelToPaperMm(pA, layout);
+		const pb = modelToPaperMm(pB, layout);
+
+		if (op.kind === 'door') {
+			const sign = op.flip ? -1 : 1;
+			const openTip: Point2D = [pA[0] + nx * op.width * sign, pA[1] + ny * op.width * sign];
+			const tip = modelToPaperMm(openTip, layout);
+			ops.push('0.65 0.35 0.05 RG 0.7 w');
+			line(pa[0], pa[1], tip[0], tip[1]);
+			// Quarter-circle swing approximation (12 segments)
+			ops.push('0.35 w [2 1.5] 0 d');
+			const arcPts: Point2D[] = [];
+			for (let i = 0; i <= 12; i++) {
+				const t = (i / 12) * (Math.PI / 2);
+				const wx = pA[0] + (dx * Math.cos(t) + nx * sign * Math.sin(t)) * op.width;
+				const wy = pA[1] + (dy * Math.cos(t) + ny * sign * Math.sin(t)) * op.width;
+				arcPts.push(modelToPaperMm([wx, wy], layout));
+			}
+			const arcCmds = [`${pt(arcPts[0][0])} ${pt(arcPts[0][1])} m`];
+			for (let i = 1; i < arcPts.length; i++) {
+				arcCmds.push(`${pt(arcPts[i][0])} ${pt(arcPts[i][1])} l`);
+			}
+			arcCmds.push('S');
+			ops.push(arcCmds.join(' '));
+			ops.push('[] 0 d');
+		} else {
+			ops.push('0.05 0.4 0.65 RG 0.6 w');
+			line(pa[0], pa[1], pb[0], pb[1]);
+			const off = Math.min(35, op.wallThickness * 0.25);
+			const f1a = modelToPaperMm([pA[0] + nx * off, pA[1] + ny * off], layout);
+			const f1b = modelToPaperMm([pB[0] + nx * off, pB[1] + ny * off], layout);
+			const f2a = modelToPaperMm([pA[0] - nx * off, pA[1] - ny * off], layout);
+			const f2b = modelToPaperMm([pB[0] - nx * off, pB[1] - ny * off], layout);
+			ops.push('0.35 w');
+			line(f1a[0], f1a[1], f1b[0], f1b[1]);
+			line(f2a[0], f2a[1], f2b[0], f2b[1]);
+		}
+	}
+
+	// Room labels
+	if (geom.roomLabels && geom.roomLabels.length) {
+		ops.push('0.15 0.18 0.22 rg');
+		for (const lbl of geom.roomLabels) {
+			const p = modelToPaperMm(lbl.position, layout);
+			drawText(lbl.text, p[0] - lbl.text.length * 0.9, p[1], 7.5, false);
+		}
+	}
+
+	ops.push('Q'); // end viewport clip
+
+	// Graphical scale bar & North arrow in bottom-left inside border
+	const sbX = layout.border.x + 8;
+	const sbY = layout.border.y + 10;
+	const barModelM = layout.scaleDenominator >= 200 ? 10 : layout.scaleDenominator >= 100 ? 5 : 2;
+	const barPaperMm = (barModelM * 1000) / layout.scaleDenominator;
+	ops.push('0.1 0.1 0.1 RG 0.1 0.1 0.1 rg 0.6 w');
+	rect({ x: sbX, y: sbY, w: barPaperMm / 2, h: 2.5 }, true, true);
+	rect({ x: sbX + barPaperMm / 2, y: sbY, w: barPaperMm / 2, h: 2.5 }, false, true);
+	drawText('0', sbX, sbY + 4, 6.5);
+	drawText(`${barModelM / 2} m`, sbX + barPaperMm / 2 - 2, sbY + 4, 6.5);
+	drawText(`${barModelM} m`, sbX + barPaperMm - 3, sbY + 4, 6.5);
+	drawText(`SCALE 1:${layout.scaleDenominator}`, sbX, sbY - 5, 7, true);
+
+	// Title block (bottom-right)
+	const tb = layout.titleBlockRect;
+	ops.push('0.98 0.98 0.99 rg 0.1 0.1 0.1 RG 0.8 w');
+	rect(tb, true, true);
+	ops.push('0.45 w');
+	line(tb.x, tb.y + tb.h * 0.62, tb.x + tb.w, tb.y + tb.h * 0.62);
+	line(tb.x, tb.y + tb.h * 0.28, tb.x + tb.w, tb.y + tb.h * 0.28);
+	line(tb.x + tb.w * 0.68, tb.y, tb.x + tb.w * 0.68, tb.y + tb.h * 0.62);
+
+	const info = config.titleBlock;
+	ops.push('0.1 0.1 0.12 rg');
+	drawText(info.projectName, tb.x + 4, tb.y + tb.h * 0.78, 10, true);
+	drawText(`${info.sheetTitle} — ${info.storyName}`, tb.x + 4, tb.y + tb.h * 0.42, 8.5, true);
+	drawText(`DRAWN: ${info.drawnBy}   DATE: ${info.date}   REV: ${info.revision}`, tb.x + 4, tb.y + tb.h * 0.1, 6.5);
+	drawText(`SCALE 1:${layout.scaleDenominator}`, tb.x + tb.w * 0.71, tb.y + tb.h * 0.42, 7.5, true);
+	drawText(info.sheetNumber, tb.x + tb.w * 0.71, tb.y + tb.h * 0.1, 11, true);
+
+	const stream = ops.join('\n') + '\n';
+	const toAsciiBytes = (s: string): Uint8Array => {
+		const buf = new Uint8Array(s.length);
+		for (let i = 0; i < s.length; i++) {
+			buf[i] = s.charCodeAt(i) & 0xff;
+		}
+		return buf;
+	};
+	const streamBytes = toAsciiBytes(stream);
+
+	const pageW = pt(layout.widthMm);
+	const pageH = pt(layout.heightMm);
+
+	const objects: string[] = [
+		'1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+		'2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+		`3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>\nendobj\n`,
+		'4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+		'5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n',
+		`6 0 obj\n<< /Length ${streamBytes.length} >>\nstream\n${stream}endstream\nendobj\n`,
+	];
+
+	let pdf = '%PDF-1.4\n';
+	const offsets: number[] = [0];
+	for (const obj of objects) {
+		offsets.push(pdf.length);
+		pdf += obj;
+	}
+	const xrefPos = pdf.length;
+	pdf += `xref\n0 ${objects.length + 1}\n`;
+	pdf += '0000000000 65535 f \n';
+	for (let i = 1; i < offsets.length; i++) {
+		pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+	}
+	pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`;
+
+	return toAsciiBytes(pdf);
+}
+
+// ───────────────────────────── Vector DXF R12 Sheet Exporter ─────────────────────────────
+
+/**
+ * Generates a valid AutoCAD DXF (AC1009 / R12 compatible) sheet drawing containing layered walls,
+ * doors, windows, structural grids, and scaled paper-space border + title block.
+ */
+export function exportSheetToDxf(config: SheetConfig, geom: SheetGeometryInput): string {
+	const layout = resolveSheetLayout(config, geom.bounds);
+	const out: string[] = [];
+	const push = (code: number, value: string | number) => {
+		out.push(String(code), String(value));
+	};
+
+	const dxfLine = (layer: string, x1: number, y1: number, x2: number, y2: number) => {
+		push(0, 'LINE');
+		push(8, layer);
+		push(10, x1.toFixed(2));
+		push(20, y1.toFixed(2));
+		push(30, 0);
+		push(11, x2.toFixed(2));
+		push(21, y2.toFixed(2));
+		push(31, 0);
+	};
+
+	const dxfText = (layer: string, x: number, y: number, height: number, text: string) => {
+		push(0, 'TEXT');
+		push(8, layer);
+		push(10, x.toFixed(2));
+		push(20, y.toFixed(2));
+		push(30, 0);
+		push(40, height.toFixed(2));
+		push(1, text);
+	};
+
+	const dxfRect = (layer: string, r: RectMm) => {
+		dxfLine(layer, r.x, r.y, r.x + r.w, r.y);
+		dxfLine(layer, r.x + r.w, r.y, r.x + r.w, r.y + r.h);
+		dxfLine(layer, r.x + r.w, r.y + r.h, r.x, r.y + r.h);
+		dxfLine(layer, r.x, r.y + r.h, r.x, r.y);
+	};
+
+	// HEADER
+	push(0, 'SECTION');
+	push(2, 'HEADER');
+	push(9, '$ACADVER');
+	push(1, 'AC1009');
+	push(9, '$INSUNITS');
+	push(70, 4); // Millimetres
+	push(0, 'ENDSEC');
+
+	// TABLES (Layers)
+	push(0, 'SECTION');
+	push(2, 'TABLES');
+	push(0, 'TABLE');
+	push(2, 'LAYER');
+	const layers: readonly [string, number][] = [
+		['A-WALL', 7],
+		['A-DOOR', 30],
+		['A-GLAZ', 4],
+		['A-GRID', 8],
+		['A-ANNO-TEXT', 7],
+		['A-ANNO-TBLK', 7],
+	];
+	push(70, layers.length);
+	for (const [name, color] of layers) {
+		push(0, 'LAYER');
+		push(2, name);
+		push(70, 0);
+		push(62, color);
+		push(6, 'CONTINUOUS');
+	}
+	push(0, 'ENDTAB');
+	push(0, 'ENDSEC');
+
+	// ENTITIES (Paper-space scaled sheet in mm)
+	push(0, 'SECTION');
+	push(2, 'ENTITIES');
+
+	// Sheet border & title block
+	dxfRect('A-ANNO-TBLK', layout.border);
+	dxfRect('A-ANNO-TBLK', layout.viewport);
+	dxfRect('A-ANNO-TBLK', layout.titleBlockRect);
+
+	const tb = layout.titleBlockRect;
+	const info = config.titleBlock;
+	dxfText('A-ANNO-TBLK', tb.x + 4, tb.y + tb.h * 0.74, 3.8, info.projectName);
+	dxfText('A-ANNO-TBLK', tb.x + 4, tb.y + tb.h * 0.42, 3.0, `${info.sheetTitle} - ${info.storyName}`);
+	dxfText('A-ANNO-TBLK', tb.x + 4, tb.y + tb.h * 0.12, 2.2, `DRAWN: ${info.drawnBy}  DATE: ${info.date}  REV: ${info.revision}`);
+	dxfText('A-ANNO-TBLK', tb.x + tb.w * 0.71, tb.y + tb.h * 0.42, 2.8, `SCALE 1:${layout.scaleDenominator}`);
+	dxfText('A-ANNO-TBLK', tb.x + tb.w * 0.71, tb.y + tb.h * 0.12, 4.2, info.sheetNumber);
+
+	// Grids
+	for (const [a, b] of geom.gridLines ?? []) {
+		const pa = modelToPaperMm(a, layout);
+		const pb = modelToPaperMm(b, layout);
+		dxfLine('A-GRID', pa[0], pa[1], pb[0], pb[1]);
+	}
+
+	// Mitered wall layers
+	for (const mw of geom.miteredWalls) {
+		for (const layer of mw.layerPolygons) {
+			const poly = layer.polygon;
+			for (let i = 0; i < poly.length; i++) {
+				const a = modelToPaperMm(poly[i], layout);
+				const b = modelToPaperMm(poly[(i + 1) % poly.length], layout);
+				dxfLine('A-WALL', a[0], a[1], b[0], b[1]);
+			}
+		}
+	}
+
+	// Doors & windows
+	for (const op of geom.openings) {
+		const [dx, dy] = op.dir;
+		const [nx, ny] = op.normal;
+		const halfW = op.width / 2;
+		const pA: Point2D = [op.center[0] - dx * halfW, op.center[1] - dy * halfW];
+		const pB: Point2D = [op.center[0] + dx * halfW, op.center[1] + dy * halfW];
+		const pa = modelToPaperMm(pA, layout);
+		const pb = modelToPaperMm(pB, layout);
+
+		if (op.kind === 'door') {
+			const sign = op.flip ? -1 : 1;
+			const tip = modelToPaperMm([pA[0] + nx * op.width * sign, pA[1] + ny * op.width * sign], layout);
+			dxfLine('A-DOOR', pa[0], pa[1], tip[0], tip[1]);
+			let prev = pb;
+			for (let i = 1; i <= 12; i++) {
+				const t = (i / 12) * (Math.PI / 2);
+				const cur = modelToPaperMm([
+					pA[0] + (dx * Math.cos(t) + nx * sign * Math.sin(t)) * op.width,
+					pA[1] + (dy * Math.cos(t) + ny * sign * Math.sin(t)) * op.width,
+				], layout);
+				dxfLine('A-DOOR', prev[0], prev[1], cur[0], cur[1]);
+				prev = cur;
+			}
+		} else {
+			dxfLine('A-GLAZ', pa[0], pa[1], pb[0], pb[1]);
+		}
+	}
+
+	// Room labels
+	for (const lbl of geom.roomLabels ?? []) {
+		const p = modelToPaperMm(lbl.position, layout);
+		dxfText('A-ANNO-TEXT', p[0], p[1], 2.5, lbl.text);
+	}
+
+	push(0, 'ENDSEC');
+	push(0, 'EOF');
+	return out.join('\n') + '\n';
+}

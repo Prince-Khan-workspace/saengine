@@ -2,9 +2,10 @@
  *  Copyright (c) SAEngine contributors. All rights reserved.
  *  Licensed under the AGPL-3.0-only license. See LICENSE in the repository root for license information.
  *--------------------------------------------------------------------------------------------*/
-import { buildWallElevation, buildWallGraph, clampWindowSill, computeMiteredWalls, DEFAULT_SNAP_SETTINGS, dot2D, drawingTempDimension, moveWallNode, offsetWallSegment, openingTempDimensions, parseLengthInput, resolveOpenings, resolveSnap, slideOpeningAlongWall, sub2D, wallTempDimensions, } from '../../bim-kernel/dist/index.js';
+import { buildWallElevation, buildWallGraph, clampWindowSill, computeMiteredWalls, DEFAULT_SHEET_CONFIG, DEFAULT_SNAP_SETTINGS, dot2D, drawingTempDimension, exportSheetToDxf, exportSheetToPdf, moveWallNode, offsetWallSegment, openingTempDimensions, parseLengthInput, resolveOpenings, resolveSnap, slideOpeningAlongWall, sub2D, wallTempDimensions, } from '../../bim-kernel/dist/index.js';
 import { Camera2D } from './camera.js';
 import { renderElevationFrame, renderPlanFrame, } from './renderer.js';
+import { renderSheetFrame } from './sheetRenderer.js';
 import { DARK_THEME, LIGHT_THEME } from './theme.js';
 /**
  * Creates a standalone, multi-instance, Trusted-Types-safe 2D Architectural Plan & Wall Elevation
@@ -54,6 +55,10 @@ export function createArchPlanner(options) {
     const unitSystem = options.unitSystem ?? 'si';
     let mode = 'plan';
     let elevationWallId;
+    let sheetConfig = {
+        ...DEFAULT_SHEET_CONFIG,
+        titleBlock: { ...DEFAULT_SHEET_CONFIG.titleBlock },
+    };
     let model = {
         walls: [],
         doors: [],
@@ -202,8 +207,36 @@ export function createArchPlanner(options) {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         cam.setViewport(w, h);
     }
+    function buildSheetGeometry() {
+        const gridLines = [];
+        const roomLabels = [];
+        if (underlay) {
+            for (const ent of underlay.entities) {
+                if (ent.kind === 'line' && /grid/i.test(ent.layer)) {
+                    gridLines.push([ent.start, ent.end]);
+                }
+                else if (ent.kind === 'text' && ent.text.trim()) {
+                    roomLabels.push({ text: ent.text.trim(), position: ent.position });
+                }
+            }
+        }
+        return {
+            miteredWalls,
+            openings,
+            bounds: computeBounds(),
+            gridLines,
+            roomLabels,
+        };
+    }
     function renderNow() {
         resizeCanvas();
+        if (mode === 'sheet') {
+            renderSheetFrame(ctx, cam.widthPx, cam.heightPx, sheetConfig, buildSheetGeometry(), theme);
+            lastGrips = [];
+            lastDimPills = [];
+            lastToElevMm = undefined;
+            return;
+        }
         if (mode === 'elevation') {
             const wall = (dragPreviewWalls ?? model.walls).find(w => w.id === (elevationWallId ?? selectedWallId)) ?? model.walls[0];
             if (wall) {
@@ -528,6 +561,25 @@ export function createArchPlanner(options) {
         },
         getMode() {
             return mode;
+        },
+        setSheetConfig(patch) {
+            sheetConfig = {
+                ...sheetConfig,
+                ...patch,
+                titleBlock: patch.titleBlock ? { ...sheetConfig.titleBlock, ...patch.titleBlock } : sheetConfig.titleBlock,
+            };
+            if (mode === 'sheet') {
+                scheduleRender();
+            }
+        },
+        getSheetConfig() {
+            return sheetConfig;
+        },
+        exportSheetPdf() {
+            return exportSheetToPdf(sheetConfig, buildSheetGeometry());
+        },
+        exportSheetDxf() {
+            return exportSheetToDxf(sheetConfig, buildSheetGeometry());
         },
         setTheme(isLight) {
             light = isLight;

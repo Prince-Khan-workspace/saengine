@@ -5,7 +5,7 @@
 
 import './media/cadEditor.css';
 import type { ArchPlanner, ArchPlannerModelInput, PlannerViewMode } from '@saengine/arch-planner';
-import type { ArchWallInput, ParsedCadCommand, Point2D, SnapResult, TempDimension } from '@saengine/bim-kernel';
+import type { ArchWallInput, PaperSizeId, ParsedCadCommand, Point2D, SnapResult, TempDimension } from '@saengine/bim-kernel';
 import type { CadEntitySpec, CadGeneratedDrawing, CadLayerSpec, CadPoint } from '@saengine/cad-editor';
 import type { ModelerHit, ModelerTheme, ModelerView, StructureModeler } from '@saengine/fem-viewer';
 import { $, addDisposableListener, append, clearNode, Dimension, EventType, isEditableElement } from '../../../../base/browser/dom.js';
@@ -219,6 +219,7 @@ export class ArchitectureEditor extends EditorPane {
 	private pane3d!: HTMLElement;
 	private host3d!: HTMLElement;
 	private storyScopeBtn!: HTMLButtonElement;
+	private sheetBar!: HTMLElement;
 	private cadBar!: ArchCadBar;
 	private message!: HTMLElement;
 	private storyControl!: RibbonSelectModel;
@@ -267,6 +268,7 @@ export class ArchitectureEditor extends EditorPane {
 	private actionsKey = '';
 
 	private readonly viewModeAction = this._register(new Action('saengine.architecture.toggleViewMode', localize('arch.viewElevation', "Wall Elevation"), ThemeIcon.asClassName(Codicon.preview), true, () => this.toggleViewMode()));
+	private readonly sheetModeAction = this._register(new Action('saengine.architecture.toggleSheetMode', localize('arch.viewSheet', "Paper Space"), ThemeIcon.asClassName(Codicon.filePdf), true, () => this.toggleSheetMode()));
 	private readonly split3dAction = this._register(new Action('saengine.architecture.toggleSplit3d', localize('arch.split3d', "3D Split"), ThemeIcon.asClassName(Codicon.splitHorizontal), true, () => void this.toggleSplit3d()));
 	private readonly textAction = this._register(new Action('saengine.architecture.openText', localize('arch.openText', "Edit Types as Text"), undefined, true, () => this.openText()));
 
@@ -352,6 +354,7 @@ export class ArchitectureEditor extends EditorPane {
 		this.pane3d = append(cad, $('.cad-3d-pane'));
 		this.host3d = append(this.pane3d, $('.cad-3d-host'));
 		this.create3dToolbar();
+		this.createSheetToolbar();
 		this.registerSplitSash();
 		this.cadBar = this._register(new ArchCadBar(cad, this.storageService, {
 			onSnapSettingsChanged: settings => this.editor?.setSnapSettings(settings),
@@ -392,6 +395,58 @@ export class ArchitectureEditor extends EditorPane {
 			this.storyScopeBtn.classList.toggle('active', !this.allStories3d);
 			this.render3d();
 		});
+	}
+
+	private createSheetToolbar(): void {
+		const bar = this.sheetBar = append(this.cadContainer, $('.cad-sheet-toolbar'));
+
+		const sizeSelect = append(bar, $('select.cad-sheet-select')) as HTMLSelectElement;
+		const sizes: readonly { readonly id: PaperSizeId; readonly label: string }[] = [
+			{ id: 'A4', label: 'A4 (297×210)' },
+			{ id: 'A3', label: 'A3 (420×297)' },
+			{ id: 'A2', label: 'A2 (594×420)' },
+			{ id: 'A1', label: 'A1 (841×594)' },
+			{ id: 'ARCH_D', label: 'ARCH D' },
+		];
+		for (const s of sizes) {
+			const opt = append(sizeSelect, $('option')) as HTMLOptionElement;
+			opt.value = s.id;
+			opt.textContent = s.label;
+			if (s.id === 'A3') {
+				opt.selected = true;
+			}
+		}
+		this._register(addDisposableListener(sizeSelect, EventType.CHANGE, () => {
+			this.editor?.setSheetConfig({ paperSize: sizeSelect.value as PaperSizeId });
+		}));
+
+		const scaleSelect = append(bar, $('select.cad-sheet-select')) as HTMLSelectElement;
+		const scales: readonly { readonly value: string; readonly label: string }[] = [
+			{ value: 'auto', label: localize('archSheet.autoScale', "Scale: Auto") },
+			{ value: '50', label: '1:50' },
+			{ value: '100', label: '1:100' },
+			{ value: '200', label: '1:200' },
+			{ value: '500', label: '1:500' },
+		];
+		for (const sc of scales) {
+			const opt = append(scaleSelect, $('option')) as HTMLOptionElement;
+			opt.value = sc.value;
+			opt.textContent = sc.label;
+		}
+		this._register(addDisposableListener(scaleSelect, EventType.CHANGE, () => {
+			const v = scaleSelect.value;
+			this.editor?.setSheetConfig({ scale: v === 'auto' ? 'auto' : Number(v) });
+		}));
+
+		const makeBtn = (label: string, onClick: () => void) => {
+			const btn = append(bar, $('button.cad-3d-btn')) as HTMLButtonElement;
+			btn.type = 'button';
+			btn.textContent = label;
+			this._register(addDisposableListener(btn, EventType.CLICK, onClick));
+		};
+		makeBtn(localize('archSheet.exportPdf', "Plot PDF"), () => void this.exportSheetPdf());
+		makeBtn(localize('archSheet.exportDxf', "Export DXF"), () => void this.exportSheetDxf());
+		makeBtn(localize('archSheet.close', "Back to Plan"), () => this.toggleSheetMode());
 	}
 
 	private registerSplitSash(): void {
@@ -1330,7 +1385,7 @@ export class ArchitectureEditor extends EditorPane {
 		if (!this.editor) {
 			return;
 		}
-		if (this.viewMode === 'plan') {
+		if (this.viewMode !== 'elevation') {
 			const wallId = this.selected?.kind === 'walls'
 				? this.selected.id
 				: (this.selected?.kind === 'doors'
@@ -1339,6 +1394,8 @@ export class ArchitectureEditor extends EditorPane {
 						? this.arch?.windows.find(w => w.id === this.selected!.id)?.wall
 						: undefined);
 			this.viewMode = 'elevation';
+			this.sheetBar?.classList.remove('visible');
+			this.sheetModeAction.label = localize('arch.viewSheet', "Paper Space");
 			this.editor.setMode('elevation', wallId);
 			this.viewModeAction.label = localize('arch.viewPlan', "2D Plan");
 			this.setNotice(localize('arch.elevationHint', "Wall Elevation view: drag windows vertically to change sill height or horizontally to slide along the wall."));
@@ -1349,6 +1406,71 @@ export class ArchitectureEditor extends EditorPane {
 			this.notice = undefined;
 			this.updateStatus();
 		}
+	}
+
+	private toggleSheetMode(): void {
+		if (!this.editor) {
+			return;
+		}
+		if (this.viewMode !== 'sheet') {
+			this.viewMode = 'sheet';
+			const storyName = storiesOf(parse(this.planModel)).find(s => s.id === this.story)?.name ?? this.story ?? 'Floor Plan';
+			this.editor.setSheetConfig({
+				titleBlock: {
+					...this.editor.getSheetConfig().titleBlock,
+					storyName,
+					date: new Date().toISOString().slice(0, 10),
+				},
+			});
+			this.editor.setMode('sheet');
+			this.sheetBar?.classList.add('visible');
+			this.sheetModeAction.label = localize('arch.viewPlan', "2D Plan");
+			this.viewModeAction.label = localize('arch.viewElevation', "Wall Elevation");
+			this.setNotice(localize('arch.sheetHint', "Paper Space sheet preview: choose paper size and scale, then click Plot PDF or Export DXF."));
+		} else {
+			this.viewMode = 'plan';
+			this.editor.setMode('plan');
+			this.sheetBar?.classList.remove('visible');
+			this.sheetModeAction.label = localize('arch.viewSheet', "Paper Space");
+			this.notice = undefined;
+			this.updateStatus();
+		}
+	}
+
+	private async exportSheetPdf(): Promise<void> {
+		if (!this.editor) {
+			return;
+		}
+		const defaultUri = this.resource ? joinPath(dirname(this.resource), `sheet-${this.story ?? 'plan'}.pdf`) : undefined;
+		const uri = await this.fileDialogService.showSaveDialog({
+			defaultUri,
+			filters: [{ name: 'PDF', extensions: ['pdf'] }],
+			title: localize('archSheet.savePdfTitle', "Plot Architectural Sheet as Vector PDF"),
+		});
+		if (!uri) {
+			return;
+		}
+		const bytes = this.editor.exportSheetPdf();
+		await this.fileService.writeFile(uri, VSBuffer.wrap(bytes));
+		this.notificationService.notify({ severity: Severity.Info, message: localize('archSheet.pdfSaved', "Plotted vector PDF sheet to {0}.", basename(uri)) });
+	}
+
+	private async exportSheetDxf(): Promise<void> {
+		if (!this.editor) {
+			return;
+		}
+		const defaultUri = this.resource ? joinPath(dirname(this.resource), `sheet-${this.story ?? 'plan'}.dxf`) : undefined;
+		const uri = await this.fileDialogService.showSaveDialog({
+			defaultUri,
+			filters: [{ name: 'AutoCAD DXF', extensions: ['dxf'] }],
+			title: localize('archSheet.saveDxfTitle', "Export Architectural Sheet as DXF"),
+		});
+		if (!uri) {
+			return;
+		}
+		const dxf = this.editor.exportSheetDxf();
+		await this.fileService.writeFile(uri, VSBuffer.fromString(dxf));
+		this.notificationService.notify({ severity: Severity.Info, message: localize('archSheet.dxfSaved', "Exported DXF sheet to {0}.", basename(uri)) });
 	}
 
 	private applyDirectWallEdit(updatedWalls: readonly ArchWallInput[]): void {
@@ -1534,7 +1656,7 @@ export class ArchitectureEditor extends EditorPane {
 		}
 		if (!this.actionsKey) {
 			this.actionsKey = 'ribbon';
-			frame.setActions([frame.togglePropertiesAction, this.viewModeAction, this.split3dAction], [this.textAction]);
+			frame.setActions([frame.togglePropertiesAction, this.viewModeAction, this.sheetModeAction, this.split3dAction], [this.textAction]);
 		}
 
 		const placing = TYPED_TOOLS.has(this.tool);
