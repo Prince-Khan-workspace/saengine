@@ -1512,6 +1512,400 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		}
 	}
 
+	private parseDxfSummary(dxfText: string): {
+		entities: Array<{ type: string; handle: string; layer: string; sig: string }>;
+		layers: Set<string>;
+		countsByType: Map<string, number>;
+	} {
+		const lines = dxfText.replace(/\r\n/g, '\n').split('\n');
+		const entities: Array<{ type: string; handle: string; layer: string; sig: string }> = [];
+		const layers = new Set<string>();
+		const countsByType = new Map<string, number>();
+		let inEntities = false;
+		let cur: { type: string; handle: string; layer: string; geom: string[] } | null = null;
+		const flush = () => {
+			if (!cur) { return; }
+			const layer = cur.layer || '0';
+			layers.add(layer);
+			countsByType.set(cur.type, (countsByType.get(cur.type) ?? 0) + 1);
+			entities.push({
+				type: cur.type,
+				handle: cur.handle,
+				layer,
+				sig: `${cur.type}|${layer}|${cur.geom.join(',')}`,
+			});
+			cur = null;
+		};
+		for (let i = 0; i + 1 < lines.length; i += 2) {
+			const code = lines[i].trim();
+			const val = lines[i + 1].trim();
+			if (code === '0' && val === 'SECTION') { continue; }
+			if (code === '2' && val === 'ENTITIES') { inEntities = true; continue; }
+			if (code === '0' && val === 'ENDSEC') {
+				if (inEntities) { flush(); inEntities = false; }
+				continue;
+			}
+			if (!inEntities) { continue; }
+			if (code === '0') {
+				flush();
+				if (val && val !== 'SEQEND') {
+					cur = { type: val, handle: '', layer: '0', geom: [] };
+				}
+				continue;
+			}
+			if (!cur) { continue; }
+			if (code === '5') { cur.handle = val; }
+			else if (code === '8') { cur.layer = val; }
+			else if (code === '10' || code === '20' || code === '11' || code === '21' || code === '40' || code === '1') {
+				const num = Number(val);
+				cur.geom.push(`${code}:${Number.isFinite(num) ? num.toFixed(2) : val}`);
+			}
+		}
+		flush();
+		return { entities, layers, countsByType };
+	}
+
+	public async compareDrawingDxf(): Promise<void> {
+		const editor = this.editor;
+		if (!editor || !this.resource) { return; }
+		const picked = await this.fileDialogService.showOpenDialog({
+			title: localize('acad.cmp.pickTitle', "Drawing Compare (DWGCOMPARE) — Select Reference DXF"),
+			defaultUri: dirname(this.resource),
+			canSelectFiles: true,
+			canSelectFolders: false,
+			canSelectMany: false,
+			filters: [{ name: 'DXF Drawings', extensions: ['dxf'] }],
+		});
+		const refUri = picked?.[0];
+		if (!refUri) { return; }
+		try {
+			const curDxf = editor.toDxf({ excludeGenerated: true });
+			const refDxf = (await this.fileService.readFile(refUri)).value.toString();
+			const cur = this.parseDxfSummary(curDxf);
+			const ref = this.parseDxfSummary(refDxf);
+
+			const refByHandle = new Map<string, { type: string; handle: string; layer: string; sig: string }>();
+			const refSigCounts = new Map<string, number>();
+			for (const e of ref.entities) {
+				if (e.handle) { refByHandle.set(e.handle, e); }
+				refSigCounts.set(e.sig, (refSigCounts.get(e.sig) ?? 0) + 1);
+			}
+
+			let added = 0;
+			let modified = 0;
+			let unchanged = 0;
+			const matchedRefHandles = new Set<string>();
+			for (const e of cur.entities) {
+				if (e.handle && refByHandle.has(e.handle)) {
+					matchedRefHandles.add(e.handle);
+					const prev = refByHandle.get(e.handle)!;
+					if (prev.sig === e.sig) { unchanged++; } else { modified++; }
+				} else {
+					const rem = refSigCounts.get(e.sig) ?? 0;
+					if (rem > 0) {
+						refSigCounts.set(e.sig, rem - 1);
+						unchanged++;
+					} else {
+						added++;
+					}
+				}
+			}
+			const removed = Math.max(0, ref.entities.length - unchanged - modified);
+			const layersAdded = Array.from(cur.layers).filter(l => !ref.layers.has(l));
+			const layersRemoved = Array.from(ref.layers).filter(l => !cur.layers.has(l));
+			const summaryLine = `Added: ${added} · Removed: ${removed} · Modified: ${modified} · Unchanged: ${unchanged}`;
+
+			const pick = await this.quickInputService.pick([
+				{ label: localize('acad.cmp.res', "Diff Summary: {0}", summaryLine), description: basename(refUri), id: 'summary' },
+				{ label: localize('acad.cmp.layers', "Layers Added ({0}): {1}", layersAdded.length, layersAdded.join(', ') || 'None'), description: `Removed (${layersRemoved.length}): ${layersRemoved.join(', ') || 'None'}`, id: 'layers' },
+				{ label: localize('acad.cmp.export', "Save Markdown Comparison Report (dwg-compare-report.md)"), id: 'export' },
+			], { placeHolder: localize('acad.cmp.ph', "DWGCOMPARE vs {0}", basename(refUri)) });
+
+			if (pick?.id === 'export') {
+				const md = [
+					`# Drawing Compare Report`,
+					``,
+					`- **Active Story**: ${this.currentDraftingStory ?? 'Active'}`,
+					`- **Reference File**: ${basename(refUri)}`,
+					`- **Generated**: ${new Date().toISOString()}`,
+					``,
+					`## Entity Diff`,
+					`| Status | Count |`,
+					`| :--- | :---: |`,
+					`| Added (Current only) | ${added} |`,
+					`| Removed (Reference only) | ${removed} |`,
+					`| Modified (Same handle, changed geometry/layer) | ${modified} |`,
+					`| Unchanged | ${unchanged} |`,
+					``,
+					`## Layer Diff`,
+					`- **Added Layers**: ${layersAdded.join(', ') || 'None'}`,
+					`- **Removed Layers**: ${layersRemoved.join(', ') || 'None'}`,
+					``,
+				].join('\n');
+				const reportUri = joinPath(dirname(this.resource), 'dwg-compare-report.md');
+				await this.fileService.writeFile(reportUri, VSBuffer.fromString(md));
+				this.notificationService.info(localize('acad.cmp.saved', "Saved comparison report to dwg-compare-report.md ({0}).", summaryLine));
+			} else if (pick) {
+				this.notificationService.info(localize('acad.cmp.done', "DWGCOMPARE vs {0} — {1}", basename(refUri), summaryLine));
+			}
+		} catch (error) {
+			this.notificationService.error(localize('acad.cmp.err', "Drawing Compare failed: {0}", String(error)));
+		}
+	}
+
+	public async checkCadStandards(): Promise<void> {
+		const editor = this.editor;
+		if (!editor || !this.resource) { return; }
+		const mode = await this.quickInputService.pick([
+			{ label: localize('acad.std.builtin', "Check Against Built-in SAEngine ISO/AIA Standard"), id: 'builtin' },
+			{ label: localize('acad.std.file', "Check Against Template File (.sa-template.json)…"), id: 'file' },
+		], { placeHolder: localize('acad.std.ph', "CAD Standards Checker (CHECKSTANDARDS)") });
+		if (!mode) { return; }
+
+		let stdLayers: Array<{ name: string; color: number; linetype: string }> = [
+			{ name: '0', color: 7, linetype: 'Continuous' },
+			{ name: 'DRAFT', color: 7, linetype: 'Continuous' },
+			{ name: 'A-WALL', color: 2, linetype: 'Continuous' },
+			{ name: 'A-DOOR', color: 3, linetype: 'Continuous' },
+			{ name: 'A-GLAZ', color: 4, linetype: 'Continuous' },
+			{ name: 'A-ANNO-DIMS', color: 1, linetype: 'Continuous' },
+			{ name: 'A-ANNO-TEXT', color: 7, linetype: 'Continuous' },
+			{ name: 'S-GRID', color: 8, linetype: 'CENTER' },
+			{ name: 'S-COLS', color: 6, linetype: 'Continuous' },
+			{ name: 'S-BEAM', color: 5, linetype: 'Continuous' },
+			{ name: 'S-SLAB', color: 3, linetype: 'DASHED' },
+			{ name: 'C-SITE', color: 3, linetype: 'PHANTOM' },
+		];
+		if (mode.id === 'file') {
+			const picked = await this.fileDialogService.showOpenDialog({
+				title: localize('acad.std.pickTpl', "Select CAD Standards Template (.sa-template.json)"),
+				defaultUri: dirname(this.resource),
+				canSelectFiles: true,
+				canSelectFolders: false,
+				canSelectMany: false,
+				filters: [{ name: 'SAEngine CAD Standard', extensions: ['json'] }],
+			});
+			const uri = picked?.[0];
+			if (!uri) { return; }
+			try {
+				const tpl = JSON.parse((await this.fileService.readFile(uri)).value.toString()) as {
+					layers?: Array<{ name: string; color?: number; linetype?: string }>;
+				};
+				if (Array.isArray(tpl.layers) && tpl.layers.length > 0) {
+					stdLayers = tpl.layers.map(l => ({ name: l.name, color: l.color ?? 7, linetype: l.linetype ?? 'Continuous' }));
+				}
+			} catch (error) {
+				this.notificationService.error(localize('acad.std.readErr', "Could not load standard template: {0}", String(error)));
+				return;
+			}
+		}
+
+		const currentLayers = editor.layers.list().filter(l => !l.generated);
+		const currentNames = new Set(currentLayers.map(l => l.name.toUpperCase()));
+		const stdNames = new Set(stdLayers.map(l => l.name.toUpperCase()));
+		const missingLayers = stdLayers.filter(l => !currentNames.has(l.name.toUpperCase()));
+		const nonStandardLayers = currentLayers.filter(l => !stdNames.has(l.name.toUpperCase()));
+		const insunits = Number(editor.getSysVar('INSUNITS') ?? 0);
+		const ltscale = Number(editor.getSysVar('LTSCALE') ?? 0);
+		const issues: string[] = [];
+		if (missingLayers.length > 0) { issues.push(`Missing ${missingLayers.length} standard layer(s): ${missingLayers.map(l => l.name).join(', ')}`); }
+		if (nonStandardLayers.length > 0) { issues.push(`${nonStandardLayers.length} non-standard layer(s): ${nonStandardLayers.map(l => l.name).join(', ')}`); }
+		if (insunits !== 4) { issues.push(`INSUNITS is ${insunits} (standard expects 4 = Millimeters)`); }
+		if (!(ltscale > 0)) { issues.push(`LTSCALE is ${ltscale} (standard expects > 0)`); }
+
+		if (issues.length === 0) {
+			this.notificationService.info(localize('acad.std.pass', "CAD Standards Check PASSED — all layers, INSUNITS, and LTSCALE conform."));
+			return;
+		}
+		const action = await this.quickInputService.pick([
+			{ label: localize('acad.std.fix', "Auto-Fix Standard Issues ({0} missing layers + sysvars)", missingLayers.length), id: 'fix' },
+			{ label: localize('acad.std.laytrans', "Open Layer Translator (LAYTRANS) for Non-Standard Layers"), id: 'laytrans' },
+			...issues.map((msg, idx) => ({ label: `Issue ${idx + 1}: ${msg}`, id: `issue_${idx}` })),
+		], { placeHolder: localize('acad.std.found', "CHECKSTANDARDS found {0} issue(s)", issues.length) });
+		if (!action) { return; }
+		if (action.id === 'fix') {
+			for (const l of missingLayers) {
+				try { editor.layers.add(l.name, { color: l.color, linetype: l.linetype }); } catch { /* exists */ }
+			}
+			if (insunits !== 4) { try { editor.setSysVar('INSUNITS', 4); } catch { /* skip */ } }
+			if (!(ltscale > 0)) { try { editor.setSysVar('LTSCALE', 1); } catch { /* skip */ } }
+			if (this.acadPaletteKind === 'layers' || this.acadPaletteKind === 'properties') { this.renderAcadPalette(); }
+			this.notificationService.info(localize('acad.std.fixed', "CAD Standards Auto-Fix complete: added {0} standard layer(s) and normalized INSUNITS/LTSCALE.", missingLayers.length));
+		} else if (action.id === 'laytrans') {
+			await this.openLayerTranslator();
+		}
+	}
+
+	public async openLayerTranslator(): Promise<void> {
+		const editor = this.editor;
+		if (!editor || !this.resource) { return; }
+		const nonGenLayers = editor.layers.list().filter(l => !l.generated).map(l => l.name);
+		const mode = await this.quickInputService.pick([
+			{ label: localize('acad.lt.auto', "Auto-Translate Common Layer Names → AIA/ISO Standard"), description: 'WALLS→A-WALL, DOORS→A-DOOR, GRIDS→S-GRID, COLS→S-COLS, BEAMS→S-BEAM, SLABS→S-SLAB', id: 'auto' },
+			{ label: localize('acad.lt.single', "Map Single Layer → Target Layer…"), id: 'single' },
+		], { placeHolder: localize('acad.lt.ph', "Layer Translator (LAYTRANS) — {0} drawing layers", nonGenLayers.length) });
+		if (!mode) { return; }
+
+		const mapping = new Map<string, string>();
+		if (mode.id === 'auto') {
+			const presets: Record<string, string> = {
+				WALL: 'A-WALL', WALLS: 'A-WALL', PARTITION: 'A-WALL',
+				DOOR: 'A-DOOR', DOORS: 'A-DOOR',
+				WINDOW: 'A-GLAZ', WINDOWS: 'A-GLAZ', GLAZING: 'A-GLAZ',
+				GRID: 'S-GRID', GRIDS: 'S-GRID',
+				COL: 'S-COLS', COLUMN: 'S-COLS', COLUMNS: 'S-COLS',
+				BEAM: 'S-BEAM', BEAMS: 'S-BEAM',
+				SLAB: 'S-SLAB', SLABS: 'S-SLAB',
+				DIM: 'A-ANNO-DIMS', DIMS: 'A-ANNO-DIMS', DIMENSION: 'A-ANNO-DIMS',
+				TEXT: 'A-ANNO-TEXT', ANNO: 'A-ANNO-TEXT', NOTES: 'A-ANNO-TEXT',
+			};
+			for (const name of nonGenLayers) {
+				const target = presets[name.toUpperCase()];
+				if (target && target !== name) { mapping.set(name, target); }
+			}
+			if (mapping.size === 0) {
+				this.notificationService.info(localize('acad.lt.noAuto', "No non-standard common layer names found to auto-translate."));
+				return;
+			}
+		} else {
+			const srcPick = await this.quickInputService.pick(
+				nonGenLayers.map(n => ({ label: n })),
+				{ placeHolder: localize('acad.lt.pickSrc', "Select source layer to translate") }
+			);
+			if (!srcPick) { return; }
+			const dst = await this.quickInputService.input({
+				prompt: localize('acad.lt.dstPrompt', "Target standard layer name for '{0}'", srcPick.label),
+				value: 'A-WALL',
+			});
+			if (!dst || !dst.trim() || dst.trim() === srcPick.label) { return; }
+			mapping.set(srcPick.label, dst.trim());
+		}
+
+		// Ensure target layers exist
+		for (const target of new Set(mapping.values())) {
+			try { editor.layers.add(target, { color: 7, linetype: 'Continuous' }); } catch { /* exists */ }
+		}
+
+		// Rewrite group-code 8 layer assignments in ENTITIES section of live DXF
+		const dxfLines = editor.toDxf({ excludeGenerated: true }).replace(/\r\n/g, '\n').split('\n');
+		let inEntities = false;
+		let rewritten = 0;
+		for (let i = 0; i + 1 < dxfLines.length; i += 2) {
+			const code = dxfLines[i].trim();
+			const val = dxfLines[i + 1].trim();
+			if (code === '2' && val === 'ENTITIES') { inEntities = true; continue; }
+			if (code === '0' && val === 'ENDSEC' && inEntities) { inEntities = false; continue; }
+			if (inEntities && code === '8') {
+				const next = mapping.get(val);
+				if (next) {
+					dxfLines[i + 1] = next;
+					rewritten++;
+				}
+			}
+		}
+		await editor.openDxf(this.currentDraftingStory ? `${this.currentDraftingStory}.dxf` : 'plan.dxf', dxfLines.join('\n'));
+		this.renderPlan();
+		if (this.acadPaletteKind === 'layers' || this.acadPaletteKind === 'properties') { this.renderAcadPalette(); }
+		const summary = Array.from(mapping.entries()).map(([a, b]) => `${a}→${b}`).join(', ');
+		this.notificationService.info(localize('acad.lt.done', "Layer Translator mapped {0} ({1} entity layer assignments updated).", summary, rewritten));
+	}
+
+	public async openGeographicLocationManager(): Promise<void> {
+		if (!this.resource) { return; }
+		const projectRoot = dirname(dirname(this.resource));
+		const siteUri = joinPath(projectRoot, 'site.json');
+		const legacySoilUri = joinPath(projectRoot, '01 Soil Report', 'soil.json');
+		let siteData: {
+			schema: string;
+			crs: string;
+			latitude: number;
+			longitude: number;
+			trueNorthDeg: number;
+			projectNorthDeg: number;
+			datumElevationM: number;
+			source?: string;
+		} = {
+			schema: 'saengine.site/1',
+			crs: 'EPSG:4326',
+			latitude: 23.8103,
+			longitude: 90.4125,
+			trueNorthDeg: 0,
+			projectNorthDeg: 0,
+			datumElevationM: 0,
+			source: 'default',
+		};
+		try {
+			const raw = JSON.parse((await this.fileService.readFile(siteUri)).value.toString()) as Partial<typeof siteData>;
+			siteData = { ...siteData, ...raw, source: 'site.json' };
+		} catch {
+			try {
+				const soil = JSON.parse((await this.fileService.readFile(legacySoilUri)).value.toString()) as {
+					location?: { lat?: number; lng?: number; latitude?: number; longitude?: number };
+					latitude?: number;
+					longitude?: number;
+				};
+				const lat = soil.location?.lat ?? soil.location?.latitude ?? soil.latitude;
+				const lng = soil.location?.lng ?? soil.location?.longitude ?? soil.longitude;
+				if (typeof lat === 'number' && typeof lng === 'number') {
+					siteData.latitude = lat;
+					siteData.longitude = lng;
+					siteData.source = '01 Soil Report/soil.json (fallback)';
+				}
+			} catch {
+				// Use defaults
+			}
+		}
+
+		const pick = await this.quickInputService.pick([
+			{ label: localize('acad.geo.latlng', "WGS84 Origin: {0}, {1}", siteData.latitude, siteData.longitude), description: `Source: ${siteData.source}`, id: 'latlng' },
+			{ label: localize('acad.geo.crs', "CRS / EPSG Code: {0}", siteData.crs), id: 'crs' },
+			{ label: localize('acad.geo.north', "True North: {0}° · Project North: {1}°", siteData.trueNorthDeg, siteData.projectNorthDeg), id: 'north' },
+			{ label: localize('acad.geo.datum', "Site Datum Elevation: {0} m", siteData.datumElevationM), id: 'datum' },
+			{ label: localize('acad.geo.save', "Save Authoritative site.json (saengine.site/1)"), id: 'save' },
+		], { placeHolder: localize('acad.geo.ph', "Geographic Coordinate System Manager (site.json)") });
+		if (!pick) { return; }
+
+		if (pick.id === 'latlng') {
+			const val = await this.quickInputService.input({ prompt: localize('acad.geo.latlngPrompt', "Enter WGS84 Latitude, Longitude"), value: `${siteData.latitude}, ${siteData.longitude}` });
+			if (!val) { return; }
+			const [latStr, lngStr] = val.split(',');
+			const lat = Number(latStr?.trim());
+			const lng = Number(lngStr?.trim());
+			if (Number.isFinite(lat) && Number.isFinite(lng)) {
+				siteData.latitude = lat;
+				siteData.longitude = lng;
+			}
+		} else if (pick.id === 'crs') {
+			const val = await this.quickInputService.input({ prompt: localize('acad.geo.crsPrompt', "Enter EPSG / CRS code (e.g. EPSG:4326, EPSG:32645)"), value: siteData.crs });
+			if (val?.trim()) { siteData.crs = val.trim(); }
+		} else if (pick.id === 'north') {
+			const val = await this.quickInputService.input({ prompt: localize('acad.geo.northPrompt', "Enter True North, Project North in degrees (e.g. 0, 15)"), value: `${siteData.trueNorthDeg}, ${siteData.projectNorthDeg}` });
+			if (!val) { return; }
+			const [tnStr, pnStr] = val.split(',');
+			const tn = Number(tnStr?.trim());
+			const pn = Number(pnStr?.trim());
+			if (Number.isFinite(tn)) { siteData.trueNorthDeg = tn; }
+			if (Number.isFinite(pn)) { siteData.projectNorthDeg = pn; }
+		} else if (pick.id === 'datum') {
+			const val = await this.quickInputService.input({ prompt: localize('acad.geo.datumPrompt', "Enter Site Datum Elevation (m)"), value: String(siteData.datumElevationM) });
+			const d = Number(val?.trim());
+			if (Number.isFinite(d)) { siteData.datumElevationM = d; }
+		}
+
+		const outPayload = {
+			schema: 'saengine.site/1',
+			crs: siteData.crs,
+			latitude: siteData.latitude,
+			longitude: siteData.longitude,
+			trueNorthDeg: siteData.trueNorthDeg,
+			projectNorthDeg: siteData.projectNorthDeg,
+			datumElevationM: siteData.datumElevationM,
+			updatedAt: new Date().toISOString(),
+		};
+		await this.fileService.writeFile(siteUri, VSBuffer.fromString(JSON.stringify(outPayload, null, 2)));
+		this.notificationService.info(localize('acad.geo.saved', "Saved site.json ({0} @ {1}, {2}, True North {3}°).", siteData.crs, siteData.latitude, siteData.longitude, siteData.trueNorthDeg));
+	}
+
 	private evalQuickCalc(expr: string): number {
 		const src = expr.trim().replace(/\bpi\b/gi, String(Math.PI)).replace(/\be\b/g, String(Math.E));
 		let pos = 0;

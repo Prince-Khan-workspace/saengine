@@ -162,14 +162,15 @@ Audit and verify every AEC authoring category in `architectureEditor.ts` & `arch
 
 ## Phase 5 · P2–P3: Backlog & Ecosystem Roadmap
 *Tracked explicitly so earlier phases leave clean extension points without architectural dead ends:*
-- [ ] **Drawing Compare (`DWGCOMPARE`)** & Compare Markups (color-coded overlay diff of two DXF revisions).
-- [ ] **CAD Standards Checker (`CHECKSTANDARDS`)** (validate layers, text/dim styles, linetypes against `.dws`/template standard).
-- [ ] **Layer Translator (`LAYTRANS`)** (map imported drawing layers to office standard).
+- [x] **Drawing Compare (`DWGCOMPARE`)** & Markdown diff report (entity added/removed/modified + layer diff against reference DXF).
+- [x] **CAD Standards Checker (`CHECKSTANDARDS`)** (validate layers, `INSUNITS`, and `LTSCALE` against built-in ISO/AIA or `.sa-template.json` standard with Auto-Fix).
+- [x] **Layer Translator (`LAYTRANS`)** (auto-map common layer names or map individual layers to office standards and rewrite entity layer assignments).
+- [x] **Geographic Coordinate System Manager** (`site.json` `saengine.site/1` WGS84 origin, CRS/EPSG, True/Project North, datum elevation, with `01 Soil Report/soil.json` fallback).
+- [x] **Solo Build Hygiene**: Strip uncompiled unused VS Code extensions (`configuration-editing`, `emmet`, `github-authentication`, etc.) from `builds\saengine-floorplan\workbench\extensions` to eliminate startup toasts.
 - [ ] **Sheet Set Manager** & **Data Extraction Templates (`.dxe`)**.
 - [ ] **Authoritative BIM Object Bridge** (shared object IDs across `Plan`, `Architecture / Base`, and `BIM`, plus IFC4 import/export).
-- [ ] **Geographic Coordinate System Manager** (built on `site.json`), **Point Cloud Registration**, **PDF Vectorization**, **Custom Command API** (JS/Python), **DGN/DWF Underlays**.
+- [ ] **Point Cloud Registration**, **PDF Vectorization**, **Custom Command API** (JS/Python), **DGN/DWF Underlays**.
 - [ ] **Future 3D CAD Kernel**: 3D Navigation/UCS, Native 3D Solid Editing, Materials & Rendering.
-- [ ] **Solo Build Hygiene**: Strip uncompiled unused VS Code extensions (`configuration-editing`, `emmet`, `github-authentication`) from `builds\saengine-floorplan\workbench` to eliminate startup toasts.
 
 ---
 
