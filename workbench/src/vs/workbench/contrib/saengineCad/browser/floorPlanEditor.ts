@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import './media/cadEditor.css';
-import { OSNAP_ALL_MODES, type CadDraftingHit, type CadEditor as CadEditorApi, type CadEntitySpec, type CadLayerSpec, type CadPoint } from '@saengine/cad-editor';
+import type { CadDraftingHit, CadEditor as CadEditorApi, CadEntitySpec, CadLayerSpec, CadPoint } from '@saengine/cad-editor';
 import { $, addDisposableListener, append, clearNode, Dimension, EventType, getWindow, isEditableElement, isHTMLElement, isHTMLInputElement } from '../../../../base/browser/dom.js';
 import { InputBox } from '../../../../base/browser/ui/inputbox/inputBox.js';
 import { SelectBox } from '../../../../base/browser/ui/selectBox/selectBox.js';
@@ -60,7 +60,7 @@ import { COMPONENTS_ADD_COMMAND } from '../../saengineUpdate/common/components.j
 import { acquireCadEditor, cadBackground, forCanvas, isLightCanvas, releaseCadEditor } from './cadHost.js';
 import { CAD_COMMAND_LINE_STORAGE_KEY, ICadEditorPane, notifyActiveCadEditorChanged } from './activeCadEditor.js';
 import { appendCommandHistoryLine, dockCadCommandLine } from './cadCommandLineDock.js';
-import { aciToCss, FloorPlanCadBar, STANDARD_COLORS, STANDARD_LINETYPES } from './floorPlanCadBar.js';
+import { aciToCss, FloorPlanCadBar, OSNAP_MODES, STANDARD_COLORS, STANDARD_LINETYPES } from './floorPlanCadBar.js';
 import { FloorPlanDraftProperties } from './floorPlanDraftProperties.js';
 import { storiesOf } from '../../../services/saengineProject/common/floorPlanMembers.js';
 import { floorPlanDrawing, gridsOf, IFloorPlan, IMemberShape, ISlabSplit, MemberGroup, PLAN_ANNOTATION_LAYERS, storyOfSelection, withoutLayers } from './floorPlanDrawing.js';
@@ -1038,10 +1038,10 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		const editor = this.editor;
 		if (!editor) { return; }
 		const cur = editor.drafting.get();
-		const items = OSNAP_ALL_MODES.map(m => ({
+		const items = OSNAP_MODES.map(m => ({
 			label: `${m.name} (${m.code})`,
-			mode: m.mode,
-			picked: (cur.osnapModes & m.mode) !== 0,
+			bit: m.bit,
+			picked: (cur.osnapModes & m.bit) !== 0,
 		}));
 		const picked = await this.quickInputService.pick(items, {
 			canPickMany: true,
@@ -1049,7 +1049,7 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		});
 		if (!picked) { return; }
 		let mask = 0;
-		for (const item of picked) { mask |= item.mode; }
+		for (const item of picked) { mask |= item.bit; }
 		editor.drafting.set({ osnap: mask !== 0, osnapModes: mask });
 		this.notificationService.info(localize('acad.osnap.saved', "OSNAP updated ({0} modes active).", picked.length));
 	}

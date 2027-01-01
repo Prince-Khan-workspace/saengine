@@ -27,7 +27,7 @@ interface OsnapModeItem {
 	readonly code: string;
 }
 
-const OSNAP_MODES: readonly OsnapModeItem[] = [
+export const OSNAP_MODES: readonly OsnapModeItem[] = [
 	{ bit: 1, name: 'Endpoint', code: 'END' },
 	{ bit: 2, name: 'Midpoint', code: 'MID' },
 	{ bit: 4, name: 'Center', code: 'CEN' },
