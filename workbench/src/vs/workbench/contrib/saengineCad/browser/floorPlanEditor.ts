@@ -542,13 +542,16 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 	}
 
 	private acadPaletteDrawer: HTMLElement | undefined;
-	private acadPaletteKind: 'layers' | 'tools' | undefined;
+	private acadPaletteKind: 'layers' | 'tools' | 'xrefs' | undefined;
 	private acadPaletteDisposables = this._register(new DisposableStore());
 	private acadRecBadge: HTMLElement | undefined;
 	private acadViewCubeEl: HTMLElement | undefined;
 	private acadNavBarEl: HTMLElement | undefined;
 	private acadUcsEl: HTMLElement | undefined;
 	private acadStyleBtn: HTMLButtonElement | undefined;
+	private acadZoomInput: HTMLInputElement | undefined;
+	private acadSpacePill: HTMLButtonElement | undefined;
+	private baseUnitsPerPixel: number | undefined;
 	private activateLayoutFn: ((name: string) => void) | undefined;
 	private recordingMacro = false;
 	private recordedMacroCommands: string[] = [];
@@ -613,7 +616,7 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 
 		this.acadRecBadge = append(vp, $('span.acad-rec-badge.hidden', undefined, '● REC'));
 
-		// 2. Top-right ViewCube (N/S/E/W + TOP)
+		// 2. Top-right ViewCube (N/S/E/W + TOP) + WCS pill
 		const vc = append(this.cad, $('.acad-viewcube'));
 		shieldOverlay(vc);
 		this.acadViewCubeEl = vc;
@@ -622,9 +625,23 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		append(vc, $('span.acad-vc-cardinal.acad-vc-w', undefined, 'W'));
 		append(vc, $('span.acad-vc-cardinal.acad-vc-e', undefined, 'E'));
 		const topFace = append(vc, $<HTMLButtonElement>('button.acad-vc-face', { type: 'button', title: localize('acad.vc.reset', "Reset to Top Plan View (Zoom Extents)") }, 'TOP'));
-		this._register(addDisposableListener(topFace, EventType.CLICK, () => { this.editor?.zoomExtents(); }));
+		this._register(addDisposableListener(topFace, EventType.CLICK, () => this.zoomExtentsAndSync()));
 
-		// 3. Vertical Navigation Bar (Pan, Zoom Extents, Zoom Window, Layer Properties Manager, Tool & Block Palette)
+		const wcsPill = append(this.cad, $<HTMLButtonElement>('button.acad-wcs-pill', { type: 'button', title: localize('acad.wcs.tip', "Coordinate System (WCS / UCS)") }, 'WCS ⌄'));
+		shieldOverlay(wcsPill);
+		this._register(addDisposableListener(wcsPill, EventType.CLICK, async () => {
+			const pick = await this.quickInputService.pick([
+				{ label: localize('acad.wcs.world', "World Coordinate System (WCS) — Reset Plan"), id: 'wcs' },
+				{ label: localize('acad.wcs.toggle', "Show / Hide UCS Icon"), id: 'ucs' },
+				{ label: localize('acad.wcs.units', "Drawing Units (UNITS)"), id: 'units' },
+			], { placeHolder: localize('acad.wcs.ph', "Coordinate System") });
+			if (!pick) { return; }
+			if (pick.id === 'wcs') { this.zoomExtentsAndSync(); }
+			else if (pick.id === 'ucs') { this.toggleUcsIcon(); }
+			else if (pick.id === 'units') { void this.executeCadCommand('UNITS'); }
+		}));
+
+		// 3. Vertical Navigation Bar (Pan, Zoom In, Zoom Out, Zoom Extents, Zoom Window, Layers, Tools, Xrefs, AI)
 		const nav = append(this.cad, $('.acad-navbar'));
 		shieldOverlay(nav);
 		this.acadNavBarEl = nav;
@@ -638,10 +655,14 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 			}));
 		};
 		addNavBtn(Codicon.move, localize('acad.nav.pan', "Pan (PAN)"), () => void this.executeCadCommand('pan'));
-		addNavBtn(Codicon.screenFull, localize('acad.nav.zoomExtents', "Zoom Extents (Fit All)"), () => { this.editor?.zoomExtents(); });
-		addNavBtn(Codicon.zoomIn, localize('acad.nav.zoomWindow', "Zoom Window (ZOOM)"), () => void this.executeCadCommand('zoom'));
+		addNavBtn(Codicon.zoomIn, localize('acad.nav.zoomIn', "Zoom In (+25%)"), () => this.zoomStep(1.25));
+		addNavBtn(Codicon.zoomOut, localize('acad.nav.zoomOut', "Zoom Out (-20%)"), () => this.zoomStep(0.8));
+		addNavBtn(Codicon.screenFull, localize('acad.nav.zoomExtents', "Zoom Extents (Fit 100%)"), () => this.zoomExtentsAndSync());
+		addNavBtn(Codicon.search, localize('acad.nav.zoomWindow', "Zoom Window (ZOOM)"), () => void this.executeCadCommand('zoom'));
 		addNavBtn(Codicon.layers, localize('acad.nav.layers', "Layer Properties Manager Palette"), () => this.toggleLayerManagerPalette());
 		addNavBtn(Codicon.tools, localize('acad.nav.tools', "Tool & Block Palette"), () => this.toggleToolPalette());
+		addNavBtn(Codicon.references, localize('acad.nav.xrefs', "External References (Xref) Palette"), () => this.toggleXrefPalette());
+		addNavBtn(Codicon.sparkle, localize('acad.nav.ai', "AI CAD Assistant"), () => void this.commandService.executeCommand('saengine.ai.openChat'));
 
 		// 4. Bottom-left UCS Icon (X / Y Orthogonal Axes)
 		const ucs = append(this.cad, $('.acad-ucs-icon', { title: localize('acad.ucs.tip', "World Coordinate System (WCS)") }));
@@ -728,6 +749,10 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 			} else {
 				syncPaperChrome();
 			}
+			if (this.acadSpacePill) {
+				this.acadSpacePill.textContent = isPaper ? 'PAPER' : 'MODEL';
+				this.acadSpacePill.classList.toggle('active', isPaper);
+			}
 			for (const b of buttons) {
 				b.classList.toggle('active', b.dataset.layout === this.activeLayoutName);
 			}
@@ -748,14 +773,137 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 			addLayoutButton(name);
 		}
 		const addBtn = append(strip, $<HTMLButtonElement>('button.acad-layout-tab.acad-layout-add', { type: 'button', title: localize('acad.layout.new', "New Paper Space Layout") }, '+'));
+
+		// AutoCAD bottom-right Zoom % textfield, Zoom -/+/Fit, MODEL/PAPER, Annotation Scale, LWT, Units, Clean Screen
+		const statusRight = append(strip, $('.acad-status-right'));
+		const zoomGroup = append(statusRight, $('.acad-zoom-group'));
+		const zoomOutBtn = append(zoomGroup, $<HTMLButtonElement>('button.acad-zoom-btn', { type: 'button', title: localize('acad.zoom.out', "Zoom Out (-20%)") }, '−'));
+		const zoomInput = append(zoomGroup, $<HTMLInputElement>('input.acad-zoom-input', { type: 'text', value: '100%', title: localize('acad.zoom.pct', "Zoom Percent — type a number (e.g. 50, 100, 200) and press Enter") }));
+		this.acadZoomInput = zoomInput;
+		const zoomInBtn = append(zoomGroup, $<HTMLButtonElement>('button.acad-zoom-btn', { type: 'button', title: localize('acad.zoom.in', "Zoom In (+25%)") }, '+'));
+		this._register(addDisposableListener(zoomOutBtn, EventType.CLICK, () => this.zoomStep(0.8)));
+		this._register(addDisposableListener(zoomInBtn, EventType.CLICK, () => this.zoomStep(1.25)));
+		this._register(addDisposableListener(zoomInput, EventType.KEY_DOWN, (e: KeyboardEvent) => {
+			e.stopPropagation();
+			if (e.key === 'Enter') {
+				const parsed = parseFloat(zoomInput.value.replace(/[^0-9.]/g, ''));
+				if (Number.isFinite(parsed) && parsed >= 5 && parsed <= 5000) {
+					this.setZoomPercent(parsed);
+				} else {
+					this.syncZoomDisplay();
+				}
+				zoomInput.blur();
+			} else if (e.key === 'Escape') {
+				this.syncZoomDisplay();
+				zoomInput.blur();
+			}
+		}));
+		this._register(addDisposableListener(zoomInput, EventType.FOCUS, () => zoomInput.select()));
+		this._register(addDisposableListener(this.cad, 'wheel', () => {
+			getWindow(this.cad).setTimeout(() => this.syncZoomDisplay(), 60);
+		}));
+
+		const fitBtn = append(statusRight, $<HTMLButtonElement>('button.acad-status-pill', { type: 'button', title: localize('acad.zoom.fit', "Zoom Extents (Fit 100%)") }, 'Fit'));
+		this._register(addDisposableListener(fitBtn, EventType.CLICK, () => this.zoomExtentsAndSync()));
+
+		const spacePill = append(statusRight, $<HTMLButtonElement>('button.acad-status-pill', { type: 'button', title: localize('acad.status.space', "Toggle Model / Paper Space") }, 'MODEL'));
+		this.acadSpacePill = spacePill;
+		this._register(addDisposableListener(spacePill, EventType.CLICK, () => this.togglePaperSpace()));
+
+		const annoScale = append(statusRight, $<HTMLSelectElement>('select.acad-status-select', { title: localize('acad.status.scale', "Annotation Scale") }));
+		for (const sc of ['1:1', '1:10', '1:20', '1:50', '1:100', '1:200', '1:500']) {
+			const opt = append(annoScale, $('option', { value: sc }, sc));
+			if (sc === '1:100') { opt.setAttribute('selected', 'selected'); }
+		}
+		annoScale.value = '1:100';
+		this._register(addDisposableListener(annoScale, EventType.CHANGE, () => {
+			const denom = parseInt(annoScale.value.split(':')[1] ?? '100', 10);
+			if (Number.isFinite(denom) && denom > 0) {
+				this.editor?.setSysVar('DIMSCALE', denom);
+				const cfg = this.layoutConfigs.get(this.activeLayoutName);
+				if (cfg) { cfg.scale = annoScale.value; syncPaperChrome(); }
+			}
+		}));
+
+		let lwtOn = false;
+		const lwtBtn = append(statusRight, $<HTMLButtonElement>('button.acad-status-pill', { type: 'button', title: localize('acad.status.lwt', "Toggle Lineweight Display (LWDISPLAY)") }, 'LWT'));
+		this._register(addDisposableListener(lwtBtn, EventType.CLICK, () => {
+			lwtOn = !lwtOn;
+			lwtBtn.classList.toggle('active', lwtOn);
+			this.editor?.setSysVar('LWDISPLAY', lwtOn ? 1 : 0);
+		}));
+
+		const unitsBtn = append(statusRight, $<HTMLButtonElement>('button.acad-status-pill', { type: 'button', title: localize('acad.status.units', "Drawing Units (UNITS)") }, 'mm'));
+		this._register(addDisposableListener(unitsBtn, EventType.CLICK, () => void this.executeCadCommand('UNITS')));
+
+		const cleanBtn = append(statusRight, $<HTMLButtonElement>('button.acad-status-pill', { type: 'button', title: localize('acad.status.clean', "Clean Screen (Full Screen)") }, 'Clean'));
+		this._register(addDisposableListener(cleanBtn, EventType.CLICK, () => void this.commandService.executeCommand('workbench.action.toggleFullScreen')));
+
 		this._register(addDisposableListener(addBtn, EventType.CLICK, () => {
 			const nextName = `Layout${layouts.length}`;
 			layouts.push(nextName);
 			this.layoutConfigs.set(nextName, { sheet: 'ISO A1', orientation: 'Landscape', scale: '1:100', locked: false });
-			addLayoutButton(nextName);
-			strip.appendChild(addBtn);
+			const btn = $<HTMLButtonElement>('button.acad-layout-tab', { type: 'button' }, nextName);
+			btn.dataset.layout = nextName;
+			buttons.push(btn);
+			this._register(addDisposableListener(btn, EventType.CLICK, () => setActiveLayout(nextName)));
+			strip.insertBefore(btn, addBtn);
 			setActiveLayout(nextName);
 		}));
+	}
+
+	public zoomExtentsAndSync(): void {
+		this.editor?.zoomExtents();
+		getWindow(this.cad).setTimeout(() => {
+			const upp = this.editor?.unitsPerPixel();
+			if (upp && upp > 0) {
+				this.baseUnitsPerPixel = upp;
+			}
+			this.syncZoomDisplay();
+		}, 50);
+	}
+
+	public zoomStep(factor: number): void {
+		const current = this.getZoomPercent();
+		this.setZoomPercent(Math.max(5, Math.min(5000, Math.round(current * factor))));
+	}
+
+	public getZoomPercent(): number {
+		const upp = this.editor?.unitsPerPixel();
+		if (!upp || upp <= 0) { return 100; }
+		if (!this.baseUnitsPerPixel || this.baseUnitsPerPixel <= 0) {
+			this.baseUnitsPerPixel = upp;
+		}
+		return Math.max(1, Math.round((this.baseUnitsPerPixel / upp) * 100));
+	}
+
+	public setZoomPercent(targetPct: number): void {
+		const editor = this.editor;
+		const canvas = this.cad.querySelector('canvas');
+		if (!editor || !canvas) { return; }
+		if (!this.baseUnitsPerPixel || this.baseUnitsPerPixel <= 0) {
+			this.baseUnitsPerPixel = editor.unitsPerPixel() || 1;
+		}
+		const targetUpp = this.baseUnitsPerPixel / (Math.max(5, Math.min(5000, targetPct)) / 100);
+		const rect = canvas.getBoundingClientRect();
+		const cx = rect.left + rect.width / 2;
+		const cy = rect.top + rect.height / 2;
+		const win = getWindow(canvas);
+		for (let i = 0; i < 60; i++) {
+			const cur = editor.unitsPerPixel();
+			if (!cur || cur <= 0) { break; }
+			const ratio = cur / targetUpp;
+			if (ratio > 0.94 && ratio < 1.06) { break; }
+			const deltaY = cur > targetUpp ? -120 : 120;
+			canvas.dispatchEvent(new win.WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: cx, clientY: cy, deltaY }));
+			if (editor.unitsPerPixel() === cur) { break; }
+		}
+		this.syncZoomDisplay();
+	}
+
+	private syncZoomDisplay(): void {
+		if (!this.acadZoomInput || getWindow(this.cad).document.activeElement === this.acadZoomInput) { return; }
+		this.acadZoomInput.value = `${this.getZoomPercent()}%`;
 	}
 
 	public toggleUcsIcon(): void {
@@ -816,6 +964,15 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		this.renderAcadPalette();
 	}
 
+	public toggleXrefPalette(): void {
+		if (this.acadPaletteKind === 'xrefs') {
+			this.closeAcadPalette();
+			return;
+		}
+		this.acadPaletteKind = 'xrefs';
+		this.renderAcadPalette();
+	}
+
 	private closeAcadPalette(): void {
 		this.acadPaletteKind = undefined;
 		this.acadPaletteDisposables.clear();
@@ -833,13 +990,52 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		drawer.classList.remove('hidden');
 
 		const hdr = append(drawer, $('.acad-pal-hdr'));
-		append(hdr, $('span.acad-pal-title', undefined, this.acadPaletteKind === 'layers'
+		const titleText = this.acadPaletteKind === 'layers'
 			? localize('acad.pal.layersTitle', "Layer Properties Manager")
-			: localize('acad.pal.toolsTitle', "Tool & Block Palette")));
+			: this.acadPaletteKind === 'xrefs'
+				? localize('acad.pal.xrefTitle', "External References (Xref)")
+				: localize('acad.pal.toolsTitle', "Tool & Block Palette");
+		append(hdr, $('span.acad-pal-title', undefined, titleText));
 		const closeBtn = append(hdr, $<HTMLButtonElement>('button.acad-pal-close', { type: 'button', title: localize('acad.pal.close', "Close Palette") }, '×'));
 		this.acadPaletteDisposables.add(addDisposableListener(closeBtn, EventType.CLICK, () => this.closeAcadPalette()));
 
+		const tabs = append(drawer, $('.acad-pal-tabs'));
+		for (const t of [
+			{ id: 'layers' as const, label: localize('acad.pal.tabLayers', "Layers") },
+			{ id: 'tools' as const, label: localize('acad.pal.tabTools', "Tools") },
+			{ id: 'xrefs' as const, label: localize('acad.pal.tabXrefs', "Xrefs") },
+		]) {
+			const tb = append(tabs, $<HTMLButtonElement>('button.acad-pal-tab', { type: 'button' }, t.label));
+			tb.classList.toggle('active', this.acadPaletteKind === t.id);
+			this.acadPaletteDisposables.add(addDisposableListener(tb, EventType.CLICK, () => {
+				this.acadPaletteKind = t.id;
+				this.renderAcadPalette();
+			}));
+		}
+
 		const body = append(drawer, $('.acad-pal-body'));
+		if (this.acadPaletteKind === 'xrefs') {
+			append(body, $('.acad-pal-sec-title', undefined, localize('acad.xref.attachSec', "Attach Reference")));
+			const attachGrid = append(body, $('.acad-pal-tool-grid'));
+			const addXBtn = (parent: HTMLElement, label: string, fn: () => void) => {
+				const b = append(parent, $<HTMLButtonElement>('button.acad-pal-tool-btn', { type: 'button' }, label));
+				this.acadPaletteDisposables.add(addDisposableListener(b, EventType.CLICK, fn));
+			};
+			addXBtn(attachGrid, localize('acad.xref.dxf', "Attach DWG/DXF"), () => void this.executeCadCommand('XREF'));
+			addXBtn(attachGrid, localize('acad.xref.pdf', "Attach PDF / Image"), () => void this.attachUnderlayFile());
+			addXBtn(attachGrid, localize('acad.xref.pc', "Attach Point Cloud"), () => void this.attachPointCloudFile());
+			addXBtn(attachGrid, localize('acad.xref.clip', "Clip Xref (XCLIP)"), () => void this.executeCadCommand('XCLIP'));
+
+			append(body, $('.acad-pal-sec-title', undefined, localize('acad.xref.manageSec', "Underlay & Reference Controls")));
+			const mgrGrid = append(body, $('.acad-pal-tool-grid'));
+			addXBtn(mgrGrid, localize('acad.xref.vis', "Show / Hide"), () => this.toggleUnderlayVisibility());
+			addXBtn(mgrGrid, localize('acad.xref.lock', "Lock / Unlock"), () => this.toggleUnderlayLocked());
+			addXBtn(mgrGrid, localize('acad.xref.cal', "Calibrate Scale"), () => this.beginUnderlayPick('calibrate'));
+			addXBtn(mgrGrid, localize('acad.xref.align', "Align to Plan"), () => this.beginUnderlayPick('align'));
+			addXBtn(mgrGrid, localize('acad.xref.page', "Select PDF Page"), () => void this.selectUnderlayPage());
+			addXBtn(mgrGrid, localize('acad.xref.rem', "Remove Underlay"), () => this.removeUnderlayFile());
+			return;
+		}
 		if (this.acadPaletteKind === 'layers') {
 			const editor = this.editor;
 			if (!editor) {
