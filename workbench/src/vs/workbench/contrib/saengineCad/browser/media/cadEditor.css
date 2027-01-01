@@ -1301,13 +1301,13 @@
 	color: #dc2626;
 }
 
-/* Dockable AutoCAD Palette Drawer (Layer Manager / Tool & Block Palette) */
+/* Dockable AutoCAD Palette Drawer (Properties / Layers / Tools / Xrefs / Inquiry) */
 .saengine-cad-editor .acad-palette-drawer {
 	position: absolute;
 	top: 40px;
 	right: 88px;
 	bottom: 64px;
-	width: 276px;
+	width: 304px;
 	z-index: 12;
 	display: flex;
 	flex-direction: column;
@@ -1319,8 +1319,140 @@
 	overflow: hidden;
 }
 
-.saengine-cad-editor .acad-palette-drawer.hidden {
+.saengine-cad-editor .acad-palette-drawer.hidden,
+.saengine-cad-editor .acad-quick-props.hidden {
 	display: none;
+}
+
+/* Floating Quick Properties Popover */
+.saengine-cad-editor .acad-quick-props {
+	position: absolute;
+	top: 42px;
+	left: 12px;
+	width: 224px;
+	z-index: 13;
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	padding: 6px 8px 8px;
+	background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
+	color: var(--vscode-foreground);
+	border: 1px solid var(--vscode-focusBorder, #0f6cbd);
+	border-radius: 5px;
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+	font-size: 11px;
+}
+
+.saengine-cad-editor .acad-qp-hdr {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding-bottom: 4px;
+	border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.25));
+}
+
+.saengine-cad-editor .acad-qp-title {
+	flex: 1 1 auto;
+	font-weight: 700;
+	font-size: 11px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.saengine-cad-editor .acad-qp-link {
+	border: none;
+	background: transparent;
+	color: var(--vscode-textLink-foreground, #0f6cbd);
+	font-size: 10px;
+	font-weight: 600;
+	cursor: pointer;
+	padding: 0 2px;
+}
+
+.saengine-cad-editor .acad-qp-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.saengine-cad-editor .acad-qp-lbl {
+	width: 56px;
+	flex: 0 0 56px;
+	font-size: 10px;
+	opacity: 0.8;
+}
+
+.saengine-cad-editor .acad-qp-sel {
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 22px;
+	font-size: 11px;
+	padding: 0 4px;
+	border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.35));
+	border-radius: 3px;
+	background: var(--vscode-input-background, var(--vscode-editor-background));
+	color: var(--vscode-input-foreground, var(--vscode-foreground));
+}
+
+.saengine-cad-editor .acad-qp-acts {
+	display: flex;
+	gap: 4px;
+	margin-top: 2px;
+}
+
+.saengine-cad-editor .acad-qp-act {
+	flex: 1 1 0;
+	height: 22px;
+	font-size: 10px;
+	font-weight: 600;
+	border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+	border-radius: 3px;
+	background: transparent;
+	color: var(--vscode-foreground);
+	cursor: pointer;
+}
+
+.saengine-cad-editor .acad-qp-act:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+	border-color: var(--vscode-focusBorder, #0f6cbd);
+}
+
+.saengine-cad-editor .acad-qp-act.danger:hover {
+	background: rgba(220, 38, 38, 0.14);
+	border-color: #dc2626;
+	color: #dc2626;
+}
+
+.saengine-cad-editor .acad-kv-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 3px 4px;
+	font-size: 11px;
+	border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.14));
+}
+
+.saengine-cad-editor .acad-kv-k {
+	opacity: 0.78;
+}
+
+.saengine-cad-editor .acad-kv-v {
+	font-family: var(--monaco-monospace-font, monospace);
+	font-weight: 600;
+	font-size: 10.5px;
+}
+
+.saengine-cad-editor .acad-calc-out {
+	padding: 5px 7px;
+	border-radius: 3px;
+	background: var(--vscode-input-background, rgba(128, 128, 128, 0.1));
+	border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.25));
+	font-family: var(--monaco-monospace-font, monospace);
+	font-size: 11px;
+	font-weight: 600;
+	word-break: break-all;
 }
 
 .saengine-cad-editor .acad-pal-hdr {

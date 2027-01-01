@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import './media/cadEditor.css';
-import type { CadDraftingHit, CadEditor as CadEditorApi, CadEntitySpec, CadLayerSpec, CadPoint } from '@saengine/cad-editor';
+import { OSNAP_ALL_MODES, type CadDraftingHit, type CadEditor as CadEditorApi, type CadEntitySpec, type CadLayerSpec, type CadPoint } from '@saengine/cad-editor';
 import { $, addDisposableListener, append, clearNode, Dimension, EventType, getWindow, isEditableElement, isHTMLElement, isHTMLInputElement } from '../../../../base/browser/dom.js';
 import { InputBox } from '../../../../base/browser/ui/inputbox/inputBox.js';
 import { SelectBox } from '../../../../base/browser/ui/selectBox/selectBox.js';
@@ -60,7 +60,7 @@ import { COMPONENTS_ADD_COMMAND } from '../../saengineUpdate/common/components.j
 import { acquireCadEditor, cadBackground, forCanvas, isLightCanvas, releaseCadEditor } from './cadHost.js';
 import { CAD_COMMAND_LINE_STORAGE_KEY, ICadEditorPane, notifyActiveCadEditorChanged } from './activeCadEditor.js';
 import { appendCommandHistoryLine, dockCadCommandLine } from './cadCommandLineDock.js';
-import { aciToCss, FloorPlanCadBar } from './floorPlanCadBar.js';
+import { aciToCss, FloorPlanCadBar, STANDARD_COLORS, STANDARD_LINETYPES } from './floorPlanCadBar.js';
 import { FloorPlanDraftProperties } from './floorPlanDraftProperties.js';
 import { storiesOf } from '../../../services/saengineProject/common/floorPlanMembers.js';
 import { floorPlanDrawing, gridsOf, IFloorPlan, IMemberShape, ISlabSplit, MemberGroup, PLAN_ANNOTATION_LAYERS, storyOfSelection, withoutLayers } from './floorPlanDrawing.js';
@@ -542,8 +542,13 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 	}
 
 	private acadPaletteDrawer: HTMLElement | undefined;
-	private acadPaletteKind: 'layers' | 'tools' | 'xrefs' | undefined;
+	private acadPaletteKind: 'properties' | 'layers' | 'tools' | 'xrefs' | 'inquiry' | undefined;
 	private acadPaletteDisposables = this._register(new DisposableStore());
+	private acadQuickPropsEl: HTMLElement | undefined;
+	private acadQuickPropsDisposables = this._register(new DisposableStore());
+	private quickPropsEnabled = true;
+	private readonly savedLayerStates = new Map<string, ReadonlyArray<{ name: string; on: boolean; frozen: boolean; locked: boolean }>>();
+	private quickCalcHistory: string[] = [];
 	private acadRecBadge: HTMLElement | undefined;
 	private acadViewCubeEl: HTMLElement | undefined;
 	private acadNavBarEl: HTMLElement | undefined;
@@ -576,16 +581,22 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		const menuBtn = append(vp, $<HTMLButtonElement>('button.acad-vp-btn', { type: 'button', title: localize('acad.vp.menu', "Viewport Controls — Palettes & Tools") }, '[-]'));
 		this._register(addDisposableListener(menuBtn, EventType.CLICK, async () => {
 			const pick = await this.quickInputService.pick([
+				{ label: localize('acad.vp.mProps', "Properties Palette (Ctrl+1)"), id: 'props' },
 				{ label: localize('acad.vp.mLayers', "Layer Properties Manager"), id: 'layers' },
 				{ label: localize('acad.vp.mTools', "Tool & Block Palette"), id: 'tools' },
-				{ label: localize('acad.vp.mProps', "Properties Inspector (Ctrl+1)"), id: 'props' },
+				{ label: localize('acad.vp.mXrefs', "External References (Xref)"), id: 'xrefs' },
+				{ label: localize('acad.vp.mInq', "Inquiry & QuickCalc"), id: 'inquiry' },
+				{ label: localize('acad.vp.mOsnap', "OSNAP Settings"), id: 'osnap' },
 				{ label: localize('acad.vp.mCli', "Toggle Command Line"), id: 'cli' },
 				{ label: localize('acad.vp.mGrid', "Toggle Structural Grid Lines"), id: 'grid' },
 			], { placeHolder: localize('acad.vp.menuPh', "Viewport Controls") });
 			if (!pick) { return; }
-			if (pick.id === 'layers') { this.toggleLayerManagerPalette(); }
+			if (pick.id === 'props') { this.togglePropertiesPalette(); }
+			else if (pick.id === 'layers') { this.toggleLayerManagerPalette(); }
 			else if (pick.id === 'tools') { this.toggleToolPalette(); }
-			else if (pick.id === 'props') { this.focusProperties(); }
+			else if (pick.id === 'xrefs') { this.toggleXrefPalette(); }
+			else if (pick.id === 'inquiry') { this.toggleInquiryPalette(); }
+			else if (pick.id === 'osnap') { void this.openOsnapSettingsDialog(); }
 			else if (pick.id === 'cli') { this.toggleCommandLine(); }
 			else if (pick.id === 'grid') { this.toggleGridLines(); }
 		}));
@@ -659,9 +670,11 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		addNavBtn(Codicon.zoomOut, localize('acad.nav.zoomOut', "Zoom Out (-20%)"), () => this.zoomStep(0.8));
 		addNavBtn(Codicon.screenFull, localize('acad.nav.zoomExtents', "Zoom Extents (Fit 100%)"), () => this.zoomExtentsAndSync());
 		addNavBtn(Codicon.search, localize('acad.nav.zoomWindow', "Zoom Window (ZOOM)"), () => void this.executeCadCommand('zoom'));
+		addNavBtn(Codicon.settings, localize('acad.nav.props', "Properties Palette (Ctrl+1)"), () => this.togglePropertiesPalette());
 		addNavBtn(Codicon.layers, localize('acad.nav.layers', "Layer Properties Manager Palette"), () => this.toggleLayerManagerPalette());
 		addNavBtn(Codicon.tools, localize('acad.nav.tools', "Tool & Block Palette"), () => this.toggleToolPalette());
 		addNavBtn(Codicon.references, localize('acad.nav.xrefs', "External References (Xref) Palette"), () => this.toggleXrefPalette());
+		addNavBtn(Codicon.symbolRuler, localize('acad.nav.inquiry', "Inquiry & QuickCalc Palette"), () => this.toggleInquiryPalette());
 		addNavBtn(Codicon.sparkle, localize('acad.nav.ai', "AI CAD Assistant"), () => void this.commandService.executeCommand('saengine.ai.openChat'));
 
 		// 4. Bottom-left UCS Icon (X / Y Orthogonal Axes)
@@ -673,9 +686,13 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		append(ucs, $('.acad-ucs-x-axis'));
 		append(ucs, $('span.acad-ucs-x-lbl', undefined, 'X'));
 
-		// 5. Dockable Palette Drawer (Layer Properties Manager / Tool & Block Palette)
+		// 5. Dockable Palette Drawer (Properties / Layers / Tools / Xrefs / Inquiry)
 		this.acadPaletteDrawer = append(this.cad, $('.acad-palette-drawer.hidden'));
 		shieldOverlay(this.acadPaletteDrawer);
+
+		// 5b. Floating Quick Properties Popover (shown on selection when QP is enabled)
+		this.acadQuickPropsEl = append(this.cad, $('.acad-quick-props.hidden'));
+		shieldOverlay(this.acadQuickPropsEl);
 
 		// 6. Paper Space Sheet Frame + Interactive Page Setup Bar (shown when Layout1 / Layout2 is active)
 		const paperFrame = append(this.cad, $('.acad-paper-frame'));
@@ -825,6 +842,29 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 			}
 		}));
 
+		let gripsOn = true;
+		const gripsBtn = append(statusRight, $<HTMLButtonElement>('button.acad-status-pill.active', { type: 'button', title: localize('acad.status.grips', "Toggle Multifunctional Object Grips (GRIPS)") }, 'GRIPS'));
+		this._register(addDisposableListener(gripsBtn, EventType.CLICK, () => {
+			gripsOn = !gripsOn;
+			gripsBtn.classList.toggle('active', gripsOn);
+			this.editor?.grips.set({ enabled: gripsOn });
+		}));
+
+		let scOn = true;
+		const scBtn = append(statusRight, $<HTMLButtonElement>('button.acad-status-pill.active', { type: 'button', title: localize('acad.status.sc', "Toggle Selection Cycling (SELECTIONCYCLING)") }, 'SC'));
+		this._register(addDisposableListener(scBtn, EventType.CLICK, () => {
+			scOn = !scOn;
+			scBtn.classList.toggle('active', scOn);
+			this.editor?.setSysVar('SELECTIONCYCLING', scOn ? 2 : 0);
+		}));
+
+		const qpBtn = append(statusRight, $<HTMLButtonElement>('button.acad-status-pill.active', { type: 'button', title: localize('acad.status.qp', "Toggle Floating Quick Properties on Selection (QP)") }, 'QP'));
+		this._register(addDisposableListener(qpBtn, EventType.CLICK, () => {
+			this.quickPropsEnabled = !this.quickPropsEnabled;
+			qpBtn.classList.toggle('active', this.quickPropsEnabled);
+			this.renderQuickProperties();
+		}));
+
 		let lwtOn = false;
 		const lwtBtn = append(statusRight, $<HTMLButtonElement>('button.acad-status-pill', { type: 'button', title: localize('acad.status.lwt', "Toggle Lineweight Display (LWDISPLAY)") }, 'LWT'));
 		this._register(addDisposableListener(lwtBtn, EventType.CLICK, () => {
@@ -832,6 +872,9 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 			lwtBtn.classList.toggle('active', lwtOn);
 			this.editor?.setSysVar('LWDISPLAY', lwtOn ? 1 : 0);
 		}));
+
+		const osnapCfgBtn = append(statusRight, $<HTMLButtonElement>('button.acad-status-pill', { type: 'button', title: localize('acad.status.osnapCfg', "Configure OSNAP Modes (OSNAP)") }, 'OSNAP ⚙'));
+		this._register(addDisposableListener(osnapCfgBtn, EventType.CLICK, () => void this.openOsnapSettingsDialog()));
 
 		const unitsBtn = append(statusRight, $<HTMLButtonElement>('button.acad-status-pill', { type: 'button', title: localize('acad.status.units', "Drawing Units (UNITS)") }, 'mm'));
 		this._register(addDisposableListener(unitsBtn, EventType.CLICK, () => void this.executeCadCommand('UNITS')));
@@ -946,6 +989,15 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		getWindow(this.cad).print();
 	}
 
+	public togglePropertiesPalette(): void {
+		if (this.acadPaletteKind === 'properties') {
+			this.closeAcadPalette();
+			return;
+		}
+		this.acadPaletteKind = 'properties';
+		this.renderAcadPalette();
+	}
+
 	public toggleLayerManagerPalette(): void {
 		if (this.acadPaletteKind === 'layers') {
 			this.closeAcadPalette();
@@ -973,6 +1025,262 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		this.renderAcadPalette();
 	}
 
+	public toggleInquiryPalette(): void {
+		if (this.acadPaletteKind === 'inquiry') {
+			this.closeAcadPalette();
+			return;
+		}
+		this.acadPaletteKind = 'inquiry';
+		this.renderAcadPalette();
+	}
+
+	public async openOsnapSettingsDialog(): Promise<void> {
+		const editor = this.editor;
+		if (!editor) { return; }
+		const cur = editor.drafting.get();
+		const items = OSNAP_ALL_MODES.map(m => ({
+			label: `${m.name} (${m.code})`,
+			mode: m.mode,
+			picked: (cur.osnapModes & m.mode) !== 0,
+		}));
+		const picked = await this.quickInputService.pick(items, {
+			canPickMany: true,
+			placeHolder: localize('acad.osnap.ph', "Select Running Object Snap (OSNAP) Modes"),
+		});
+		if (!picked) { return; }
+		let mask = 0;
+		for (const item of picked) { mask |= item.mode; }
+		editor.drafting.set({ osnap: mask !== 0, osnapModes: mask });
+		this.notificationService.info(localize('acad.osnap.saved', "OSNAP updated ({0} modes active).", picked.length));
+	}
+
+	public restorePreviousSelection(): void {
+		const editor = this.editor;
+		if (!editor) { return; }
+		const prev = editor.selection.previous();
+		if (prev.length === 0) {
+			this.notificationService.info(localize('acad.sel.noPrev', "No previous selection set available."));
+			return;
+		}
+		editor.selection.set(prev);
+	}
+
+	public selectSimilarDrafting(): void {
+		const editor = this.editor;
+		if (!editor) { return; }
+		const selected = editor.selection.get();
+		if (selected.length === 0) {
+			this.notificationService.info(localize('acad.sel.pickFirst', "Select at least one drafting object before running Select Similar."));
+			return;
+		}
+		const props = editor.properties.get(selected);
+		const targetType = props.primaryType;
+		const targetLayer = typeof props.layer === 'string' && props.layer !== 'varies' ? props.layer : undefined;
+		const allHits = editor.pickDraftingWindow([-1e9, -1e9], [1e9, 1e9], 'crossing');
+		const matched: string[] = [];
+		for (const id of allHits) {
+			try {
+				const p = editor.properties.get([id]);
+				if (targetType && p.primaryType !== targetType) { continue; }
+				if (targetLayer && p.layer !== targetLayer) { continue; }
+				matched.push(id);
+			} catch {
+				// skip non-inspectable handles
+			}
+		}
+		if (matched.length > 0) {
+			editor.selection.set(matched);
+			this.notificationService.info(localize('acad.sel.similarCount', "Selected {0} similar object(s).", matched.length));
+		}
+	}
+
+	public async saveLayerStatePrompt(): Promise<void> {
+		const editor = this.editor;
+		if (!editor) { return; }
+		const name = await this.quickInputService.input({
+			prompt: localize('acad.ls.savePrompt', "Save current layer visibility/freeze/lock configuration as:"),
+			placeHolder: 'Architectural-Print',
+		});
+		if (!name || !name.trim()) { return; }
+		const snap = editor.layers.list().map(l => ({ name: l.name, on: l.on, frozen: l.frozen, locked: l.locked }));
+		this.savedLayerStates.set(name.trim(), snap);
+		this.notificationService.info(localize('acad.ls.saved', "Saved Layer State '{0}' ({1} layers).", name.trim(), snap.length));
+		if (this.acadPaletteKind === 'layers') { this.renderAcadPalette(); }
+	}
+
+	public async restoreLayerStatePrompt(): Promise<void> {
+		const editor = this.editor;
+		if (!editor) { return; }
+		if (this.savedLayerStates.size === 0) {
+			this.notificationService.info(localize('acad.ls.none', "No saved Layer States yet. Click 'Save State' first."));
+			return;
+		}
+		const pick = await this.quickInputService.pick(
+			[...this.savedLayerStates.keys()].map(label => ({ label })),
+			{ placeHolder: localize('acad.ls.restorePh', "Restore saved Layer State") },
+		);
+		if (!pick) { return; }
+		const snap = this.savedLayerStates.get(pick.label);
+		if (!snap) { return; }
+		for (const s of snap) {
+			try { editor.layers.set(s.name, { on: s.on, frozen: s.frozen, locked: s.locked }); } catch { /* deleted layer */ }
+		}
+		this.notificationService.info(localize('acad.ls.restored', "Restored Layer State '{0}'.", pick.label));
+		if (this.acadPaletteKind === 'layers') { this.renderAcadPalette(); }
+	}
+
+	private evalQuickCalc(expr: string): number {
+		const src = expr.trim().replace(/\bpi\b/gi, String(Math.PI)).replace(/\be\b/g, String(Math.E));
+		let pos = 0;
+		const peek = () => { while (pos < src.length && /\s/.test(src[pos])) { pos++; } return src[pos] ?? ''; };
+		const parseExpr = (): number => {
+			let val = parseTerm();
+			while (peek() === '+' || peek() === '-') {
+				const op = src[pos++];
+				const rhs = parseTerm();
+				val = op === '+' ? val + rhs : val - rhs;
+			}
+			return val;
+		};
+		const parseTerm = (): number => {
+			let val = parsePower();
+			while (peek() === '*' || peek() === '/') {
+				const op = src[pos++];
+				const rhs = parsePower();
+				val = op === '*' ? val * rhs : val / rhs;
+			}
+			return val;
+		};
+		const parsePower = (): number => {
+			let base = parseUnary();
+			if (peek() === '^') { pos++; base = Math.pow(base, parsePower()); }
+			return base;
+		};
+		const parseUnary = (): number => {
+			if (peek() === '-') { pos++; return -parseUnary(); }
+			if (peek() === '+') { pos++; return parseUnary(); }
+			return parseAtom();
+		};
+		const parseAtom = (): number => {
+			const ch = peek();
+			if (ch === '(') {
+				pos++;
+				const v = parseExpr();
+				if (peek() === ')') { pos++; }
+				return v;
+			}
+			const fnMatch = /^[a-zA-Z_]+/.exec(src.slice(pos));
+			if (fnMatch) {
+				const fn = fnMatch[0].toLowerCase();
+				pos += fn.length;
+				if (peek() === '(') {
+					pos++;
+					const arg = parseExpr();
+					if (peek() === ')') { pos++; }
+					switch (fn) {
+						case 'sin': return Math.sin(arg * Math.PI / 180);
+						case 'cos': return Math.cos(arg * Math.PI / 180);
+						case 'tan': return Math.tan(arg * Math.PI / 180);
+						case 'sqrt': return Math.sqrt(arg);
+						case 'abs': return Math.abs(arg);
+						case 'log': return Math.log10(arg);
+						case 'ln': return Math.log(arg);
+						case 'round': return Math.round(arg);
+						default: return NaN;
+					}
+				}
+				return NaN;
+			}
+			const numMatch = /^[0-9]*\.?[0-9]+/.exec(src.slice(pos));
+			if (numMatch) {
+				pos += numMatch[0].length;
+				return parseFloat(numMatch[0]);
+			}
+			return NaN;
+		};
+		const out = parseExpr();
+		return pos < src.length && peek() !== '' ? NaN : out;
+	}
+
+	private renderQuickProperties(): void {
+		const el = this.acadQuickPropsEl;
+		if (!el) { return; }
+		this.acadQuickPropsDisposables.clear();
+		clearNode(el);
+		const editor = this.editor;
+		const ids = editor?.selection.get() ?? [];
+		if (!this.quickPropsEnabled || !editor || ids.length === 0) {
+			el.classList.add('hidden');
+			return;
+		}
+		let props;
+		try { props = editor.properties.get(ids); } catch { el.classList.add('hidden'); return; }
+		el.classList.remove('hidden');
+
+		const hdr = append(el, $('.acad-qp-hdr'));
+		const label = ids.length === 1
+			? `${props.primaryType ?? 'Object'}`
+			: `${ids.length} ${props.primaryType ?? 'Objects'}`;
+		append(hdr, $('span.acad-qp-title', undefined, label));
+		const moreBtn = append(hdr, $<HTMLButtonElement>('button.acad-qp-link', { type: 'button', title: localize('acad.qp.full', "Open Full Properties Palette") }, 'All ↗'));
+		this.acadQuickPropsDisposables.add(addDisposableListener(moreBtn, EventType.CLICK, () => {
+			this.acadPaletteKind = 'properties';
+			this.renderAcadPalette();
+		}));
+		const closeBtn = append(hdr, $<HTMLButtonElement>('button.acad-pal-close', { type: 'button', title: localize('acad.qp.hide', "Hide Quick Properties") }, '×'));
+		this.acadQuickPropsDisposables.add(addDisposableListener(closeBtn, EventType.CLICK, () => el.classList.add('hidden')));
+
+		const layerRow = append(el, $('.acad-qp-row'));
+		append(layerRow, $('span.acad-qp-lbl', undefined, 'Layer'));
+		const layerSel = append(layerRow, $<HTMLSelectElement>('select.acad-qp-sel'));
+		if (props.layer === 'varies') { append(layerSel, $('option', { value: '' }, '*VARIES*')); }
+		for (const l of editor.layers.list().filter(x => !x.generated && !x.name.toUpperCase().startsWith('SAENGINE-'))) {
+			const opt = append(layerSel, $('option', { value: l.name }, l.name));
+			if (l.name === props.layer) { opt.setAttribute('selected', 'selected'); }
+		}
+		if (typeof props.layer === 'string' && props.layer !== 'varies') { layerSel.value = props.layer; }
+		this.acadQuickPropsDisposables.add(addDisposableListener(layerSel, EventType.CHANGE, () => {
+			if (layerSel.value) { editor.properties.set(ids, { layer: layerSel.value }); }
+		}));
+
+		const colRow = append(el, $('.acad-qp-row'));
+		append(colRow, $('span.acad-qp-lbl', undefined, 'Color'));
+		const colSel = append(colRow, $<HTMLSelectElement>('select.acad-qp-sel'));
+		if (props.color === 'varies') { append(colSel, $('option', { value: '' }, '*VARIES*')); }
+		append(colSel, $('option', { value: 'ByLayer' }, 'ByLayer'));
+		append(colSel, $('option', { value: 'ByBlock' }, 'ByBlock'));
+		for (let i = 0; i < 7; i++) {
+			const std = STANDARD_COLORS[i];
+			append(colSel, $('option', { value: String(std.value) }, `${std.value} - ${std.name}`));
+		}
+		colSel.value = props.color === 'varies' ? '' : typeof props.color === 'number' ? String(props.color) : typeof props.color === 'string' ? props.color : 'ByLayer';
+		this.acadQuickPropsDisposables.add(addDisposableListener(colSel, EventType.CHANGE, () => {
+			if (!colSel.value) { return; }
+			const v = colSel.value === 'ByLayer' || colSel.value === 'ByBlock' ? colSel.value : Number(colSel.value);
+			editor.properties.set(ids, { color: v });
+		}));
+
+		const ltRow = append(el, $('.acad-qp-row'));
+		append(ltRow, $('span.acad-qp-lbl', undefined, 'Linetype'));
+		const ltSel = append(ltRow, $<HTMLSelectElement>('select.acad-qp-sel'));
+		if (props.linetype === 'varies') { append(ltSel, $('option', { value: '' }, '*VARIES*')); }
+		for (const lt of ['ByLayer', 'ByBlock', ...STANDARD_LINETYPES]) {
+			append(ltSel, $('option', { value: lt }, lt));
+		}
+		ltSel.value = typeof props.linetype === 'string' && props.linetype !== 'varies' ? props.linetype : '';
+		this.acadQuickPropsDisposables.add(addDisposableListener(ltSel, EventType.CHANGE, () => {
+			if (ltSel.value) { editor.properties.set(ids, { linetype: ltSel.value }); }
+		}));
+
+		const acts = append(el, $('.acad-qp-acts'));
+		const simBtn = append(acts, $<HTMLButtonElement>('button.acad-qp-act', { type: 'button' }, 'Similar'));
+		this.acadQuickPropsDisposables.add(addDisposableListener(simBtn, EventType.CLICK, () => this.selectSimilarDrafting()));
+		const isoBtn = append(acts, $<HTMLButtonElement>('button.acad-qp-act', { type: 'button' }, 'Isolate'));
+		this.acadQuickPropsDisposables.add(addDisposableListener(isoBtn, EventType.CLICK, () => void this.executeCadCommand('LAYISO')));
+		const delBtn = append(acts, $<HTMLButtonElement>('button.acad-qp-act.danger', { type: 'button' }, 'Erase'));
+		this.acadQuickPropsDisposables.add(addDisposableListener(delBtn, EventType.CLICK, () => editor.eraseEntities(ids)));
+	}
+
 	private closeAcadPalette(): void {
 		this.acadPaletteKind = undefined;
 		this.acadPaletteDisposables.clear();
@@ -990,20 +1298,24 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		drawer.classList.remove('hidden');
 
 		const hdr = append(drawer, $('.acad-pal-hdr'));
-		const titleText = this.acadPaletteKind === 'layers'
-			? localize('acad.pal.layersTitle', "Layer Properties Manager")
-			: this.acadPaletteKind === 'xrefs'
-				? localize('acad.pal.xrefTitle', "External References (Xref)")
-				: localize('acad.pal.toolsTitle', "Tool & Block Palette");
-		append(hdr, $('span.acad-pal-title', undefined, titleText));
+		const titleMap: Record<NonNullable<typeof this.acadPaletteKind>, string> = {
+			properties: localize('acad.pal.propsTitle', "Properties Palette"),
+			layers: localize('acad.pal.layersTitle', "Layer Properties Manager"),
+			tools: localize('acad.pal.toolsTitle', "Tool & Block Palette"),
+			xrefs: localize('acad.pal.xrefTitle', "External References (Xref)"),
+			inquiry: localize('acad.pal.inqTitle', "Inquiry & QuickCalc"),
+		};
+		append(hdr, $('span.acad-pal-title', undefined, titleMap[this.acadPaletteKind]));
 		const closeBtn = append(hdr, $<HTMLButtonElement>('button.acad-pal-close', { type: 'button', title: localize('acad.pal.close', "Close Palette") }, '×'));
 		this.acadPaletteDisposables.add(addDisposableListener(closeBtn, EventType.CLICK, () => this.closeAcadPalette()));
 
 		const tabs = append(drawer, $('.acad-pal-tabs'));
 		for (const t of [
+			{ id: 'properties' as const, label: localize('acad.pal.tabProps', "Props") },
 			{ id: 'layers' as const, label: localize('acad.pal.tabLayers', "Layers") },
 			{ id: 'tools' as const, label: localize('acad.pal.tabTools', "Tools") },
 			{ id: 'xrefs' as const, label: localize('acad.pal.tabXrefs', "Xrefs") },
+			{ id: 'inquiry' as const, label: localize('acad.pal.tabInq', "Inquiry") },
 		]) {
 			const tb = append(tabs, $<HTMLButtonElement>('button.acad-pal-tab', { type: 'button' }, t.label));
 			tb.classList.toggle('active', this.acadPaletteKind === t.id);
@@ -1014,26 +1326,132 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		}
 
 		const body = append(drawer, $('.acad-pal-body'));
+		const addToolBtn = (parent: HTMLElement, label: string, fn: () => void) => {
+			const b = append(parent, $<HTMLButtonElement>('button.acad-pal-tool-btn', { type: 'button' }, label));
+			this.acadPaletteDisposables.add(addDisposableListener(b, EventType.CLICK, fn));
+		};
+
+		if (this.acadPaletteKind === 'properties') {
+			const editor = this.editor;
+			if (!editor) {
+				append(body, $('.acad-pal-empty', undefined, localize('acad.pal.noEditor', "CAD drawing is loading...")));
+				return;
+			}
+			const draftIds = editor.selection.get();
+			if (draftIds.length > 0) {
+				const propsHost = append(body, $('.acad-pal-props-host'));
+				this.draftProperties.render(propsHost, this.acadPaletteDisposables, editor, draftIds);
+				append(body, $('.acad-pal-sec-title', undefined, localize('acad.props.selActs', "Selection Actions")));
+				const actGrid = append(body, $('.acad-pal-tool-grid'));
+				addToolBtn(actGrid, localize('acad.props.sim', "Select Similar"), () => this.selectSimilarDrafting());
+				addToolBtn(actGrid, localize('acad.props.match', "Match Props"), () => void this.executeCadCommand('MATCHPROP'));
+				addToolBtn(actGrid, localize('acad.props.iso', "Isolate Layer"), () => void this.executeCadCommand('LAYISO'));
+				addToolBtn(actGrid, localize('acad.props.erase', "Erase Selected"), () => editor.eraseEntities(draftIds));
+				return;
+			}
+			append(body, $('.acad-pal-sec-title', undefined, localize('acad.props.noSel', "No Selection — Drawing Defaults")));
+			const curLayer = editor.layers.current();
+			const gripCfg = editor.grips.get();
+			const draftCfg = editor.drafting.get();
+			const addKv = (k: string, v: string) => {
+				const r = append(body, $('.acad-kv-row'));
+				append(r, $('span.acad-kv-k', undefined, k));
+				append(r, $('span.acad-kv-v', undefined, v));
+			};
+			addKv('Current Layer', curLayer);
+			addKv('Total Layers', String(editor.layers.list().length));
+			addKv('Object Grips', gripCfg.enabled ? `ON (size ${gripCfg.size})` : 'OFF');
+			addKv('OSNAP / Polar', `${draftCfg.osnap ? 'ON' : 'OFF'} · ${draftCfg.polarAngle}°`);
+			addKv('Dim Scale', `1:${editor.getSysVar('DIMSCALE') || 100}`);
+			addKv('Active Layout', this.activeLayoutName);
+
+			append(body, $('.acad-pal-sec-title', undefined, localize('acad.props.selTools', "Selection & Precision")));
+			const selGrid = append(body, $('.acad-pal-tool-grid'));
+			addToolBtn(selGrid, 'Quick Select', () => void this.executeCadCommand('QSELECT'));
+			addToolBtn(selGrid, 'Previous Sel', () => this.restorePreviousSelection());
+			addToolBtn(selGrid, 'OSNAP Modes', () => void this.openOsnapSettingsDialog());
+			addToolBtn(selGrid, 'Units (UNITS)', () => void this.executeCadCommand('UNITS'));
+
+			append(body, $('.acad-pal-sec-title', undefined, localize('acad.props.styleMgrs', "Style & Standards Managers")));
+			const mgrGrid = append(body, $('.acad-pal-tool-grid'));
+			addToolBtn(mgrGrid, 'Linetypes', () => void this.executeCadCommand('LINETYPE'));
+			addToolBtn(mgrGrid, 'Text Style', () => void this.executeCadCommand('STYLE'));
+			addToolBtn(mgrGrid, 'Dim Style', () => void this.executeCadCommand('DIMSTYLE'));
+			addToolBtn(mgrGrid, 'Leader Style', () => void this.executeCadCommand('MLEADERSTYLE'));
+			addToolBtn(mgrGrid, 'Table Style', () => void this.executeCadCommand('TABLESTYLE'));
+			addToolBtn(mgrGrid, 'LT Scale', () => void this.executeCadCommand('LTSCALE'));
+			return;
+		}
+
+		if (this.acadPaletteKind === 'inquiry') {
+			append(body, $('.acad-pal-sec-title', undefined, localize('acad.inq.tools', "Measurement & Inquiry")));
+			const inqGrid = append(body, $('.acad-pal-tool-grid'));
+			addToolBtn(inqGrid, 'Distance (DI)', () => void this.executeCadCommand('DIST'));
+			addToolBtn(inqGrid, 'Area (AA)', () => void this.executeCadCommand('AREA'));
+			addToolBtn(inqGrid, 'Measure Geom', () => void this.executeCadCommand('MEASUREGEOM'));
+			addToolBtn(inqGrid, 'ID Point (ID)', () => void this.executeCadCommand('ID'));
+			addToolBtn(inqGrid, 'List (LI)', () => void this.executeCadCommand('LIST'));
+			addToolBtn(inqGrid, 'Mass Props', () => void this.executeCadCommand('MASSPROP'));
+
+			append(body, $('.acad-pal-sec-title', undefined, localize('acad.inq.stats', "Drawing Statistics")));
+			const editor = this.editor;
+			if (editor) {
+				const csv = editor.dataExtraction();
+				const rows = csv.split(/\r?\n/).filter(Boolean).slice(1);
+				const counts = new Map<string, number>();
+				for (const row of rows) {
+					const t = row.split(',')[0]?.replace(/^"|"$/g, '') || 'Entity';
+					counts.set(t, (counts.get(t) ?? 0) + 1);
+				}
+				const totalRow = append(body, $('.acad-kv-row'));
+				append(totalRow, $('span.acad-kv-k', undefined, 'Drafting Entities'));
+				append(totalRow, $('span.acad-kv-v', undefined, String(rows.length)));
+				for (const [k, v] of [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6)) {
+					const r = append(body, $('.acad-kv-row'));
+					append(r, $('span.acad-kv-k', undefined, k));
+					append(r, $('span.acad-kv-v', undefined, String(v)));
+				}
+			}
+
+			append(body, $('.acad-pal-sec-title', undefined, localize('acad.inq.calc', "QuickCalc (Engineering)")));
+			const calcRow = append(body, $('.acad-pal-bar'));
+			const calcIn = append(calcRow, $<HTMLInputElement>('input.acad-pal-search', { type: 'text', placeholder: 'e.g. 3200/12 + sin(30)*500' }));
+			const calcBtn = append(calcRow, $<HTMLButtonElement>('button.acad-pal-btn', { type: 'button' }, '='));
+			const calcOut = append(body, $('.acad-calc-out', undefined, this.quickCalcHistory[0] ?? 'Supports +, -, *, /, ^, (), sin/cos/tan(deg), sqrt, pi'));
+			const runCalc = () => {
+				const val = this.evalQuickCalc(calcIn.value);
+				const res = Number.isFinite(val) ? `${calcIn.value.trim()} = ${Math.round(val * 10000) / 10000}` : 'Invalid expression';
+				this.quickCalcHistory.unshift(res);
+				if (this.quickCalcHistory.length > 5) { this.quickCalcHistory.pop(); }
+				calcOut.textContent = res;
+			};
+			this.acadPaletteDisposables.add(addDisposableListener(calcBtn, EventType.CLICK, runCalc));
+			this.acadPaletteDisposables.add(addDisposableListener(calcIn, EventType.KEY_DOWN, (e: KeyboardEvent) => {
+				e.stopPropagation();
+				if (e.key === 'Enter') { runCalc(); }
+			}));
+			const convGrid = append(body, $('.acad-pal-tool-grid'));
+			addToolBtn(convGrid, 'mm → m (÷1000)', () => { const v = this.evalQuickCalc(calcIn.value); if (Number.isFinite(v)) { calcIn.value = String(v / 1000); runCalc(); } });
+			addToolBtn(convGrid, 'ft → mm (×304.8)', () => { const v = this.evalQuickCalc(calcIn.value); if (Number.isFinite(v)) { calcIn.value = String(v * 304.8); runCalc(); } });
+			return;
+		}
+
 		if (this.acadPaletteKind === 'xrefs') {
 			append(body, $('.acad-pal-sec-title', undefined, localize('acad.xref.attachSec', "Attach Reference")));
 			const attachGrid = append(body, $('.acad-pal-tool-grid'));
-			const addXBtn = (parent: HTMLElement, label: string, fn: () => void) => {
-				const b = append(parent, $<HTMLButtonElement>('button.acad-pal-tool-btn', { type: 'button' }, label));
-				this.acadPaletteDisposables.add(addDisposableListener(b, EventType.CLICK, fn));
-			};
-			addXBtn(attachGrid, localize('acad.xref.dxf', "Attach DWG/DXF"), () => void this.executeCadCommand('XREF'));
-			addXBtn(attachGrid, localize('acad.xref.pdf', "Attach PDF / Image"), () => void this.attachUnderlayFile());
-			addXBtn(attachGrid, localize('acad.xref.pc', "Attach Point Cloud"), () => void this.attachPointCloudFile());
-			addXBtn(attachGrid, localize('acad.xref.clip', "Clip Xref (XCLIP)"), () => void this.executeCadCommand('XCLIP'));
+			addToolBtn(attachGrid, localize('acad.xref.dxf', "Attach DWG/DXF"), () => void this.executeCadCommand('XREF'));
+			addToolBtn(attachGrid, localize('acad.xref.pdf', "Attach PDF / Image"), () => void this.attachUnderlayFile());
+			addToolBtn(attachGrid, localize('acad.xref.pc', "Attach Point Cloud"), () => void this.attachPointCloudFile());
+			addToolBtn(attachGrid, localize('acad.xref.clip', "Clip Xref (XCLIP)"), () => void this.executeCadCommand('XCLIP'));
 
 			append(body, $('.acad-pal-sec-title', undefined, localize('acad.xref.manageSec', "Underlay & Reference Controls")));
 			const mgrGrid = append(body, $('.acad-pal-tool-grid'));
-			addXBtn(mgrGrid, localize('acad.xref.vis', "Show / Hide"), () => this.toggleUnderlayVisibility());
-			addXBtn(mgrGrid, localize('acad.xref.lock', "Lock / Unlock"), () => this.toggleUnderlayLocked());
-			addXBtn(mgrGrid, localize('acad.xref.cal', "Calibrate Scale"), () => this.beginUnderlayPick('calibrate'));
-			addXBtn(mgrGrid, localize('acad.xref.align', "Align to Plan"), () => this.beginUnderlayPick('align'));
-			addXBtn(mgrGrid, localize('acad.xref.page', "Select PDF Page"), () => void this.selectUnderlayPage());
-			addXBtn(mgrGrid, localize('acad.xref.rem', "Remove Underlay"), () => this.removeUnderlayFile());
+			addToolBtn(mgrGrid, localize('acad.xref.vis', "Show / Hide"), () => this.toggleUnderlayVisibility());
+			addToolBtn(mgrGrid, localize('acad.xref.lock', "Lock / Unlock"), () => this.toggleUnderlayLocked());
+			addToolBtn(mgrGrid, localize('acad.xref.cal', "Calibrate Scale"), () => this.beginUnderlayPick('calibrate'));
+			addToolBtn(mgrGrid, localize('acad.xref.align', "Align to Plan"), () => this.beginUnderlayPick('align'));
+			addToolBtn(mgrGrid, localize('acad.xref.page', "Select PDF Page"), () => void this.selectUnderlayPage());
+			addToolBtn(mgrGrid, localize('acad.xref.rem', "Remove Underlay"), () => this.removeUnderlayFile());
 			return;
 		}
 		if (this.acadPaletteKind === 'layers') {
@@ -1054,6 +1472,9 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 					this.renderAcadPalette(filterText);
 				}
 			}));
+			const lsBar = append(body, $('.acad-pal-tool-grid'));
+			addToolBtn(lsBar, localize('acad.ls.saveBtn', "Save Layer State"), () => void this.saveLayerStatePrompt());
+			addToolBtn(lsBar, localize('acad.ls.restBtn', "Restore State ({0})", this.savedLayerStates.size), () => void this.restoreLayerStatePrompt());
 
 			const isLight = isLightCanvas(this.themeService.getColorTheme());
 			const q = filterText.trim().toLowerCase();
@@ -1229,9 +1650,17 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 				(this.input as FloorPlanEditorInput).setDraftingDirty(this.currentDraftingStory, true);
 			}
 			this.renderProperties();
+			this.renderQuickProperties();
+			if (this.acadPaletteKind === 'properties' || this.acadPaletteKind === 'inquiry') {
+				this.renderAcadPalette();
+			}
 		})));
 		this.inputDisposables.add(toDisposable(editor.selection.onDidChangeSelection(() => {
 			this.renderProperties();
+			this.renderQuickProperties();
+			if (this.acadPaletteKind === 'properties') {
+				this.renderAcadPalette();
+			}
 		})));
 
 		this.fitPending = true;

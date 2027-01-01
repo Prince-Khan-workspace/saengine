@@ -12,11 +12,20 @@
 
 | Workspace / App | Target Standard | Primary Responsibility |
 | :--- | :--- | :--- |
-| **Floor Plan — `Plan` (Draft CAD)** | **AutoCAD** | Genuine general-purpose 2D/3D drafting, layers, blocks, Xrefs, parametrics, annotation, Paper Space layouts, and structural plan framing. |
-| **Floor Plan — `Architecture`** | **AutoCAD Architecture (ACA)** | Architectural-only AEC objects (walls, auto-cutting doors, windows, door/window assemblies, curtain walls, roofs, roof slabs, stairs, railings, spaces, zones, ceiling grids, mass elements, sections/elevations, AEC dimensions, style/display managers, renovation mode). |
-| **Dedicated BIM App (`BIM`)** | **Revit / BIM** | Building Setup datums, Members Table / Schedules, Floor Openings, Multi-story BIM coordination, Property Set schedules, and BIM-wide model management. |
-| **Soil Test / Site & Terrain App** | **Site & Geodetic** | Geographic positioning (WGS84), Coordinates & CRS, True North, Terrain & Contours, Survey Points, Site Boundaries (`01 Soil Report/soil.json`), Geodetic Offset, and GIS Export. |
+| **Floor Plan — `Plan` (2D Draft CAD)** | **AutoCAD (2D)** | Genuine general-purpose **2D Draft CAD**, layers, blocks, Xrefs, parametrics, annotation, Paper Space layouts, and structural plan framing. *(Scoped strictly as 2D Draft CAD until a dedicated 3D CAD solid/surface kernel is integrated.)* |
+| **Floor Plan — `Architecture`** | **AutoCAD Architecture (ACA)** | Architectural-only AEC authoring objects (walls, auto-cutting doors, windows, door/window assemblies, curtain walls, roofs, roof slabs, stairs, railings, spaces, zones, ceiling grids, mass elements, sections/elevations, AEC dimensions, style/display managers, renovation mode). |
+| **Dedicated BIM App (`BIM`)** | **Revit / BIM** | Authoritative shared semantic building model (`saengine.bim/1`), Building Setup datums, Members Table / integrated multi-discipline schedules, Floor Openings, Multi-story BIM coordination, and IFC4 import/export. |
+| **Project Site & Soil Test App** | **Site & Geodetic** | Project-level `site.json` (`saengine.site/1`) owns WGS84 origin, CRS/EPSG, True North, Project North offset, site boundaries, and terrain datum. Soil Test (`01 Soil Report/soil.json`), Floor Plan, and BIM all consume `site.json` (with read fallback to `soil.json` for legacy projects). |
 | **Home Hub** | **Workspace / Git** | Project collaboration, Live Share sessions, Git repository management, branch syncing, and cloud/GitHub publishing. |
+
+### `Architecture / Base` vs. Dedicated `BIM` Boundary
+
+| `Architecture / Base` (AEC CAD Authoring) | Dedicated `BIM` (Authoritative Building Model) |
+| :--- | :--- |
+| Architectural CAD objects (walls, doors, windows, roofs, stairs) | Authoritative shared semantic building object graph (`saengine.bim/1`) |
+| Architectural styles & display configurations | Shared cross-discipline BIM object schemas & persistent IDs |
+| Basic architectural property sets & local room/door/window schedules | Centralized integrated structural / architectural / MEP schedules |
+| Architectural visualization & renovation display phases | Coordinated multi-discipline model, clash checks, and IFC4 exchange |
 
 ---
 
@@ -51,18 +60,18 @@ The following features are explicitly moved out of the Floor Plan CAD / Site wor
 ### C. From Site & Terrain / Building Setup → `BIM → Floor Modelling`
 7. **Floor Openings**:
    - Shaft openings, stair openings, and slab cutouts moved out of Grids & Stories / Site & Terrain into **Floor Modelling** (`BIM → Floor Modelling` / `Plan → Structure` / `Architecture → Build`).
+8. **Raster-to-BIM Conversion Boundary**:
+   - `Raster` tools own underlay attachment, calibration, alignment, clipping, image adjustment, and 2D tracing.
+   - Converting traced geometry into semantic structural/architectural Beams, Walls, or Slabs is a **BIM Import/Conversion** operation owned by the BIM model layer (with optional convenience shortcuts retained in Raster Tools).
 
 ---
 
-## 3. Features Kept Strictly in Soil Test / Site & Terrain
+## 3. Project-Level Site & Georeferencing (`site.json`)
 
-Because **Site Position** is already defined in the **Soil Test app** (`01 Soil Report/soil.json`), the following are NOT duplicated inside `Grids & Stories` or `BIM → Building Setup`:
-- **Site Position** (WGS84 Lat/Long origin)
-- **Coordinates & CRS** (geodetic projection & local `(0, 0)` transform metadata)
-- **True North**
-- **Terrain & Contours**, **Survey Points**, **Site Boundaries**, **Geodetic Offset**, **GIS Export**
-
-Floor Plan consumes the Soil site boundary as a read-only local-coordinate reference polygon (`C-SITE` layer) with optional `SITE-LOCK` constraint.
+Project georeferencing is owned at the project level (`site.json`, schema `saengine.site/1`) rather than by the geotechnical report:
+- **Project Site (`site.json`)**: WGS84 Lat/Long origin, CRS/EPSG projection, True North, Project North offset, site boundary polygon, and survey elevation datum.
+- **Geotechnical Investigation (`01 Soil Report/soil.json`)**: Boreholes, soil strata, groundwater table, lab tests, and SPT results — references `site.json` (legacy projects without `site.json` gracefully fall back to `soil.json`).
+- **Floor Plan (`Plan`)**: Consumes the project site boundary as a read-only local-coordinate reference polygon (`C-SITE` layer) with optional `SITE-LOCK` constraint; `Location` / `Set Location` is not duplicated in the 2D Draft CAD ribbon.
 
 ---
 
