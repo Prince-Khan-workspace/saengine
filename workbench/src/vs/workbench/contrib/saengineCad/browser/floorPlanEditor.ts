@@ -560,8 +560,16 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 
 	/** Mounts AutoCAD-standard Viewport Controls, ViewCube, Nav Bar, UCS Icon, Paper Space Layout Manager, and Dockable Palettes. */
 	private mountAutoCadChrome(): void {
+		// Prevent mouse/pointer/wheel events on HUD overlays from bubbling into the underlying CAD canvas.
+		const shieldOverlay = (el: HTMLElement) => {
+			for (const ev of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'wheel', 'contextmenu']) {
+				this._register(addDisposableListener(el, ev, e => e.stopPropagation()));
+			}
+		};
+
 		// 1. Top-left Viewport Controls: [-][Top][2D Wireframe]
 		const vp = append(this.cad, $('.acad-viewport-controls'));
+		shieldOverlay(vp);
 		const menuBtn = append(vp, $<HTMLButtonElement>('button.acad-vp-btn', { type: 'button', title: localize('acad.vp.menu', "Viewport Controls — Palettes & Tools") }, '[-]'));
 		this._register(addDisposableListener(menuBtn, EventType.CLICK, async () => {
 			const pick = await this.quickInputService.pick([
@@ -582,12 +590,16 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		const viewBtn = append(vp, $<HTMLButtonElement>('button.acad-vp-btn', { type: 'button', title: localize('acad.vp.top', "Plan View Controls") }, '[Top]'));
 		this._register(addDisposableListener(viewBtn, EventType.CLICK, async () => {
 			const pick = await this.quickInputService.pick([
-				{ label: localize('acad.vp.ze', "Zoom Extents (ZE)"), cmd: 'ZOOM E' },
-				{ label: localize('acad.vp.zw', "Zoom Window (ZW)"), cmd: 'ZOOM W' },
-				{ label: localize('acad.vp.pan', "Pan (PAN)"), cmd: 'PAN' },
-				{ label: localize('acad.vp.regen', "Regenerate Drawing (REGEN)"), cmd: 'REGEN' },
+				{ label: localize('acad.vp.ze', "Zoom Extents (Fit All)"), id: 'extents' },
+				{ label: localize('acad.vp.zw', "Zoom Window (ZOOM)"), id: 'zoom' },
+				{ label: localize('acad.vp.pan', "Pan (PAN)"), id: 'pan' },
+				{ label: localize('acad.vp.regen', "Regenerate Drawing (REGEN)"), id: 'regen' },
 			], { placeHolder: localize('acad.vp.viewPh', "Select View Action") });
-			if (pick) { void this.executeCadCommand(pick.cmd); }
+			if (!pick) { return; }
+			if (pick.id === 'extents') { this.editor?.zoomExtents(); }
+			else if (pick.id === 'zoom') { void this.executeCadCommand('zoom'); }
+			else if (pick.id === 'pan') { void this.executeCadCommand('pan'); }
+			else if (pick.id === 'regen') { void this.executeCadCommand('REGEN'); }
 		}));
 
 		const visualModes: readonly ('wireframe' | 'monochrome' | 'contrast')[] = ['wireframe', 'monochrome', 'contrast'];
@@ -603,25 +615,31 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 
 		// 2. Top-right ViewCube (N/S/E/W + TOP)
 		const vc = append(this.cad, $('.acad-viewcube'));
+		shieldOverlay(vc);
 		this.acadViewCubeEl = vc;
 		append(vc, $('span.acad-vc-cardinal.acad-vc-n', undefined, 'N'));
 		append(vc, $('span.acad-vc-cardinal.acad-vc-s', undefined, 'S'));
 		append(vc, $('span.acad-vc-cardinal.acad-vc-w', undefined, 'W'));
 		append(vc, $('span.acad-vc-cardinal.acad-vc-e', undefined, 'E'));
 		const topFace = append(vc, $<HTMLButtonElement>('button.acad-vc-face', { type: 'button', title: localize('acad.vc.reset', "Reset to Top Plan View (Zoom Extents)") }, 'TOP'));
-		this._register(addDisposableListener(topFace, EventType.CLICK, () => void this.executeCadCommand('ZOOM E')));
+		this._register(addDisposableListener(topFace, EventType.CLICK, () => { this.editor?.zoomExtents(); }));
 
 		// 3. Vertical Navigation Bar (Pan, Zoom Extents, Zoom Window, Layer Properties Manager, Tool & Block Palette)
 		const nav = append(this.cad, $('.acad-navbar'));
+		shieldOverlay(nav);
 		this.acadNavBarEl = nav;
 		const addNavBtn = (icon: ThemeIcon, tip: string, onClick: () => void) => {
 			const btn = append(nav, $<HTMLButtonElement>('button.acad-nav-btn', { type: 'button', title: tip }));
 			append(btn, $(`span${ThemeIcon.asCSSSelector(icon)}`));
-			this._register(addDisposableListener(btn, EventType.CLICK, onClick));
+			this._register(addDisposableListener(btn, EventType.CLICK, e => {
+				e.preventDefault();
+				e.stopPropagation();
+				onClick();
+			}));
 		};
-		addNavBtn(Codicon.move, localize('acad.nav.pan', "Pan (PAN)"), () => void this.executeCadCommand('PAN'));
-		addNavBtn(Codicon.screenFull, localize('acad.nav.zoomExtents', "Zoom Extents (ZE)"), () => void this.executeCadCommand('ZOOM E'));
-		addNavBtn(Codicon.zoomIn, localize('acad.nav.zoomWindow', "Zoom Window (ZW)"), () => void this.executeCadCommand('ZOOM W'));
+		addNavBtn(Codicon.move, localize('acad.nav.pan', "Pan (PAN)"), () => void this.executeCadCommand('pan'));
+		addNavBtn(Codicon.screenFull, localize('acad.nav.zoomExtents', "Zoom Extents (Fit All)"), () => { this.editor?.zoomExtents(); });
+		addNavBtn(Codicon.zoomIn, localize('acad.nav.zoomWindow', "Zoom Window (ZOOM)"), () => void this.executeCadCommand('zoom'));
 		addNavBtn(Codicon.layers, localize('acad.nav.layers', "Layer Properties Manager Palette"), () => this.toggleLayerManagerPalette());
 		addNavBtn(Codicon.tools, localize('acad.nav.tools', "Tool & Block Palette"), () => this.toggleToolPalette());
 
@@ -636,10 +654,12 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 
 		// 5. Dockable Palette Drawer (Layer Properties Manager / Tool & Block Palette)
 		this.acadPaletteDrawer = append(this.cad, $('.acad-palette-drawer.hidden'));
+		shieldOverlay(this.acadPaletteDrawer);
 
 		// 6. Paper Space Sheet Frame + Interactive Page Setup Bar (shown when Layout1 / Layout2 is active)
 		const paperFrame = append(this.cad, $('.acad-paper-frame'));
 		const paperBar = append(paperFrame, $('.acad-paper-bar'));
+		shieldOverlay(paperBar);
 		const sheetSel = append(paperBar, $<HTMLSelectElement>('select.acad-paper-select', { title: localize('acad.ps.sheet', "Paper Size") }));
 		for (const sz of ['ISO A1', 'ISO A2', 'ISO A3', 'ISO A4', 'ARCH D']) {
 			append(sheetSel, $('option', { value: sz }, sz));
@@ -682,7 +702,7 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 			if (cfg) {
 				cfg.scale = scaleSel.value;
 				syncPaperChrome();
-				if (cfg.scale === 'Fit') { void this.executeCadCommand('ZOOM E'); }
+				if (cfg.scale === 'Fit') { this.editor?.zoomExtents(); }
 			}
 		}));
 		this._register(addDisposableListener(lockBtn, EventType.CLICK, () => {
@@ -695,6 +715,7 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 
 		// 7. Bottom Model / Layout1 / Layout2 Strip
 		const strip = append(this.cad, $('.acad-layout-tabs'));
+		shieldOverlay(strip);
 		const layouts = ['Model', 'Layout1', 'Layout2'];
 		const buttons: HTMLButtonElement[] = [];
 
