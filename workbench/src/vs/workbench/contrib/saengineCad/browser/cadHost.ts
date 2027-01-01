@@ -58,7 +58,7 @@ const hosts = new WeakMap<CadEditor, HTMLElement>();
  * panes take it when they show an input and give it back with {@link releaseCadEditor} when they
  * stop; a second pane visible at the same time gets an error.
  */
-export async function acquireCadEditor(container: HTMLElement, options?: { readonly chrome?: CadChrome; readonly background?: number }): Promise<CadEditor> {
+export async function acquireCadEditor(container: HTMLElement, options?: { readonly chrome?: CadChrome; readonly background?: number; readonly readFile?: (path: string) => Promise<string> }): Promise<CadEditor> {
 	await released;
 	const { createCadEditor } = await loadCadModule();
 	// mlightcad leaves its canvas behind when destroyed: give each editor its own element.
@@ -70,6 +70,7 @@ export async function acquireCadEditor(container: HTMLElement, options?: { reado
 			assetBaseUrl: resolveAmdNodeModulePath(PACKAGE, 'dist/assets/'),
 			chrome: options?.chrome,
 			background: options?.background,
+			readFile: options?.readFile,
 		});
 		hosts.set(editor, host);
 		return editor;

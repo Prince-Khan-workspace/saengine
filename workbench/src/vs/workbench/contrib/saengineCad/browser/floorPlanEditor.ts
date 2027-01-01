@@ -548,11 +548,16 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 	private acadQuickPropsDisposables = this._register(new DisposableStore());
 	private quickPropsEnabled = true;
 	private readonly savedLayerStates = new Map<string, ReadonlyArray<{ name: string; on: boolean; frozen: boolean; locked: boolean }>>();
+	private readonly savedNamedViews = new Map<string, { zoomPct: number; layout: string }>();
+	private ucsAngleDeg = 0;
+	private layerFilterMode: 'all' | 'on' | 'frozen' | 'locked' | 'draft' = 'all';
+	private readonly autosaveScheduler = this._register(new RunOnceScheduler(() => void this.writeAutosaveSnapshot(), 15000));
 	private quickCalcHistory: string[] = [];
 	private acadRecBadge: HTMLElement | undefined;
 	private acadViewCubeEl: HTMLElement | undefined;
 	private acadNavBarEl: HTMLElement | undefined;
 	private acadUcsEl: HTMLElement | undefined;
+	private acadWcsPill: HTMLButtonElement | undefined;
 	private acadStyleBtn: HTMLButtonElement | undefined;
 	private acadZoomInput: HTMLInputElement | undefined;
 	private acadSpacePill: HTMLButtonElement | undefined;
@@ -601,18 +606,22 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 			else if (pick.id === 'grid') { this.toggleGridLines(); }
 		}));
 
-		const viewBtn = append(vp, $<HTMLButtonElement>('button.acad-vp-btn', { type: 'button', title: localize('acad.vp.top', "Plan View Controls") }, '[Top]'));
+		const viewBtn = append(vp, $<HTMLButtonElement>('button.acad-vp-btn', { type: 'button', title: localize('acad.vp.top', "Plan & Named View Controls") }, '[Top]'));
 		this._register(addDisposableListener(viewBtn, EventType.CLICK, async () => {
 			const pick = await this.quickInputService.pick([
 				{ label: localize('acad.vp.ze', "Zoom Extents (Fit All)"), id: 'extents' },
 				{ label: localize('acad.vp.zw', "Zoom Window (ZOOM)"), id: 'zoom' },
 				{ label: localize('acad.vp.pan', "Pan (PAN)"), id: 'pan' },
+				{ label: localize('acad.vp.saveView', "Save Named View..."), id: 'saveView' },
+				{ label: localize('acad.vp.restView', "Restore Named View ({0})...", this.savedNamedViews.size), id: 'restView' },
 				{ label: localize('acad.vp.regen', "Regenerate Drawing (REGEN)"), id: 'regen' },
 			], { placeHolder: localize('acad.vp.viewPh', "Select View Action") });
 			if (!pick) { return; }
-			if (pick.id === 'extents') { this.editor?.zoomExtents(); }
+			if (pick.id === 'extents') { this.zoomExtentsAndSync(); }
 			else if (pick.id === 'zoom') { void this.executeCadCommand('zoom'); }
 			else if (pick.id === 'pan') { void this.executeCadCommand('pan'); }
+			else if (pick.id === 'saveView') { void this.saveNamedViewPrompt(); }
+			else if (pick.id === 'restView') { void this.restoreNamedViewPrompt(); }
 			else if (pick.id === 'regen') { void this.executeCadCommand('REGEN'); }
 		}));
 
@@ -638,19 +647,10 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		const topFace = append(vc, $<HTMLButtonElement>('button.acad-vc-face', { type: 'button', title: localize('acad.vc.reset', "Reset to Top Plan View (Zoom Extents)") }, 'TOP'));
 		this._register(addDisposableListener(topFace, EventType.CLICK, () => this.zoomExtentsAndSync()));
 
-		const wcsPill = append(this.cad, $<HTMLButtonElement>('button.acad-wcs-pill', { type: 'button', title: localize('acad.wcs.tip', "Coordinate System (WCS / UCS)") }, 'WCS ⌄'));
+		const wcsPill = append(this.cad, $<HTMLButtonElement>('button.acad-wcs-pill', { type: 'button', title: localize('acad.wcs.tip', "Coordinate System & Precision (WCS / UCS)") }, 'WCS ⌄'));
+		this.acadWcsPill = wcsPill;
 		shieldOverlay(wcsPill);
-		this._register(addDisposableListener(wcsPill, EventType.CLICK, async () => {
-			const pick = await this.quickInputService.pick([
-				{ label: localize('acad.wcs.world', "World Coordinate System (WCS) — Reset Plan"), id: 'wcs' },
-				{ label: localize('acad.wcs.toggle', "Show / Hide UCS Icon"), id: 'ucs' },
-				{ label: localize('acad.wcs.units', "Drawing Units (UNITS)"), id: 'units' },
-			], { placeHolder: localize('acad.wcs.ph', "Coordinate System") });
-			if (!pick) { return; }
-			if (pick.id === 'wcs') { this.zoomExtentsAndSync(); }
-			else if (pick.id === 'ucs') { this.toggleUcsIcon(); }
-			else if (pick.id === 'units') { void this.executeCadCommand('UNITS'); }
-		}));
+		this._register(addDisposableListener(wcsPill, EventType.CLICK, () => void this.openUcsManagerDialog()));
 
 		// 3. Vertical Navigation Bar (Pan, Zoom In, Zoom Out, Zoom Extents, Zoom Window, Layers, Tools, Xrefs, AI)
 		const nav = append(this.cad, $('.acad-navbar'));
@@ -1129,6 +1129,235 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		if (this.acadPaletteKind === 'layers') { this.renderAcadPalette(); }
 	}
 
+	public async saveNamedViewPrompt(): Promise<void> {
+		const name = await this.quickInputService.input({
+			prompt: localize('acad.view.savePrompt', "Save current view (zoom {0}%, {1}) as:", this.getZoomPercent(), this.activeLayoutName),
+			placeHolder: 'Core-Detail-View',
+		});
+		if (!name || !name.trim()) { return; }
+		this.savedNamedViews.set(name.trim(), { zoomPct: this.getZoomPercent(), layout: this.activeLayoutName });
+		this.notificationService.info(localize('acad.view.saved', "Saved Named View '{0}'.", name.trim()));
+	}
+
+	public async restoreNamedViewPrompt(): Promise<void> {
+		if (this.savedNamedViews.size === 0) {
+			const saveNow = await this.quickInputService.pick([
+				{ label: localize('acad.view.createFirst', "+ Save Current View as Named View..."), id: 'save' },
+				{ label: localize('acad.view.fitAll', "Zoom Extents (Fit All)"), id: 'fit' },
+			], { placeHolder: localize('acad.view.nonePh', "No Named Views saved yet") });
+			if (saveNow?.id === 'save') { await this.saveNamedViewPrompt(); }
+			else if (saveNow?.id === 'fit') { this.zoomExtentsAndSync(); }
+			return;
+		}
+		const items = [
+			...Array.from(this.savedNamedViews.entries()).map(([label, v]) => ({ label, description: `${v.layout} · ${v.zoomPct}%`, id: `v:${label}` })),
+			{ label: localize('acad.view.saveNew', "+ Save Current View..."), description: `${this.activeLayoutName} · ${this.getZoomPercent()}%`, id: 'save' },
+		];
+		const pick = await this.quickInputService.pick(items, { placeHolder: localize('acad.view.restPh', "Named Views") });
+		if (!pick) { return; }
+		if (pick.id === 'save') { await this.saveNamedViewPrompt(); return; }
+		const v = this.savedNamedViews.get(pick.label);
+		if (!v) { return; }
+		this.activateLayout(v.layout);
+		this.setZoomPercent(v.zoomPct);
+		this.notificationService.info(localize('acad.view.restored', "Restored Named View '{0}'.", pick.label));
+	}
+
+	public async openUcsManagerDialog(): Promise<void> {
+		const pick = await this.quickInputService.pick([
+			{ label: localize('acad.ucs.wcs', "World Coordinate System (WCS — 0°)"), id: 'wcs' },
+			{ label: localize('acad.ucs.rot30', "UCS Rotate Z: 30°"), id: '30' },
+			{ label: localize('acad.ucs.rot45', "UCS Rotate Z: 45°"), id: '45' },
+			{ label: localize('acad.ucs.rot90', "UCS Rotate Z: 90°"), id: '90' },
+			{ label: localize('acad.ucs.custom', "UCS Custom Rotation Angle..."), id: 'custom' },
+			{ label: localize('acad.ucs.polar', "Configure Polar Tracking & Grid/Snap Spacing..."), id: 'polar' },
+			{ label: localize('acad.ucs.toggle', "Show / Hide UCS Icon"), id: 'toggle' },
+			{ label: localize('acad.ucs.units', "Drawing Units (UNITS)"), id: 'units' },
+		], { placeHolder: localize('acad.ucs.ph', "UCS Manager — Current: {0}", this.ucsAngleDeg === 0 ? 'WCS (0°)' : `UCS (${this.ucsAngleDeg}°)`) });
+		if (!pick) { return; }
+		const applyAngle = (deg: number) => {
+			this.ucsAngleDeg = ((deg % 360) + 360) % 360;
+			if (this.acadUcsEl) {
+				this.acadUcsEl.style.transform = this.ucsAngleDeg === 0 ? '' : `rotate(${-this.ucsAngleDeg}deg)`;
+			}
+			if (this.acadWcsPill) {
+				this.acadWcsPill.textContent = this.ucsAngleDeg === 0 ? 'WCS ⌄' : `UCS ${this.ucsAngleDeg}° ⌄`;
+			}
+		};
+		if (pick.id === 'wcs') { applyAngle(0); this.zoomExtentsAndSync(); }
+		else if (pick.id === '30' || pick.id === '45' || pick.id === '90') { applyAngle(Number(pick.id)); }
+		else if (pick.id === 'custom') {
+			const val = await this.quickInputService.input({ prompt: localize('acad.ucs.angPrompt', "UCS rotation angle in degrees (CCW):"), value: String(this.ucsAngleDeg) });
+			const parsed = val ? parseFloat(val) : NaN;
+			if (Number.isFinite(parsed)) { applyAngle(parsed); }
+		}
+		else if (pick.id === 'polar') { await this.configurePolarAndSnapDialog(); }
+		else if (pick.id === 'toggle') { this.toggleUcsIcon(); }
+		else if (pick.id === 'units') { void this.executeCadCommand('UNITS'); }
+	}
+
+	public async configurePolarAndSnapDialog(): Promise<void> {
+		const editor = this.editor;
+		if (!editor) { return; }
+		const cur = editor.drafting.get();
+		const pick = await this.quickInputService.pick([
+			{ label: `Polar Increment Angle (current: ${cur.polarAngle}°)`, id: 'polarAngle' },
+			{ label: `Grid / Snap Spacing (current: ${Array.isArray(cur.snapUnit) ? cur.snapUnit.join(' × ') : cur.snapUnit} mm)`, id: 'snapUnit' },
+			{ label: `Configure OSNAP Modes`, id: 'osnap' },
+			{ label: `Toggle Dynamic Input (DYN: ${cur.dyn ? 'ON' : 'OFF'})`, id: 'dyn' },
+		], { placeHolder: localize('acad.prec.ph', "Precision & Drafting Settings") });
+		if (!pick) { return; }
+		if (pick.id === 'polarAngle') {
+			const ang = await this.quickInputService.pick(
+				[90, 45, 30, 22.5, 15, 10, 5].map(a => ({ label: `${a}°`, value: a })),
+				{ placeHolder: localize('acad.prec.polarPh', "Select Polar Tracking Increment Angle") },
+			);
+			if (ang) { editor.drafting.set({ polar: true, polarAngle: ang.value }); }
+		} else if (pick.id === 'snapUnit') {
+			const raw = await this.quickInputService.input({
+				prompt: localize('acad.prec.snapPrompt', "Grid/Snap spacing in mm (e.g. 50, 100, 250 or 100,50 for X,Y):"),
+				value: Array.isArray(cur.snapUnit) ? cur.snapUnit.join(',') : String(cur.snapUnit),
+			});
+			if (!raw) { return; }
+			const parts = raw.split(',').map(s => parseFloat(s.trim())).filter(n => Number.isFinite(n) && n > 0);
+			if (parts.length === 1) { editor.drafting.set({ snapUnit: parts[0], snap: true }); }
+			else if (parts.length >= 2) { editor.drafting.set({ snapUnit: [parts[0], parts[1]], snap: true }); }
+		} else if (pick.id === 'osnap') {
+			await this.openOsnapSettingsDialog();
+		} else if (pick.id === 'dyn') {
+			editor.drafting.set({ dyn: !cur.dyn });
+		}
+	}
+
+	public async saveDrawingTemplate(): Promise<void> {
+		const editor = this.editor;
+		if (!editor || !this.resource) { return; }
+		const defaultUri = joinPath(dirname(this.resource), 'standard.sa-template.json');
+		const target = await this.fileDialogService.showSaveDialog({
+			title: localize('acad.tpl.saveTitle', "Save Drawing Template (.sa-template.json)"),
+			defaultUri,
+			filters: [{ name: 'SAEngine Drawing Template', extensions: ['json'] }],
+		});
+		if (!target) { return; }
+		const template = {
+			schema: 'saengine.cadTemplate/1',
+			createdAt: new Date().toISOString(),
+			layers: editor.layers.list().filter(l => !l.generated).map(l => ({
+				name: l.name, color: l.color, linetype: l.linetype, on: l.on, frozen: l.frozen, locked: l.locked,
+			})),
+			currentLayer: editor.layers.current(),
+			sysvars: {
+				DIMSCALE: editor.getSysVar('DIMSCALE') || 100,
+				LTSCALE: editor.getSysVar('LTSCALE') || 1,
+				LWDISPLAY: editor.getSysVar('LWDISPLAY') || 0,
+				INSUNITS: editor.getSysVar('INSUNITS') || 4,
+			},
+			drafting: editor.drafting.get(),
+			layouts: Array.from(this.layoutConfigs.entries()),
+		};
+		await this.fileService.writeFile(target, VSBuffer.fromString(JSON.stringify(template, null, 2)));
+		this.notificationService.info(localize('acad.tpl.saved', "Drawing template saved to {0}.", basename(target)));
+	}
+
+	public async applyDrawingTemplate(): Promise<void> {
+		const editor = this.editor;
+		if (!editor || !this.resource) { return; }
+		const picked = await this.fileDialogService.showOpenDialog({
+			title: localize('acad.tpl.openTitle', "Apply Drawing Template (.sa-template.json)"),
+			defaultUri: dirname(this.resource),
+			canSelectFiles: true,
+			canSelectFolders: false,
+			canSelectMany: false,
+			filters: [{ name: 'SAEngine Drawing Template', extensions: ['json'] }],
+		});
+		const uri = picked?.[0];
+		if (!uri) { return; }
+		try {
+			const raw = (await this.fileService.readFile(uri)).value.toString();
+			const tpl = JSON.parse(raw) as {
+				layers?: Array<{ name: string; color?: number; linetype?: string; on?: boolean; frozen?: boolean; locked?: boolean }>;
+				currentLayer?: string;
+				sysvars?: Record<string, number>;
+				drafting?: Record<string, unknown>;
+			};
+			if (Array.isArray(tpl.layers)) {
+				for (const l of tpl.layers) {
+					try { editor.layers.add(l.name, { color: l.color, linetype: l.linetype }); } catch { /* exists */ }
+					try { editor.layers.set(l.name, { on: l.on, frozen: l.frozen, locked: l.locked }); } catch { /* skip */ }
+				}
+			}
+			if (tpl.currentLayer) { try { editor.layers.setCurrent(tpl.currentLayer); } catch { /* skip */ } }
+			if (tpl.sysvars) {
+				for (const [k, v] of Object.entries(tpl.sysvars)) {
+					if (typeof v === 'number') { try { editor.setSysVar(k, v); } catch { /* skip */ } }
+				}
+			}
+			if (tpl.drafting) { editor.drafting.set(tpl.drafting as Parameters<typeof editor.drafting.set>[0]); }
+			this.notificationService.info(localize('acad.tpl.applied', "Applied drawing template '{0}' ({1} layers).", basename(uri), tpl.layers?.length ?? 0));
+			if (this.acadPaletteKind === 'layers' || this.acadPaletteKind === 'properties') { this.renderAcadPalette(); }
+		} catch (error) {
+			this.notificationService.error(localize('acad.tpl.err', "Could not apply template: {0}", String(error)));
+		}
+	}
+
+	private async writeAutosaveSnapshot(): Promise<void> {
+		const editor = this.editor;
+		if (!editor || !this.resource || !this.currentDraftingStory) { return; }
+		try {
+			const dir = joinPath(dirname(this.resource), '.saengine-autosave');
+			const target = joinPath(dir, `${this.currentDraftingStory}.recovery.dxf`);
+			const dxf = editor.toDxf({ excludeGenerated: true });
+			await this.fileService.writeFile(target, VSBuffer.fromString(dxf));
+		} catch {
+			// Best-effort background recovery snapshot
+		}
+	}
+
+	public async openRecoveryManager(): Promise<void> {
+		const editor = this.editor;
+		if (!editor || !this.resource) { return; }
+		const dir = joinPath(dirname(this.resource), '.saengine-autosave');
+		const items: Array<{ label: string; description?: string; id: string; uri?: URI }> = [];
+		try {
+			const stat = await this.fileService.resolve(dir);
+			for (const child of stat.children ?? []) {
+				if (child.name.endsWith('.recovery.dxf')) {
+					items.push({
+						label: localize('acad.rec.snap', "Restore Autosave: {0}", child.name),
+						description: child.mtime ? new Date(child.mtime).toLocaleString() : undefined,
+						id: 'restore',
+						uri: child.resource,
+					});
+				}
+			}
+		} catch {
+			// No autosave directory yet
+		}
+		items.push(
+			{ label: localize('acad.rec.saveNow', "Create Recovery Snapshot Now"), id: 'snapNow' },
+			{ label: localize('acad.rec.audit', "Run Drawing Audit & Fix (AUDIT)"), id: 'audit' },
+			{ label: localize('acad.rec.recover', "Run Recover Command (RECOVER)"), id: 'recover' },
+			{ label: localize('acad.rec.purge', "Purge Unused Blocks & Layers (PURGE)"), id: 'purge' },
+		);
+		const pick = await this.quickInputService.pick(items, { placeHolder: localize('acad.rec.ph', "Drawing Recovery Manager") });
+		if (!pick) { return; }
+		if (pick.id === 'restore' && pick.uri) {
+			const dxf = (await this.fileService.readFile(pick.uri)).value.toString();
+			await editor.openDxf(basename(pick.uri), dxf);
+			this.renderPlan();
+			this.notificationService.info(localize('acad.rec.restored', "Restored recovery snapshot '{0}'.", basename(pick.uri)));
+		} else if (pick.id === 'snapNow') {
+			await this.writeAutosaveSnapshot();
+			this.notificationService.info(localize('acad.rec.snapped', "Recovery snapshot saved for story '{0}'.", this.currentDraftingStory ?? 'active'));
+		} else if (pick.id === 'audit') {
+			void this.executeCadCommand('AUDIT');
+		} else if (pick.id === 'recover') {
+			void this.executeCadCommand('RECOVER');
+		} else if (pick.id === 'purge') {
+			void this.executeCadCommand('PURGE');
+		}
+	}
+
 	private evalQuickCalc(expr: string): number {
 		const src = expr.trim().replace(/\bpi\b/gi, String(Math.PI)).replace(/\be\b/g, String(Math.E));
 		let pos = 0;
@@ -1476,9 +1705,32 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 			addToolBtn(lsBar, localize('acad.ls.saveBtn', "Save Layer State"), () => void this.saveLayerStatePrompt());
 			addToolBtn(lsBar, localize('acad.ls.restBtn', "Restore State ({0})", this.savedLayerStates.size), () => void this.restoreLayerStatePrompt());
 
+			const filterTabs = append(body, $('.acad-pal-tabs'));
+			for (const f of [
+				{ id: 'all' as const, label: 'All' },
+				{ id: 'on' as const, label: 'On' },
+				{ id: 'frozen' as const, label: 'Frz' },
+				{ id: 'locked' as const, label: 'Lock' },
+				{ id: 'draft' as const, label: 'Draft' },
+			]) {
+				const fb = append(filterTabs, $<HTMLButtonElement>('button.acad-pal-tab', { type: 'button' }, f.label));
+				fb.classList.toggle('active', this.layerFilterMode === f.id);
+				this.acadPaletteDisposables.add(addDisposableListener(fb, EventType.CLICK, () => {
+					this.layerFilterMode = f.id;
+					this.renderAcadPalette(filterText);
+				}));
+			}
+
 			const isLight = isLightCanvas(this.themeService.getColorTheme());
 			const q = filterText.trim().toLowerCase();
-			const layers = editor.layers.list().filter(l => !q || l.name.toLowerCase().includes(q));
+			const layers = editor.layers.list().filter(l => {
+				if (q && !l.name.toLowerCase().includes(q)) { return false; }
+				if (this.layerFilterMode === 'on') { return l.on && !l.frozen; }
+				if (this.layerFilterMode === 'frozen') { return l.frozen; }
+				if (this.layerFilterMode === 'locked') { return l.locked; }
+				if (this.layerFilterMode === 'draft') { return !l.generated; }
+				return true;
+			});
 			for (const layer of layers) {
 				const row = append(body, $('.acad-layer-row'));
 				row.classList.toggle('current', layer.current);
@@ -1583,9 +1835,15 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		try {
 			const theme = this.themeService.getColorTheme();
 			const showCommandLine = this.viewStorage.getBoolean(CAD_COMMAND_LINE_STORAGE_KEY, StorageScope.WORKSPACE, true);
+			const projectRoot = dirname(dirname(input.resource));
 			editor = this.editor = await acquireCadEditor(this.host, {
 				chrome: { commandLine: showCommandLine, shortcutToolbar: false },
 				background: cadBackground(theme),
+				readFile: async (refPath: string) => {
+					const uri = /^[a-zA-Z]:[\\/]|^\//.test(refPath) ? URI.file(refPath) : joinPath(projectRoot, refPath);
+					const buf = await this.fileService.readFile(uri);
+					return buf.value.toString();
+				},
 			});
 		} catch (error) {
 			this.showMessage(localize('floorPlan.loadFailed', "The CAD editor could not start: {0}", String(error)));
@@ -1649,6 +1907,7 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 			if (this.currentDraftingStory && this.input) {
 				(this.input as FloorPlanEditorInput).setDraftingDirty(this.currentDraftingStory, true);
 			}
+			this.autosaveScheduler.schedule();
 			this.renderProperties();
 			this.renderQuickProperties();
 			if (this.acadPaletteKind === 'properties' || this.acadPaletteKind === 'inquiry') {
