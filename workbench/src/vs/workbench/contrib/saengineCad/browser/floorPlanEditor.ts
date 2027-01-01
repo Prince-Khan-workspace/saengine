@@ -566,9 +566,24 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 	private recordingMacro = false;
 	private recordedMacroCommands: string[] = [];
 	private activeLayoutName = 'Model';
-	private readonly layoutConfigs = new Map<string, { sheet: string; orientation: 'Landscape' | 'Portrait'; scale: string; locked: boolean }>([
-		['Layout1', { sheet: 'ISO A1', orientation: 'Landscape', scale: '1:100', locked: false }],
-		['Layout2', { sheet: 'ISO A3', orientation: 'Landscape', scale: '1:200', locked: false }],
+	private syncPaperChromeFn: (() => void) | undefined;
+	private readonly layoutConfigs = new Map<string, {
+		sheet: string;
+		orientation: 'Landscape' | 'Portrait';
+		scale: string;
+		locked: boolean;
+		plotStyle: 'acad.ctb' | 'monochrome.ctb' | 'grayscale.ctb' | 'screening50.ctb';
+		activeViewportId: string;
+		viewports: Array<{ id: string; label: string; scale: string; locked: boolean; frozenLayers: string[] }>;
+	}>([
+		['Layout1', {
+			sheet: 'ISO A1', orientation: 'Landscape', scale: '1:100', locked: false, plotStyle: 'monochrome.ctb',
+			activeViewportId: 'VP1', viewports: [{ id: 'VP1', label: 'VP1 (Main Plan)', scale: '1:100', locked: false, frozenLayers: [] }],
+		}],
+		['Layout2', {
+			sheet: 'ISO A3', orientation: 'Landscape', scale: '1:200', locked: false, plotStyle: 'acad.ctb',
+			activeViewportId: 'VP1', viewports: [{ id: 'VP1', label: 'VP1 (Key Plan)', scale: '1:200', locked: false, frozenLayers: [] }],
+		}],
 	]);
 
 	/** Mounts AutoCAD-standard Viewport Controls, ViewCube, Nav Bar, UCS Icon, Paper Space Layout Manager, and Dockable Palettes. */
@@ -706,27 +721,63 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		for (const or of ['Landscape', 'Portrait']) {
 			append(orientSel, $('option', { value: or }, or));
 		}
+		const vpSel = append(paperBar, $<HTMLSelectElement>('select.acad-paper-select', { title: localize('acad.ps.vp', "Active Floating Viewport") }));
+		const addVpBtn = append(paperBar, $<HTMLButtonElement>('button.acad-paper-btn', { type: 'button', title: localize('acad.ps.addVp', "Add Floating Viewport (MVIEW)") }, '+ VP'));
+		const vpLayerBtn = append(paperBar, $<HTMLButtonElement>('button.acad-paper-btn', { type: 'button', title: localize('acad.ps.vpLayers', "Per-Viewport Frozen Layers") }, 'VP Layers'));
 		const scaleSel = append(paperBar, $<HTMLSelectElement>('select.acad-paper-select', { title: localize('acad.ps.scale', "Viewport Scale") }));
-		for (const sc of ['Fit', '1:50', '1:100', '1:200', '1:500']) {
+		for (const sc of ['Fit', '1:25', '1:50', '1:100', '1:200', '1:500']) {
 			append(scaleSel, $('option', { value: sc }, sc));
 		}
+		const ctbSel = append(paperBar, $<HTMLSelectElement>('select.acad-paper-select', { title: localize('acad.ps.ctb', "Plot Style Table (CTB)") }));
+		for (const ctb of ['acad.ctb', 'monochrome.ctb', 'grayscale.ctb', 'screening50.ctb']) {
+			append(ctbSel, $('option', { value: ctb }, ctb));
+		}
 		const lockBtn = append(paperBar, $<HTMLButtonElement>('button.acad-paper-btn', { type: 'button', title: localize('acad.ps.lock', "Lock / Unlock Paper Space Viewport") }, localize('acad.ps.unlocked', "Unlocked")));
+		const pubBtn = append(paperBar, $<HTMLButtonElement>('button.acad-paper-btn', { type: 'button', title: localize('acad.ps.publish', "Batch Publish Sheet Set (PUBLISH)") }, localize('acad.ps.publishLbl', "Publish Set")));
 		const plotBtn = append(paperBar, $<HTMLButtonElement>('button.acad-paper-btn.primary', { type: 'button', title: localize('acad.ps.plot', "Print / Plot Layout to PDF") }, localize('acad.ps.print', "Plot / Print")));
-		const paperTitle = append(paperFrame, $('.acad-paper-titleblock', undefined, 'LAYOUT1 · ISO A1 · SCALE 1:100'));
+		const paperTitle = append(paperFrame, $('.acad-paper-titleblock', undefined, 'LAYOUT1 · ISO A1 · SCALE 1:100 · MONOCHROME.CTB'));
 
 		const syncPaperChrome = () => {
-			const cfg = this.layoutConfigs.get(this.activeLayoutName) ?? { sheet: 'ISO A1', orientation: 'Landscape' as const, scale: '1:100', locked: false };
+			const cfg = this.layoutConfigs.get(this.activeLayoutName);
+			if (!cfg) { return; }
+			const activeVp = cfg.viewports.find(v => v.id === cfg.activeViewportId) ?? cfg.viewports[0];
+			clearNode(vpSel);
+			for (const v of cfg.viewports) {
+				const opt = append(vpSel, $('option', { value: v.id }, `${v.label} (${v.scale})`));
+				if (v.id === activeVp?.id) { opt.setAttribute('selected', 'selected'); }
+			}
+			if (activeVp) { vpSel.value = activeVp.id; }
 			sheetSel.value = cfg.sheet;
 			orientSel.value = cfg.orientation;
-			scaleSel.value = cfg.scale;
-			lockBtn.textContent = cfg.locked ? localize('acad.ps.locked', "🔒 Locked") : localize('acad.ps.unlocked', "Unlocked");
-			lockBtn.classList.toggle('active', cfg.locked);
-			this.cad.classList.toggle('viewport-locked', this.activeLayoutName !== 'Model' && cfg.locked);
+			scaleSel.value = activeVp?.scale ?? cfg.scale;
+			ctbSel.value = cfg.plotStyle;
+			const isLocked = activeVp?.locked ?? cfg.locked;
+			lockBtn.textContent = isLocked ? localize('acad.ps.locked', "🔒 Locked") : localize('acad.ps.unlocked', "Unlocked");
+			lockBtn.classList.toggle('active', isLocked);
+			this.cad.classList.toggle('viewport-locked', this.activeLayoutName !== 'Model' && isLocked);
 			paperFrame.classList.toggle('portrait', cfg.orientation === 'Portrait');
+			if (this.activeLayoutName !== 'Model') {
+				this.setVisualStyle(cfg.plotStyle === 'monochrome.ctb' || cfg.plotStyle === 'grayscale.ctb' ? 'monochrome' : 'wireframe');
+			}
 			const storyTag = this.story ? ` · ${this.story}` : '';
-			paperTitle.textContent = `${this.activeLayoutName.toUpperCase()}${storyTag} · ${cfg.sheet} (${cfg.orientation}) · SCALE ${cfg.scale}`;
+			const vpTag = activeVp ? ` · ${activeVp.id} (${cfg.viewports.length} VP)` : '';
+			paperTitle.textContent = `${this.activeLayoutName.toUpperCase()}${storyTag}${vpTag} · ${cfg.sheet} (${cfg.orientation}) · SCALE ${activeVp?.scale ?? cfg.scale} · ${cfg.plotStyle.toUpperCase()}`;
 		};
+		this.syncPaperChromeFn = syncPaperChrome;
 
+		this._register(addDisposableListener(vpSel, EventType.CHANGE, () => {
+			const cfg = this.layoutConfigs.get(this.activeLayoutName);
+			if (!cfg) { return; }
+			cfg.activeViewportId = vpSel.value;
+			const vp = cfg.viewports.find(v => v.id === cfg.activeViewportId);
+			if (vp) {
+				const denom = parseInt(vp.scale.split(':')[1] ?? '100', 10);
+				if (Number.isFinite(denom) && denom > 0) { this.editor?.setSysVar('DIMSCALE', denom); }
+			}
+			syncPaperChrome();
+		}));
+		this._register(addDisposableListener(addVpBtn, EventType.CLICK, () => void this.addPaperViewport()));
+		this._register(addDisposableListener(vpLayerBtn, EventType.CLICK, () => void this.configureViewportFrozenLayers()));
 		this._register(addDisposableListener(sheetSel, EventType.CHANGE, () => {
 			const cfg = this.layoutConfigs.get(this.activeLayoutName);
 			if (cfg) { cfg.sheet = sheetSel.value; syncPaperChrome(); }
@@ -739,14 +790,28 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 			const cfg = this.layoutConfigs.get(this.activeLayoutName);
 			if (cfg) {
 				cfg.scale = scaleSel.value;
+				const vp = cfg.viewports.find(v => v.id === cfg.activeViewportId);
+				if (vp) { vp.scale = scaleSel.value; }
+				const denom = parseInt(scaleSel.value.split(':')[1] ?? '100', 10);
+				if (Number.isFinite(denom) && denom > 0) { this.editor?.setSysVar('DIMSCALE', denom); }
 				syncPaperChrome();
-				if (cfg.scale === 'Fit') { this.editor?.zoomExtents(); }
+				if (cfg.scale === 'Fit') { this.zoomExtentsAndSync(); }
 			}
+		}));
+		this._register(addDisposableListener(ctbSel, EventType.CHANGE, () => {
+			const cfg = this.layoutConfigs.get(this.activeLayoutName);
+			if (cfg) { cfg.plotStyle = ctbSel.value as typeof cfg.plotStyle; syncPaperChrome(); }
 		}));
 		this._register(addDisposableListener(lockBtn, EventType.CLICK, () => {
 			const cfg = this.layoutConfigs.get(this.activeLayoutName);
-			if (cfg) { cfg.locked = !cfg.locked; syncPaperChrome(); }
+			if (cfg) {
+				cfg.locked = !cfg.locked;
+				const vp = cfg.viewports.find(v => v.id === cfg.activeViewportId);
+				if (vp) { vp.locked = cfg.locked; }
+				syncPaperChrome();
+			}
 		}));
+		this._register(addDisposableListener(pubBtn, EventType.CLICK, () => void this.publishSheetSet()));
 		this._register(addDisposableListener(plotBtn, EventType.CLICK, () => {
 			getWindow(this.cad).print();
 		}));
@@ -885,7 +950,10 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		this._register(addDisposableListener(addBtn, EventType.CLICK, () => {
 			const nextName = `Layout${layouts.length}`;
 			layouts.push(nextName);
-			this.layoutConfigs.set(nextName, { sheet: 'ISO A1', orientation: 'Landscape', scale: '1:100', locked: false });
+			this.layoutConfigs.set(nextName, {
+				sheet: 'ISO A1', orientation: 'Landscape', scale: '1:100', locked: false, plotStyle: 'monochrome.ctb',
+				activeViewportId: 'VP1', viewports: [{ id: 'VP1', label: 'VP1 (Main)', scale: '1:100', locked: false, frozenLayers: [] }],
+			});
 			const btn = $<HTMLButtonElement>('button.acad-layout-tab', { type: 'button' }, nextName);
 			btn.dataset.layout = nextName;
 			buttons.push(btn);
@@ -986,6 +1054,92 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 		if (this.activeLayoutName === 'Model') {
 			this.activateLayout('Layout1');
 		}
+		getWindow(this.cad).print();
+	}
+
+	public async addPaperViewport(): Promise<void> {
+		if (this.activeLayoutName === 'Model') {
+			this.activateLayout('Layout1');
+		}
+		const cfg = this.layoutConfigs.get(this.activeLayoutName);
+		if (!cfg) { return; }
+		const nextNum = cfg.viewports.length + 1;
+		const label = await this.quickInputService.input({
+			prompt: localize('acad.vp.newPrompt', "New floating viewport name on {0}:", this.activeLayoutName),
+			value: `VP${nextNum} (Detail)`,
+		});
+		if (!label || !label.trim()) { return; }
+		const scalePick = await this.quickInputService.pick(
+			['1:25', '1:50', '1:100', '1:200', '1:500', 'Fit'].map(s => ({ label: s })),
+			{ placeHolder: localize('acad.vp.scalePh', "Select scale for {0}", label.trim()) },
+		);
+		const scale = scalePick?.label ?? '1:50';
+		const id = `VP${nextNum}`;
+		cfg.viewports.push({ id, label: label.trim(), scale, locked: false, frozenLayers: [] });
+		cfg.activeViewportId = id;
+		const denom = parseInt(scale.split(':')[1] ?? '50', 10);
+		if (Number.isFinite(denom) && denom > 0) { this.editor?.setSysVar('DIMSCALE', denom); }
+		this.syncPaperChromeFn?.();
+		this.notificationService.info(localize('acad.vp.added', "Added viewport '{0}' ({1}) on {2}.", label.trim(), scale, this.activeLayoutName));
+	}
+
+	public async configureViewportFrozenLayers(): Promise<void> {
+		const editor = this.editor;
+		if (!editor) { return; }
+		if (this.activeLayoutName === 'Model') {
+			this.activateLayout('Layout1');
+		}
+		const cfg = this.layoutConfigs.get(this.activeLayoutName);
+		const vp = cfg?.viewports.find(v => v.id === cfg.activeViewportId) ?? cfg?.viewports[0];
+		if (!cfg || !vp) { return; }
+		const frozenSet = new Set(vp.frozenLayers);
+		const items = editor.layers.list().map(l => ({
+			label: l.name,
+			description: l.generated ? 'Structural' : 'Drafting',
+			picked: frozenSet.has(l.name),
+		}));
+		const picked = await this.quickInputService.pick(items, {
+			canPickMany: true,
+			placeHolder: localize('acad.vp.frzPh', "Select layers to FREEZE in {0} ({1})", vp.label, this.activeLayoutName),
+		});
+		if (!picked) { return; }
+		const nextFrozen = new Set(picked.map(p => p.label));
+		vp.frozenLayers = [...nextFrozen];
+		for (const l of editor.layers.list()) {
+			const shouldFreeze = nextFrozen.has(l.name);
+			if (l.frozen !== shouldFreeze) {
+				try { editor.layers.set(l.name, { frozen: shouldFreeze }); } catch { /* skip */ }
+			}
+		}
+		this.notificationService.info(localize('acad.vp.frzDone', "Updated {0}: {1} frozen layer(s).", vp.label, vp.frozenLayers.length));
+	}
+
+	public async publishSheetSet(): Promise<void> {
+		const entries = [...this.layoutConfigs.entries()];
+		const picked = await this.quickInputService.pick(
+			entries.map(([name, c]) => ({
+				label: name,
+				description: `${c.sheet} (${c.orientation}) · ${c.scale} · ${c.plotStyle} · ${c.viewports.length} VP`,
+				picked: true,
+			})),
+			{ canPickMany: true, placeHolder: localize('acad.pub.ph', "Select Paper Space Layouts to Batch Publish") },
+		);
+		if (!picked || picked.length === 0) { return; }
+		if (this.resource) {
+			const manifest = {
+				schema: 'saengine.sheetSet/1',
+				publishedAt: new Date().toISOString(),
+				story: this.story ?? 'Plan',
+				sheets: picked.map(p => {
+					const c = this.layoutConfigs.get(p.label)!;
+					return { layout: p.label, sheet: c.sheet, orientation: c.orientation, scale: c.scale, plotStyle: c.plotStyle, viewports: c.viewports };
+				}),
+			};
+			const target = joinPath(dirname(this.resource), 'published-sheet-set.json');
+			await this.fileService.writeFile(target, VSBuffer.fromString(JSON.stringify(manifest, null, 2)));
+		}
+		this.activateLayout(picked[0].label);
+		this.notificationService.info(localize('acad.pub.done', "Published Sheet Set manifest ({0} sheet(s)) and prepared {1} for PDF plotting.", picked.length, picked[0].label));
 		getWindow(this.cad).print();
 	}
 
@@ -1768,20 +1922,25 @@ export class FloorPlanEditor extends EditorPane implements ICadEditorPane {
 
 		// Tool & Block Palette
 		const sections: readonly { title: string; items: readonly { label: string; cmd: string }[] }[] = [
-			{ title: localize('acad.pal.secDraw', "Draw"), items: [
+			{ title: localize('acad.pal.secDraw', "Draw & Regions"), items: [
 				{ label: 'Line (L)', cmd: 'LINE' }, { label: 'Polyline (PL)', cmd: 'PLINE' }, { label: 'Circle (C)', cmd: 'CIRCLE' },
 				{ label: 'Arc (A)', cmd: 'ARC' }, { label: 'Rectangle (REC)', cmd: 'RECTANG' }, { label: 'Polygon (POL)', cmd: 'POLYGON' },
 				{ label: 'Ellipse (EL)', cmd: 'ELLIPSE' }, { label: 'Spline (SPL)', cmd: 'SPLINE' }, { label: 'Hatch (H)', cmd: 'HATCH' },
+				{ label: 'Boundary (BO)', cmd: 'BOUNDARY' }, { label: 'Region (REG)', cmd: 'REGION' }, { label: 'RevCloud', cmd: 'REVCLOUD' },
 			] },
-			{ title: localize('acad.pal.secMod', "Modify"), items: [
+			{ title: localize('acad.pal.secMod', "Modify & Edit"), items: [
 				{ label: 'Move (M)', cmd: 'MOVE' }, { label: 'Copy (CO)', cmd: 'COPY' }, { label: 'Rotate (RO)', cmd: 'ROTATE' },
 				{ label: 'Mirror (MI)', cmd: 'MIRROR' }, { label: 'Offset (O)', cmd: 'OFFSET' }, { label: 'Trim (TR)', cmd: 'TRIM' },
 				{ label: 'Extend (EX)', cmd: 'EXTEND' }, { label: 'Fillet (F)', cmd: 'FILLET' }, { label: 'Chamfer (CHA)', cmd: 'CHAMFER' },
 				{ label: 'Scale (SC)', cmd: 'SCALE' }, { label: 'Array (AR)', cmd: 'ARRAY' }, { label: 'Explode (X)', cmd: 'EXPLODE' },
+				{ label: 'Erase (E)', cmd: 'ERASE' }, { label: 'Pedit (PE)', cmd: 'PEDIT' }, { label: 'Break (BR)', cmd: 'BREAK' },
+				{ label: 'HatchEdit', cmd: 'HATCHEDIT' }, { label: 'Divide (DIV)', cmd: 'DIVIDE' }, { label: 'Measure (ME)', cmd: 'MEASURE' },
 			] },
-			{ title: localize('acad.pal.secAnn', "Annotation"), items: [
-				{ label: 'Text (DT)', cmd: 'TEXT' }, { label: 'MText (MT)', cmd: 'MTEXT' }, { label: 'Linear Dim', cmd: 'DIMLINEAR' },
-				{ label: 'Aligned Dim', cmd: 'DIMALIGNED' }, { label: 'Leader (LE)', cmd: 'QLEADER' }, { label: 'Table', cmd: 'TABLE' },
+			{ title: localize('acad.pal.secAnn', "Annotation & Dimensions"), items: [
+				{ label: 'Text (DT)', cmd: 'TEXT' }, { label: 'Edit Text', cmd: 'TEXTEDIT' }, { label: 'MText (MT)', cmd: 'MTEXT' },
+				{ label: 'Linear Dim', cmd: 'DIMLINEAR' }, { label: 'Aligned Dim', cmd: 'DIMALIGNED' }, { label: 'Arc Dim', cmd: 'DIMARC' },
+				{ label: 'Baseline Dim', cmd: 'DIMBASELINE' }, { label: 'Continue Dim', cmd: 'DIMCONTINUE' }, { label: 'Ordinate Dim', cmd: 'DIMORDINATE' },
+				{ label: 'Centerline', cmd: 'CENTERLINE' }, { label: 'Tolerance', cmd: 'TOLERANCE' }, { label: 'Leader (LE)', cmd: 'QLEADER' },
 			] },
 			{ title: localize('acad.pal.secBlk', "Blocks & Maintenance"), items: [
 				{ label: 'Insert Block (I)', cmd: 'INSERT' }, { label: 'Create Block (B)', cmd: 'BLOCK' }, { label: 'Block Editor', cmd: 'BEDIT' },

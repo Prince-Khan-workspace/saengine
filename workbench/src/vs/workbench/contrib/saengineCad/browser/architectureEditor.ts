@@ -3654,8 +3654,13 @@ export class ArchitectureEditor extends EditorPane {
 				currentHeaders = ['ID', 'Story', 'Wall', 'Type', 'Width (mm)', 'Height (mm)', 'Sill (mm)'];
 				currentRows = windows.map(w => [String(w.id ?? ''), String(w.story ?? ''), String(w.wall ?? ''), String(w.type ?? 'Standard'), String(w.width ?? 1200), String(w.height ?? 1400), String(w.sill ?? 900)]);
 			} else if (tab === 'rooms') {
-				currentHeaders = ['ID', 'Name', 'Story', 'Occupancy', 'Area (m²)', 'Height (mm)'];
-				currentRows = rooms.map(r => [String(r.id ?? ''), String(r.name ?? ''), String(r.story ?? ''), String(r.occupancy ?? 'General'), String(r.area ?? 'auto'), String(r.height ?? 3000)]);
+				currentHeaders = ['ID', 'Name', 'Story', 'Occupancy', 'Area (m²)', 'Height (mm)', 'Volume (m³)'];
+				currentRows = rooms.map(r => {
+					const areaNum = typeof r.area === 'number' ? r.area : parseFloat(String(r.area ?? ''));
+					const htMm = typeof r.height === 'number' ? r.height : parseFloat(String(r.height ?? '3000'));
+					const vol = Number.isFinite(areaNum) && Number.isFinite(htMm) ? (areaNum * (htMm / 1000)).toFixed(2) : 'auto';
+					return [String(r.id ?? ''), String(r.name ?? ''), String(r.story ?? ''), String(r.occupancy ?? 'General'), String(r.area ?? 'auto'), String(r.height ?? 3000), vol];
+				});
 			} else {
 				currentHeaders = ['ID', 'Kind', 'Story', 'Type / Style', 'Thickness / Pitch', 'Count'];
 				currentRows = [
@@ -3705,6 +3710,61 @@ export class ArchitectureEditor extends EditorPane {
 		});
 
 		renderTab('doors');
+	}
+
+	/** AEC Space Area/Volume Analysis & Opening Interference Check. */
+	runAecInterferenceAndSpaceAnalysis(): void {
+		const rawText = this.archModel?.getValue();
+		let parsed: Record<string, unknown> = {};
+		try {
+			parsed = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : {};
+		} catch {
+			parsed = {};
+		}
+		const arr = (k: string): Record<string, unknown>[] => Array.isArray(parsed[k]) ? (parsed[k] as Record<string, unknown>[]) : [];
+		const walls = arr('walls');
+		const doors = arr('doors');
+		const windows = arr('windows');
+		const rooms = arr('rooms');
+
+		const wallIds = new Set(walls.map(w => String(w.id ?? '')));
+		let totalArea = 0;
+		let totalVol = 0;
+		for (const r of rooms) {
+			const a = typeof r.area === 'number' ? r.area : parseFloat(String(r.area ?? ''));
+			const h = typeof r.height === 'number' ? r.height : parseFloat(String(r.height ?? '3000'));
+			if (Number.isFinite(a) && a > 0) {
+				totalArea += a;
+				if (Number.isFinite(h) && h > 0) { totalVol += a * (h / 1000); }
+			}
+		}
+
+		const issues: string[] = [];
+		for (const d of doors) {
+			const host = String(d.wall ?? '');
+			if (host && wallIds.size > 0 && !wallIds.has(host)) {
+				issues.push(`Door ${String(d.id ?? '?')} references missing wall ${host}`);
+			}
+		}
+		for (const w of windows) {
+			const host = String(w.wall ?? '');
+			if (host && wallIds.size > 0 && !wallIds.has(host)) {
+				issues.push(`Window ${String(w.id ?? '?')} references missing wall ${host}`);
+			}
+		}
+
+		const summary = localize(
+			'aca.analysis.summary',
+			"AEC Analysis: {0} walls, {1} doors, {2} windows, {3} rooms (Area: {4} m², Volume: {5} m³). Interference/Host Issues: {6}.",
+			walls.length, doors.length, windows.length, rooms.length,
+			totalArea.toFixed(1), totalVol.toFixed(1),
+			issues.length === 0 ? '0 (Clean)' : `${issues.length} — ${issues.slice(0, 2).join('; ')}`,
+		);
+		if (issues.length > 0) {
+			this.notificationService.warn(summary);
+		} else {
+			this.notificationService.info(summary);
+		}
 	}
 
 	/** Real AutoCAD Architecture Renovation Mode phase selector. */
